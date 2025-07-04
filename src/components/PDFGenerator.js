@@ -23,8 +23,8 @@ import CoverPageGenerator from './Cover';
 import StepperPage from '../components/Stepper'; // Adjust path as needed
 import { PDFDocument } from 'pdf-lib';
 import ConstructionEstimateComponent from './ConstructionEstimate';
-
-const API_BASE_URL = 'https://24.101.103.87:8082/api';
+import { API_BASE_URL} from '../config';
+// const API_BASE_URL = 'https://24.101.103.87:8082/api';
 
 const BackEstimate = () => {
   const navigate = useNavigate();
@@ -565,7 +565,7 @@ const uploadPDFToServer = async (pdfBlob, fileName) => {
 
     console.log(`Uploading ${fileName} (${pdfBlob.size} bytes) to server...`);
 
-    const uploadResponse = await fetch(`${API_BASE_URL}/file/upload`, {
+    const uploadResponse = await fetch(`${API_BASE_URL}/api/file/upload`, {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${jwtToken}`
@@ -599,7 +599,7 @@ const uploadPDFToServer = async (pdfBlob, fileName) => {
       fileName: fileName,
       serverFileName: uploadResult.fileName || fileName,
       uploadTime: new Date().toISOString(),
-      downloadUrl: `${API_BASE_URL}/file/download/${uploadResult.fileName || fileName}`
+      downloadUrl: `${API_BASE_URL}/api/file/download/${uploadResult.fileName || fileName}`
     };
     
     setUploadedFiles(prev => [...prev, fileInfo]);
@@ -609,7 +609,7 @@ const uploadPDFToServer = async (pdfBlob, fileName) => {
       try {
         console.log(`Attempting to update work order status for: ${workOrderId}`);
         
-        const statusUpdateResponse = await fetch(`${API_BASE_URL}/workorders/${workOrderId}`, {
+        const statusUpdateResponse = await fetch(`${API_BASE_URL}/api/workorders/${workOrderId}`, {
           method: "PUT",
           headers: {
             "Content-Type": "application/json",
@@ -1236,15 +1236,46 @@ const mergePDFs = async (pdfBlobs) => {
 };
 
 
-// Add the handlePrevStep function
-const handlePrevStep = (step) => {
-  setCurrentStep(step);
-  toast.info("Going back to previous step");
+// // Add the handlePrevStep function
+// const handlePrevStep = (step) => {
+//   setCurrentStep(step);
+//   toast.info("Going back to previous step");
+// };
+// New function to refresh all data from localStorage
+const refreshAllData = async () => {
+  try {
+    console.log("Refreshing all data from localStorage...");
+    
+    // Refresh items from subRecordCache
+    await fetchItems();
+    
+    // Refresh abstract items
+    await prepareAbstractData();
+    
+    // Refresh construction estimate
+    await ensureCoverPageData();
+    
+    // Refresh auxiliary works and GST
+    const auxiliaryWorks = loadAuxiliaryWorks();
+    const gstPercentage = loadGstPercentage();
+    
+    console.log("Data refresh completed", {
+      itemsCount: items.length,
+      abstractItemsCount: abstractItems.length,
+      auxiliaryWorksCount: auxiliaryWorks.length,
+      gstPercentage
+    });
+    
+    toast.success("Data refreshed successfully");
+  } catch (error) {
+    console.error("Error refreshing data:", error);
+    toast.error("Failed to refresh data");
+  }
 };
 
  const fetchMeasurements = async (itemId) => {
     try {
-      const res = await fetch(`${API_BASE_URL}/txn-items-mts/ByItemId/${itemId}`, {
+      const res = await fetch(`${API_BASE_URL}/api/txn-items-mts/ByItemId/${itemId}`, {
         headers: { Authorization: `Bearer ${jwtToken}` }
       });
       
@@ -1260,54 +1291,64 @@ const handlePrevStep = (step) => {
   };
  
   const fetchItems = async () => {
-    setLoading(true);
-    setError(null);
+  setLoading(true);
+  setError(null);
+  
+  try {
+    const subRecordCache = localStorage.getItem('subRecordCache');
     
-    try {
-      const subRecordCache = localStorage.getItem('subRecordCache');
-      
-      if (!subRecordCache) {
-        setError("No measurement data found in local storage");
-        setLoading(false);
-        return;
-      }
-      
-      let parsedItems;
-      try {
-        const itemsObject = JSON.parse(subRecordCache);
-        
-        if (Array.isArray(itemsObject)) {
-          parsedItems = itemsObject;
-        } else if (typeof itemsObject === 'object') {
-          parsedItems = Object.values(itemsObject).flat();
-        } else {
-          throw new Error("Invalid data format in subRecordCache");
-        }
-      } catch (parseErr) {
-        console.error("Error parsing subRecordCache:", parseErr);
-        setError("Invalid measurement data format in local storage");
-        setLoading(false);
-        return;
-      }
-      
-      const detailedItems = await Promise.all(
-        parsedItems.map(async (item) => {
-          if (item.measurements && Array.isArray(item.measurements)) {
-            return item;
-          }
-          const measurements = await fetchMeasurements(item.id);
-          return { ...item, measurements };
-        })
-      );
-      
-      setItems(detailedItems);
-    } catch (err) {
-      console.error("Error fetching item details:", err);
-      setError("Failed to load measurement data");
-    } finally {
+    if (!subRecordCache) {
+      setError("No measurement data found in local storage");
       setLoading(false);
+      return;
     }
-  };
+    
+    let parsedItems;
+    try {
+      const itemsObject = JSON.parse(subRecordCache);
+      
+      if (Array.isArray(itemsObject)) {
+        parsedItems = itemsObject;
+      } else if (typeof itemsObject === 'object') {
+        parsedItems = Object.values(itemsObject).flat();
+      } else {
+        throw new Error("Invalid data format in subRecordCache");
+      }
+    } catch (parseErr) {
+      console.error("Error parsing subRecordCache:", parseErr);
+      setError("Invalid measurement data format in local storage");
+      setLoading(false);
+      return;
+    }
+    
+    console.log(`Found ${parsedItems.length} items in subRecordCache`);
+    
+    const detailedItems = await Promise.all(
+      parsedItems.map(async (item) => {
+        if (item.measurements && Array.isArray(item.measurements)) {
+          return item;
+        }
+        const measurements = await fetchMeasurements(item.id);
+        return { ...item, measurements };
+      })
+    );
+    
+    setItems(detailedItems);
+    
+    // Auto-refresh abstract items if they exist
+    if (abstractItems.length > 0) {
+      await prepareAbstractData();
+    }
+    
+    console.log(`Successfully loaded ${detailedItems.length} detailed items`);
+    
+  } catch (err) {
+    console.error("Error fetching item details:", err);
+    setError("Failed to load measurement data");
+  } finally {
+    setLoading(false);
+  }
+};
 
 
   const handleComponentToggle = (component) => {
@@ -1407,6 +1448,12 @@ const handlePrevStep = (step) => {
   let loadingToast;
   
   try {
+    // First, refresh all data to ensure we have the latest items
+    await refreshAllData();
+    
+    // Wait a moment for state to update
+    await new Promise(resolve => setTimeout(resolve, 500));
+    
     // Validate selections
     if (!selectedComponents.abstract && !selectedComponents.coverPage) {
       toast.error("Please select at least one component to include in the PDF");
@@ -1422,15 +1469,16 @@ const handlePrevStep = (step) => {
     const { nameOfWork, workOrderId, revisionNumber } = workInfo;
     loadingToast = toast.loading('Generating PDF...');
     
-    console.log('Starting PDF generation...', {
+    console.log('Starting PDF generation with refreshed data...', {
       abstract: selectedComponents.abstract,
       coverPage: selectedComponents.coverPage,
       workOrderId,
-      revisionNumber
+      revisionNumber,
+      itemsCount: items.length,
+      abstractItemsCount: abstractItems.length
     });
 
     let finalBlob;
-    // Use exact naming format: workOrderId_revisionNumber.pdf
     let fileName = `${workOrderId}_${revisionNumber || '1'}.pdf`;
     const pdfBlobs = [];
 
@@ -1448,17 +1496,7 @@ const handlePrevStep = (step) => {
           }
         } catch (coverError) {
           console.error('Cover page generation failed:', coverError);
-          // Try fallback simple cover page
-          try {
-            const simpleCoverBlob = await generateSimpleCoverPageBlob();
-            if (simpleCoverBlob && simpleCoverBlob.size > 0) {
-              pdfBlobs.push(simpleCoverBlob);
-              console.log(`Simple cover page generated (${simpleCoverBlob.size} bytes)`);
-            }
-          } catch (simpleCoverError) {
-            console.error('Simple cover page also failed:', simpleCoverError);
-            toast.warning('Cover page generation failed, skipping...');
-          }
+          toast.warning('Cover page generation failed, skipping...');
         }
       }
 
@@ -1507,7 +1545,6 @@ const handlePrevStep = (step) => {
         console.log('PDF uploaded successfully:', uploadResult);
       } catch (uploadError) {
         console.error("Upload failed:", uploadError);
-        // The uploadPDFToServer function already handles fallback download
         throw uploadError;
       }
 
@@ -1524,7 +1561,6 @@ const handlePrevStep = (step) => {
     }
     console.error("Error in generateCombinedPDF:", error);
     
-    // Provide more specific error messages
     if (error.message.includes('Buffer.isBuffer')) {
       toast.error('PDF generation failed due to browser compatibility. Please try refreshing the page.');
     } else if (error.message.includes('network') || error.message.includes('fetch')) {
@@ -1533,7 +1569,7 @@ const handlePrevStep = (step) => {
       toast.error(`PDF generation failed: ${error.message}`);
     }
   }
-};
+}
 const generateSimpleCoverPageBlob = async () => {
   try {
     const { nameOfWork, workOrderId, revisionNumber } = workInfo;
@@ -1568,7 +1604,32 @@ const generateSimpleCoverPageBlob = async () => {
     throw error;
   }
 };
-
+const syncAuxiliaryWorksWithCache = () => {
+  try {
+    const subRecordCache = localStorage.getItem('subRecordCache');
+    if (!subRecordCache) return;
+    
+    const cachedItems = JSON.parse(subRecordCache);
+    const auxiliaryWorks = loadAuxiliaryWorks();
+    
+    // Check if we need to update auxiliary works based on new items
+    const currentAuxWorksStr = JSON.stringify(auxiliaryWorks);
+    const storedAuxWorksStr = localStorage.getItem('lastAuxiliaryWorksState');
+    
+    if (currentAuxWorksStr !== storedAuxWorksStr) {
+      localStorage.setItem('lastAuxiliaryWorksState', currentAuxWorksStr);
+      console.log('Auxiliary works synced with cache');
+    }
+    
+  } catch (error) {
+    console.error('Error syncing auxiliary works with cache:', error);
+  }
+};
+useEffect(() => {
+  if (currentStep === 7) {
+    syncAuxiliaryWorksWithCache();
+  }
+}, [currentStep]);
 // 8. Helper function to generate cover page blob
 // Fixed generateCoverPageBlob function with better image handling
 const generateCoverPageBlob = async () => {
@@ -1837,90 +1898,120 @@ const generateCoverPageBlob = async () => {
 const handleStepperClick = (stepId) => {
   if (stepId < currentStep) {
     setCurrentStep(stepId); // Go back freely
+    toast.info("Going back to previous step");
   } else {
     handleNextStep(stepId); // Apply forward step validation
   }
 };
 
+// Updated handlePrevStep function with data refresh
+const handlePrevStep = (step) => {
+  setCurrentStep(step);
+  toast.info("Going back to previous step");
+  
+  // Refresh data when going back to ensure latest items are loaded
+  if (step === 7) { // If coming back to PDF generation step
+    refreshAllData();
+  }
+};
+
   const prepareAbstractData = async () => {
-    try {
-      let itemsToProcess = [];
-      
+  try {
+    let itemsToProcess = [];
+    
+    // First, try to get latest items from subRecordCache
+    const subRecordCache = localStorage.getItem('subRecordCache');
+    if (subRecordCache) {
+      try {
+        const cachedItems = JSON.parse(subRecordCache);
+        if (Array.isArray(cachedItems)) {
+          itemsToProcess = cachedItems;
+        } else if (typeof cachedItems === 'object') {
+          itemsToProcess = Object.values(cachedItems).flat();
+        }
+      } catch (parseErr) {
+        console.error("Error parsing subRecordCache in prepareAbstractData:", parseErr);
+      }
+    }
+    
+    // Fallback to items state if cache is empty
+    if (itemsToProcess.length === 0) {
       if (Array.isArray(items)) {
         itemsToProcess = items;
       } else if (typeof items === 'object' && items !== null) {
         const allSubworkIds = Object.keys(items);
-        
-        if (allSubworkIds.length === 0) {
-          throw new Error("No subworks or items found to generate abstract");
-        }
-        
         itemsToProcess = allSubworkIds.flatMap(subworkId => items[subworkId] || []);
       }
-      
-      if (itemsToProcess.length === 0) {
-        throw new Error("No items found to generate abstract");
-      }
-      
-      const processedItems = await Promise.all(
-        itemsToProcess.map(async (item) => {
-          let measurements = item.measurements;
-          
-          if (!measurements || !Array.isArray(measurements)) {
-            try {
-              measurements = await fetchMeasurements(item.id);
-            } catch (err) {
-              console.error(`Error fetching measurements for item ${item.id}:`, err);
-              measurements = [];
-            }
-          }
-          
-          const quantity = Array.isArray(measurements) 
-            ? measurements.reduce((sum, m) => sum + parseFloat(m.quantity || 0), 0) 
-            : 0;
-          
-          // Ensure all required fields are present with safe defaults
-          return { 
-            ...item, 
-            id: item.id || Math.random().toString(36).substr(2, 9),
-            itemNo: item.itemNo || item.itemNumber || 'N/A',
-            descriptionOfItem: item.descriptionOfItem || item.description || 'No description',
-            unit: item.unit || 'Nos',
-            labourRate: item.labourRate || item.rate || 0,
-            measurements: Array.isArray(measurements) ? measurements : [],
-            quantity: quantity,
-            amount: quantity * (parseFloat(item.labourRate || item.rate) || 0)
-          };
-        })
-      );
-      
-      setAbstractItems(processedItems);
-      localStorage.setItem("abstractItems", JSON.stringify(processedItems));
-      
-      localStorage.setItem("abstractWorkName", workInfo.nameOfWork);
-      localStorage.setItem("abstractWorkOrderId", workInfo.workOrderId);
-      localStorage.setItem("abstractArea", workInfo.area || "900");
-      localStorage.setItem("abstractSSR", workInfo.ssr || "");
-      
-      return processedItems;
-    } catch (error) {
-      console.error("Error preparing abstract data:", error);
-      throw error;
     }
-  };
+    
+    if (itemsToProcess.length === 0) {
+      throw new Error("No items found to generate abstract");
+    }
+    
+    console.log(`Preparing abstract data for ${itemsToProcess.length} items`);
+    
+    const processedItems = await Promise.all(
+      itemsToProcess.map(async (item) => {
+        let measurements = item.measurements;
+        
+        if (!measurements || !Array.isArray(measurements)) {
+          try {
+            measurements = await fetchMeasurements(item.id);
+          } catch (err) {
+            console.error(`Error fetching measurements for item ${item.id}:`, err);
+            measurements = [];
+          }
+        }
+        
+        const quantity = Array.isArray(measurements) 
+          ? measurements.reduce((sum, m) => sum + parseFloat(m.quantity || 0), 0) 
+          : 0;
+        
+        return { 
+          ...item, 
+          id: item.id || Math.random().toString(36).substr(2, 9),
+          itemNo: item.itemNo || item.itemNumber || 'N/A',
+          descriptionOfItem: item.descriptionOfItem || item.description || 'No description',
+          unit: item.unit || 'Nos',
+          smallUnit: item.smallUnit || item.unit || 'Nos', // Ensure smallUnit is available
+          labourRate: item.labourRate || item.rate || 0,
+          measurements: Array.isArray(measurements) ? measurements : [],
+          quantity: quantity,
+          amount: quantity * (parseFloat(item.labourRate || item.rate) || 0)
+        };
+      })
+    );
+    
+    setAbstractItems(processedItems);
+    localStorage.setItem("abstractItems", JSON.stringify(processedItems));
+    
+    // Update work info in localStorage
+    localStorage.setItem("abstractWorkName", workInfo.nameOfWork);
+    localStorage.setItem("abstractWorkOrderId", workInfo.workOrderId);
+    localStorage.setItem("abstractArea", workInfo.area || "900");
+    localStorage.setItem("abstractSSR", workInfo.ssr || "");
+    
+    console.log(`Abstract data prepared for ${processedItems.length} items`);
+    
+    return processedItems;
+  } catch (error) {
+    console.error("Error preparing abstract data:", error);
+    throw error;
+  }
+};
 
   // Auto-prepare data when components are selected
-  useEffect(() => {
-    if (items.length > 0) {
-      if (selectedComponents.abstract && abstractItems.length === 0) {
-        prepareAbstractData().catch(console.error);
-      }
-      
-      if (selectedComponents.coverPage && !constructionEstimate) {
-        ensureCoverPageData().catch(console.error);
-      }
+ useEffect(() => {
+  if (items.length > 0) {
+    if (selectedComponents.abstract) {
+      prepareAbstractData().catch(console.error);
     }
-  }, [selectedComponents, items]);
+    
+    if (selectedComponents.coverPage && !constructionEstimate) {
+      ensureCoverPageData().catch(console.error);
+    }
+  }
+}, [selectedComponents, items, currentStep]); 
 
   const renderBankEstimateContent = () => {
     if (loading) {

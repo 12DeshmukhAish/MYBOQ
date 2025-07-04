@@ -20,7 +20,7 @@ import {
   faCalculator,
   faRupeeSign
 } from '@fortawesome/free-solid-svg-icons';
-
+import { API_BASE_URL } from '../config';
 const MeasurementTable = ({ 
   itemId, 
   token, 
@@ -109,7 +109,7 @@ const [showInput, setShowInput] = useState(true);
             floorLiftRise: data.floorLiftRise || null
           };
 
-          await fetch(`https://24.101.103.87:8082/api/txn-items-mts/${editId}`, {
+          await fetch(`${API_BASE_URL}/api/txn-items-mts/${editId}`, {
             method: 'PUT',
             headers: {
               'Content-Type': 'application/json',
@@ -362,7 +362,22 @@ const [showInput, setShowInput] = useState(true);
 
   // Form handling with auto-save
   const handleChange = (e) => {
-    const { name, value } = e.target;
+  const { name, value } = e.target;
+  
+  if (name === 'floorLiftRise') {
+    setSelectedFloor(value);
+    // Find the selected floor name
+    const selectedFloorData = floors.find(f => f.id === parseInt(value));
+    const floorName = selectedFloorData ? selectedFloorData.floorLevel : '';
+    
+    setFormData(prev => {
+      const updated = { ...prev, [name]: floorName };
+      if (editId) {
+        autoSave(updated);
+      }
+      return updated;
+    });
+  } else {
     setFormData(prev => {
       const updated = { ...prev, [name]: value };
       if (['number', 'multiplyNumber', 'length', 'width', 'height'].includes(name)) {
@@ -375,8 +390,9 @@ const [showInput, setShowInput] = useState(true);
       
       return updated;
     });
-    setFormError("");
-  };
+  }
+  setFormError("");
+};
 
   // Fetch measurements from API
   const fetchMeasurements = async () => {
@@ -384,7 +400,7 @@ const [showInput, setShowInput] = useState(true);
     setApiError(null);
     try {
       const res = await fetch(
-        `https://24.101.103.87:8082/api/txn-items-mts/ByItemId/${itemId}`,
+  `${API_BASE_URL}/api/txn-items-mts/ByItemId/${itemId}`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -411,7 +427,7 @@ const [showInput, setShowInput] = useState(true);
     
     try {
       const res = await fetch(
-        `https://24.101.103.87:8082/api/v1/building-floor-adjustments/BySsrId/${fkSsrId}`,
+  `${API_BASE_URL}/api/v1/building-floor-adjustments/BySsrId/${fkSsrId}`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -485,6 +501,10 @@ const [showInput, setShowInput] = useState(true);
   setSaving(true);
   setFormError("");
   
+  // Get the floor name from selected floor ID
+  const selectedFloorData = floors.find(f => f.id === parseInt(selectedFloor));
+  const floorName = selectedFloorData ? selectedFloorData.floorLevel : null;
+  
   const payload = {
     id: editId || 0,
     description: formData.description.trim(),
@@ -496,13 +516,13 @@ const [showInput, setShowInput] = useState(true);
     quantity: parseFloat(formData.quantity) || 0,
     unit: formData.unit || unitLabel,
     fkTxnItemId: parseInt(itemId),
-    floorLiftRise: formData.floorLiftRise || null
+    floorLiftRise: floorName // Use the floor name, not the ID
   };
   
   const method = editId ? 'PUT' : 'POST';
-  const url = `https://24.101.103.87:8082/api/txn-items-mts${editId ? '/' + editId : ''}`;
+  const url = `${API_BASE_URL}/api/txn-items-mts${editId ? '/' + editId : ''}`;
     
-      try {
+  try {
     const resp = await fetch(url, {
       method,
       headers: {
@@ -512,20 +532,19 @@ const [showInput, setShowInput] = useState(true);
       body: JSON.stringify(payload),
     });
     
-      
-      if (!resp.ok) {
-        const errorText = await resp.text();
-        throw new Error(`API responded with status ${resp.status}: ${errorText}`);
-      }
-      
-       resetForm();
+    if (!resp.ok) {
+      const errorText = await resp.text();
+      throw new Error(`API responded with status ${resp.status}: ${errorText}`);
+    }
+    
+    resetForm();
     fetchMeasurements();
     
-    // ADD THIS LINE: Auto-collapse after successful add (not edit)
     if (!editId) {
       setIsCollapsed(true);
     }
-       showNotification(
+    
+    showNotification(
       editId ? 'Measurement updated successfully' : 'Measurement added successfully',
       'success'
     );
@@ -539,9 +558,13 @@ const [showInput, setShowInput] = useState(true);
 };
   const handleEdit = (m) => {
   setEditId(m.id);
-  // ADD THIS LINE: Expand the section when editing
   setIsCollapsed(false);
   setFormError("");
+  
+  // Find the floor ID from the floor name
+  const floorData = floors.find(f => f.floorLevel === m.floorLiftRise);
+  const floorId = floorData ? floorData.id.toString() : '';
+  setSelectedFloor(floorId);
   
   setFormData({
     description: m.description,
@@ -560,7 +583,7 @@ const [showInput, setShowInput] = useState(true);
     
     setDeletingId(id);
     try {
-      const resp = await fetch(`https://24.101.103.87:8082/api/txn-items-mts/${id}`, {
+      const resp = await fetch(`${API_BASE_URL}/api/txn-items-mts/${id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -579,9 +602,8 @@ const [showInput, setShowInput] = useState(true);
   };
 
   const resetForm = () => {
-  // REMOVE this line: setShowInput(false);
-  // Keep showInput always true so the form row is always visible
   setEditId(null);
+  setSelectedFloor(''); // Add this line
   setFormData({
     description: '',
     number: '',
@@ -688,7 +710,7 @@ const [showInput, setShowInput] = useState(true);
         // Recalculate quantity based on current unit type
         payload.quantity = parseFloat(calculateQuantity(payload)) || 0;
 
-        return fetch('https://24.101.103.87:8082/api/txn-items-mts', {
+       return fetch(`${API_BASE_URL}/api/txn-items-mts`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -774,7 +796,7 @@ const [showInput, setShowInput] = useState(true);
     }
     
     const deletePromises = Array.from(selectedMeasurements).map(id => 
-      fetch(`https://24.101.103.87:8082/api/txn-items-mts/${id}`, {
+  fetch(`${API_BASE_URL}/api/txn-items-mts/${id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       })
@@ -1032,15 +1054,17 @@ const [showInput, setShowInput] = useState(true);
                   </div>
 
               {multifloor && (
-  <div className="mb-4">
-    <label className="block text-sm font-medium text-gray-700 mb-2">
+  <div>
+    <label className="block text-sm font-medium text-gray-700 mb-1">
       Floor Level {multifloor === 1 && '*'}
     </label>
     <select
+      name="floorLiftRise"
       value={selectedFloor}
-      onChange={(e) => setSelectedFloor(e.target.value)}
-      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
+      onChange={handleChange}
+      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
       required={multifloor === 1}
+      disabled={saving}
     >
       <option value="">Select Floor Level</option>
       {floors.map((floor) => (

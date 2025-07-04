@@ -8,7 +8,7 @@ import { FaEnvelope, FaEye, FaEyeSlash, FaLock, FaPhone, FaKey } from 'react-ico
 import { FcGoogle } from "react-icons/fc";
 import { IoIosPhonePortrait } from "react-icons/io";
 import { Link } from 'react-router-dom';
-
+import { API_BASE_URL} from '../config';
 const ForgotPasswordPage = () => {
   const navigate = useNavigate();
   const currentYear = new Date().getFullYear();
@@ -29,7 +29,7 @@ const ForgotPasswordPage = () => {
   const [canResendOtp, setCanResendOtp] = useState(false);
 
   // API URLs
-  const API_BASE_URL = 'https://24.101.103.87:8082/api';
+  // const API_BASE_URL = 'https://24.101.103.87:8082/api';
   
   // Timer for OTP resend
   useEffect(() => {
@@ -96,7 +96,7 @@ const handleUsernameContinue = async (e) => {
   try {
     // First check if user exists
     const userValidationResponse = await axios.get(
-      `${API_BASE_URL}/auth/isValidUser?userName=${encodeURIComponent(username)}`
+      `${API_BASE_URL}/api/auth/isValidUser?userName=${encodeURIComponent(username)}`
     );
     
     console.log('User validation response:', userValidationResponse.data);
@@ -119,11 +119,11 @@ const handleUsernameContinue = async (e) => {
     let otpResponse;
     if (selectedMethod === 'email') {
       otpResponse = await axios.post(
-        `${API_BASE_URL}/otp/emailOtp/send?email=${encodeURIComponent(username)}`
+        `${API_BASE_URL}/api/otp/emailOtp/send?email=${encodeURIComponent(username)}`
       );
     } else {
       otpResponse = await axios.post(
-        `${API_BASE_URL}/otp/phone/send?phone=${encodeURIComponent(username)}`
+        `${API_BASE_URL}/api/otp/phone/send?phone=${encodeURIComponent(username)}`
       );
     }
     
@@ -160,7 +160,7 @@ const handleUsernameContinue = async (e) => {
 
     try {
       const response = await axios.post(
-        `${API_BASE_URL}/otp/verify?phoneOrEmail=${encodeURIComponent(username)}&otp=${encodeURIComponent(otp)}`
+        `${API_BASE_URL}/api/otp/verify?phoneOrEmail=${encodeURIComponent(username)}&otp=${encodeURIComponent(otp)}`
       );
       
       if (response.status === 200) {
@@ -210,7 +210,7 @@ const handleUsernameContinue = async (e) => {
 
     try {
       const response = await axios.post(
-        `${API_BASE_URL}/auth/forgot-password?userName=${encodeURIComponent(username)}&password=${encodeURIComponent(newPassword)}`
+        `${API_BASE_URL}/api/auth/forgot-password?userName=${encodeURIComponent(username)}&password=${encodeURIComponent(newPassword)}`
       );
       
       if (response.status === 200) {
@@ -246,11 +246,11 @@ const handleUsernameContinue = async (e) => {
       let response;
       if (selectedMethod === 'email') {
         response = await axios.post(
-          `${API_BASE_URL}/otp/emailOtp/send?email=${encodeURIComponent(username)}`
+          `${API_BASE_URL}/api/otp/emailOtp/send?email=${encodeURIComponent(username)}`
         );
       } else {
         response = await axios.post(
-          `${API_BASE_URL}/otp/phone/send?phone=${encodeURIComponent(username)}`
+          `${API_BASE_URL}/api/otp/phone/send?phone=${encodeURIComponent(username)}`
         );
       }
       

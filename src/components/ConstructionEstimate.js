@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { RefreshCw, Plus, Trash2, Download, FileText, X, Check, AlertTriangle, RotateCcw } from 'lucide-react';
+import { API_BASE_URL} from '../config';
 const ConstructionEstimateComponent = () => {
   const [items, setItems] = useState([]);
   const [totalCost, setTotalCost] = useState(0);
@@ -43,7 +44,7 @@ const ConstructionEstimateComponent = () => {
   const jwtToken = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
   
   // API base URL
-  const API_BASE_URL = "https://24.101.103.87:8082/api";
+  // const API_BASE_URL = "https://24.101.103.87:8082/api";
 // Clear data functions
    const clearItemsData = () => {
     // Clear abstract items from localStorage but keep subRecordCache
@@ -66,7 +67,7 @@ const ConstructionEstimateComponent = () => {
           srNo: index + 1,
           itemNo: item.itemNo,
           description: item.descriptionOfItem,
-          quantity: 0,
+          quantity: item.quantity,
           rate: parseFloat(item.completedRate) || 0,
           unit: item.fullUnit || item.smallUnit || "",
           amount: 0,
@@ -209,25 +210,37 @@ const ConstructionEstimateComponent = () => {
     }
   };
   // Load auxiliary works from localStorage
-  const loadAuxiliaryWorks = () => {
-    try {
-      const storedAuxWorks = localStorage.getItem('dynamicAdditions');
-      if (storedAuxWorks) {
-        const parsedAuxWorks = JSON.parse(storedAuxWorks);
-        const formattedAuxWorks = Object.entries(parsedAuxWorks).map(([key, value]) => ({
-          id: key,
-          description: value.label,
-          customDescription: '',
-          percentage: value.percent || 0,
-          amount: (totalCost * (value.percent || 0)) / 100,
-          isPercentage: true
-        }));
-        setAuxiliaryWorks(formattedAuxWorks);
-      }
-    } catch (error) {
-      console.error('Error loading auxiliary works:', error);
+  // Update loadAuxiliaryWorks to recalculate amounts based on current totalCost
+const loadAuxiliaryWorks = () => {
+  try {
+    const storedAuxWorks = localStorage.getItem('dynamicAdditions');
+    if (storedAuxWorks) {
+      const parsedAuxWorks = JSON.parse(storedAuxWorks);
+      const formattedAuxWorks = Object.entries(parsedAuxWorks).map(([key, value]) => ({
+        id: key,
+        description: value.label,
+        customDescription: '',
+        percentage: value.percent || 0,
+        amount: (totalCost * (value.percent || 0)) / 100, // Recalculate based on current totalCost
+        isPercentage: true
+      }));
+      setAuxiliaryWorks(formattedAuxWorks);
+      console.log('Auxiliary works loaded and recalculated based on current total:', totalCost);
     }
-  };
+  } catch (error) {
+    console.error('Error loading auxiliary works:', error);
+  }
+};
+// Add this useEffect to recalculate auxiliary works when totalCost changes
+useEffect(() => {
+  if (totalCost > 0 && auxiliaryWorks.length > 0) {
+    const updatedAuxWorks = auxiliaryWorks.map(work => ({
+      ...work,
+      amount: work.isPercentage ? (totalCost * work.percentage) / 100 : work.amount
+    }));
+    setAuxiliaryWorks(updatedAuxWorks);
+  }
+}, [totalCost]);
 // Handle GST percentage change
 const handleGstPercentageChange = (value) => {
   const newGstPercentage = parseFloat(value) || 0;
@@ -712,61 +725,60 @@ const generatePDF = () => {
 
   // Function to load items from localStorage (subRecordCache)
   const loadItemsFromCache = () => {
-    try {
-      console.log('Loading items from localStorage...');
-      
-      const storedItems = localStorage.getItem("subRecordCache");
-      
-      if (!storedItems) {
-        console.log("No cached items found in localStorage");
-        return false;
-      }
-      
-      const itemsObject = JSON.parse(storedItems);
-      
-      // Convert object values into a single array (following your original logic)
-      let itemsArray = Object.values(itemsObject).flat();
-      
-      if (!Array.isArray(itemsArray)) {
-        console.error("Converted data is not an array!", itemsArray);
-        itemsArray = [];
-      }
-      
-      if (itemsArray.length === 0) {
-        console.log("No items in cached data");
-        return false;
-      }
-      
-      const formattedItems = itemsArray.map((item, index) => ({
-        id: item.id || `local-${index}`,
-        srNo: index + 1,
-        itemNo: item.itemNo,
-        description: item.descriptionOfItem,
-        quantity: 0, // Will be calculated from MTS data
-        rate: parseFloat(item.completedRate) || 0,
-        unit: item.fullUnit || item.smallUnit || "",
-        amount: 0, // Will be calculated after MTS fetch
-        rawItem: item // Keep original item for MTS fetching
-      }));
-      
-      setItems(formattedItems);
-      console.log(`Successfully loaded ${formattedItems.length} items from localStorage`);
-      
-      // Fetch MTS data for all items
-      fetchAllMtsData(formattedItems);
-      
-      return true;
-      
-    } catch (error) {
-      console.error("Error loading items from cache:", error);
+  try {
+    console.log('Loading items from localStorage...');
+    
+    const storedItems = localStorage.getItem("subRecordCache");
+    
+    if (!storedItems) {
+      console.log("No cached items found in localStorage");
       return false;
     }
-  };
-
+    
+    const itemsObject = JSON.parse(storedItems);
+    
+    // Convert object values into a single array
+    let itemsArray = Object.values(itemsObject).flat();
+    
+    if (!Array.isArray(itemsArray)) {
+      console.error("Converted data is not an array!", itemsArray);
+      itemsArray = [];
+    }
+    
+    if (itemsArray.length === 0) {
+      console.log("No items in cached data");
+      return false;
+    }
+    
+    const formattedItems = itemsArray.map((item, index) => ({
+      id: item.id || `local-${index}`,
+      srNo: index + 1,
+      itemNo: item.itemNo || item.itemNumber || 'N/A',
+      description: item.descriptionOfItem || item.description || 'No description',
+      quantity: 0, // Will be calculated from MTS data
+      rate: parseFloat(item.completedRate || item.labourRate || item.rate) || 0,
+      unit: item.smallUnit || item.fullUnit || item.unit || 'Nos',
+      amount: 0, // Will be calculated after MTS fetch
+      rawItem: item // Keep original item for MTS fetching
+    }));
+    
+    setItems(formattedItems);
+    console.log(`Successfully loaded ${formattedItems.length} items from localStorage`);
+    
+    // Fetch MTS data for all items
+    fetchAllMtsData(formattedItems);
+    
+    return true;
+    
+  } catch (error) {
+    console.error("Error loading items from cache:", error);
+    return false;
+  }
+};
   // Fetch MTS data for a single item (following your original logic)
   const fetchMtsForItem = async (itemId, authToken) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/txn-items-mts/ByItemId/${itemId}`, {
+      const response = await fetch(`${API_BASE_URL}/api/txn-items-mts/ByItemId/${itemId}`, {
         method: "GET",
         headers: {
           "Authorization": `Bearer ${authToken}`,
@@ -788,106 +800,113 @@ const generatePDF = () => {
   };
 
   // Fetch MTS data for all items
-  const fetchAllMtsData = async (itemsList) => {
-    if (!jwtToken) {
-      console.error('No auth token available for MTS fetch');
-      return;
-    }
+const fetchAllMtsData = async (itemsList) => {
+  if (!jwtToken) {
+    console.error('No auth token available for MTS fetch');
+    return;
+  }
 
-    setLoadingMts(true);
-    const mtsPromises = [];
-    const newMtsData = {};
-    let newTotalAmount = 0;
+  setLoadingMts(true);
+  const mtsPromises = [];
+  const newMtsData = {};
+  let newTotalAmount = 0;
 
-    try {
-      // Create promises for all MTS fetches
-      itemsList.forEach(item => {
-        const promise = fetchMtsForItem(item.id, jwtToken)
-          .then(mtsData => {
-            // Calculate total quantity from MTS data (following your logic)
-            let totalMTSQuantity = 0;
-            let unit = mtsData.length > 0 ? mtsData[0].unit || "" : item.unit;
-            
-            mtsData.forEach(mts => {
-              totalMTSQuantity += mts.quantity || 0;
-            });
-            
-            const itemTotal = item.rate * totalMTSQuantity;
-            newTotalAmount += itemTotal;
+  try {
+    // Create promises for all MTS data fetches
+    itemsList.forEach(item => {
+      const itemId = item.rawItem?.id || item.id;
+      if (itemId) {
+        mtsPromises.push(
+          fetchMtsForItem(itemId, jwtToken).then(mtsData => {
+            const totalQuantity = calculateTotalQuantity(mtsData);
+            const amount = totalQuantity * (parseFloat(item.rate) || 0);
             
             newMtsData[item.id] = {
-              mtsData,
-              totalQuantity: totalMTSQuantity,
-              unit,
-              amount: itemTotal
+              measurements: mtsData,
+              totalQuantity: parseFloat(totalQuantity),
+              unit: item.unit || item.rawItem?.smallUnit || 'Nos',
+              amount: amount
             };
             
-            return { itemId: item.id, totalQuantity: totalMTSQuantity, unit, amount: itemTotal };
-          });
-        
-        mtsPromises.push(promise);
-      });
+            newTotalAmount += amount;
+            return { itemId: item.id, mtsData, totalQuantity, amount };
+          })
+        );
+      }
+    });
 
-      // Wait for all MTS data to be fetched
-      const results = await Promise.all(mtsPromises);
-      
-      // Update items with MTS quantities and amounts
-      const updatedItems = itemsList.map(item => {
-        const mtsResult = newMtsData[item.id];
-        return {
-          ...item,
-          quantity: mtsResult ? mtsResult.totalQuantity : 0,
-          unit: mtsResult ? mtsResult.unit : item.unit,
-          amount: mtsResult ? mtsResult.amount : 0
-        };
-      });
-      
-      setItems(updatedItems);
-      setMtsData(newMtsData);
-      setTotalCost(newTotalAmount);
-      
-      console.log(`Successfully fetched MTS data for ${results.length} items. Total amount: ${newTotalAmount}`);
-      
-    } catch (error) {
-      console.error('Error fetching MTS data:', error);
-      setError('Failed to fetch measurement data');
-    } finally {
-      setLoadingMts(false);
-    }
-  };
+    // Wait for all MTS data to be fetched
+    const results = await Promise.all(mtsPromises);
+    
+    // Update items with MTS quantities and amounts
+    const updatedItems = itemsList.map(item => {
+      const mtsResult = newMtsData[item.id];
+      return {
+        ...item,
+        quantity: mtsResult ? mtsResult.totalQuantity : 0,
+        unit: mtsResult ? mtsResult.unit : (item.unit || item.rawItem?.smallUnit || 'Nos'),
+        amount: mtsResult ? mtsResult.amount : 0
+      };
+    });
+    
+    setItems(updatedItems);
+    setMtsData(newMtsData);
+    setTotalCost(newTotalAmount);
+    
+    // Recalculate auxiliary works after totalCost is updated
+    setTimeout(() => {
+      loadAuxiliaryWorks();
+    }, 100);
+    
+    console.log(`Successfully fetched MTS data for ${results.length} items. Total amount: ${newTotalAmount}`);
+    
+  } catch (error) {
+    console.error('Error fetching MTS data:', error);
+    setError('Failed to fetch measurement data');
+  } finally {
+    setLoadingMts(false);
+  }
+};
 
   // Main data loading function
-  const refreshData = async () => {
-    console.log('Refreshing estimate data...');
-    setLoading(true);
-    setError(null);
+ // Update the refreshData function to recalculate auxiliary works based on new total
+const refreshData = async () => {
+  console.log('Refreshing estimate data...');
+  setLoading(true);
+  setError(null);
+  
+  try {
+    // Load items from cache first
+    const itemsLoaded = loadItemsFromCache();
     
-    try {
-      // Load items from cache first
-      const itemsLoaded = loadItemsFromCache();
+    if (itemsLoaded) {
+      loadGstPercentage();
+      loadWorkName();
+      loadSignatureData();
       
-      if (itemsLoaded) {
-        loadAuxiliaryWorks();
-        loadWorkName();
-        loadSignatureData();
-         loadGstPercentage(); 
-        console.log('Data refreshed from localStorage');
-        return true;
-      } else {
-        console.log('No cached data available');
-        setItems([]);
-        setTotalCost(0);
-        return false;
-      }
+      // Wait for items to be loaded and MTS data to be fetched
+      setTimeout(() => {
+        loadAuxiliaryWorks(); // This will recalculate based on new totalCost
+      }, 1000);
       
-    } catch (error) {
-      console.error('Error refreshing data:', error);
-      setError('Failed to load data');
+      console.log('Data refreshed from localStorage');
+      return true;
+    } else {
+      console.log('No cached data available');
+      setItems([]);
+      setTotalCost(0);
+      setAuxiliaryWorks([]); // Clear auxiliary works if no items
       return false;
-    } finally {
-      setLoading(false);
     }
-  };
+    
+  } catch (error) {
+    console.error('Error refreshing data:', error);
+    setError('Failed to load data');
+    return false;
+  } finally {
+    setLoading(false);
+  }
+};
 
   // Handle manual refresh
   const handleManualRefresh = async () => {
@@ -914,7 +933,29 @@ const generatePDF = () => {
     setAuxiliaryWorks(newAuxWorks);
     saveAuxiliaryWorks(newAuxWorks);
   };
-  
+  // Add this useEffect after your existing useEffect hooks
+useEffect(() => {
+  const handleVisibilityChange = () => {
+    if (!document.hidden) {
+      console.log('Page became visible, refreshing data...');
+      refreshData();
+    }
+  };
+
+  const handleFocus = () => {
+    console.log('Page focused, refreshing data...');
+    refreshData();
+  };
+
+  // Listen for visibility changes and focus events
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+  window.addEventListener('focus', handleFocus);
+
+  return () => {
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
+    window.removeEventListener('focus', handleFocus);
+  };
+}, []);
   // Handle auxiliary percentage change
   const handleAuxiliaryPercentageChange = (index, value) => {
     const newPercentage = parseFloat(value) || 0;
@@ -971,7 +1012,21 @@ const generatePDF = () => {
     setAuxiliaryWorks(newAuxWorks);
     saveAuxiliaryWorks(newAuxWorks);
   };
-
+const calculateTotalQuantity = (measurements) => {
+  if (!measurements || measurements.length === 0) return 0;
+  
+  const total = measurements.reduce((sum, measurement) => {
+    // Handle different possible quantity field names
+    const qty = measurement.quantity || 
+                measurement.totalQuantity || 
+                measurement.qty || 
+                measurement.calculatedQuantity || 
+                0;
+    return sum + (parseFloat(qty) || 0);
+  }, 0);
+  
+  return total.toFixed(2);
+};
   // Calculate totals including auxiliary works and GST
   const calculateTotals = () => {
     const auxiliaryTotal = auxiliaryWorks.reduce((sum, work) => sum + (work.amount || 0), 0);
@@ -1000,12 +1055,12 @@ const PreviewModal = () => {
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-xl font-bold">Abstract Preview</h2>
             <div className="flex gap-2">
-             <button
+             {/* <button
   onClick={generatePDF}
   className="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded flex items-center gap-2"
 >
   <Download size={16} /> Generate PDF
-</button>
+</button> */}
               <button
                 onClick={() => setShowPreview(false)}
                 className="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded"
@@ -1173,21 +1228,21 @@ const PreviewModal = () => {
         <div className="flex justify-between items-center mb-4">
           <h1 className="text-3xl font-bold text-gray-900">ABSTRACT</h1>
           <div className="flex gap-2">
-            <button
+            {/* <button
               onClick={handleManualRefresh}
               disabled={isRefreshing || loadingMts}
               className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
             >
               <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
               Refresh
-            </button>
-             <button
+            </button> */}
+             {/* <button
             onClick={() => setShowClearModal(true)}
             className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
           >
             <RotateCcw size={16} />
             Clear Data
-          </button>
+          </button> */}
             <button
               onClick={() => setShowPreview(!showPreview)}
               className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
@@ -1246,30 +1301,72 @@ const PreviewModal = () => {
             </tr>
           </thead>
           <tbody>
-            {items.length > 0 ? (
-              items.map((item, index) => (
-                <tr key={item.id} className="hover:bg-gray-50">
-                  <td className="border border-gray-300 p-2 text-center">{item.srNo}</td>
-                 
-                  <td className="border border-gray-300 p-2">{item.description}</td>
-                   <td className="border border-gray-300 p-2 text-center">{item.itemNo}</td>
-                  <td className="border border-gray-300 p-2 text-right">{item.quantity.toFixed(2)}</td>
-                  <td className="border border-gray-300 p-2 text-right">₹{item.rate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                  <td className="border border-gray-300 p-2 text-center">{item.unit}</td>
-                  <td className="border border-gray-300 p-2 text-right">₹{item.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                </tr>
-              ))
-            ) : (
-              <tr>
-                <td colSpan="7" className="border border-gray-300 p-4 text-center">
-                  No items available. {isOfflineMode ? 
-                    "Please add items manually or try to reconnect to server." : 
-                    "Please check your connection and try again."}
-                </td>
-              </tr>
-            )}
-          </tbody>
-          <tfoot className="bg-gray-50">
+      {items.length > 0 ? (
+        items.map((item, index) => {
+          // Get quantity from different possible sources
+          const quantity = item.quantity || 
+                          (mtsData[item.id]?.totalQuantity) || 
+                          0;
+          
+          const rate = item.rate || 
+                      item.labourRate || 
+                      parseFloat(item.rawItem?.completedRate) || 
+                      0;
+          
+          const unit = item.unit || 
+                      item.rawItem?.smallUnit || 
+                      item.rawItem?.fullUnit || 
+                      'Nos';
+          
+          const amount = quantity * rate;
+          
+          return (
+            <tr key={item.id || index} className="hover:bg-gray-50">
+              <td className="border border-gray-300 p-2 text-center">
+                {item.srNo || index + 1}
+              </td>
+              <td className="border border-gray-300 p-2">
+                {item.description || item.rawItem?.descriptionOfItem || 'No description'}
+              </td>
+              <td className="border border-gray-300 p-2 text-center">
+                {item.itemNo || item.rawItem?.itemNo || 'N/A'}
+              </td>
+              <td className="border border-gray-300 p-2 text-right">
+                <span className={`${loadingMts ? 'text-blue-500' : 'text-gray-900'}`}>
+                  {loadingMts ? 'Loading...' : parseFloat(quantity).toFixed(2)}
+                </span>
+              </td>
+              <td className="border border-gray-300 p-2 text-right">
+                ₹{parseFloat(rate).toLocaleString('en-IN', { 
+                  minimumFractionDigits: 2, 
+                  maximumFractionDigits: 2 
+                })}
+              </td>
+              <td className="border border-gray-300 p-2 text-center">
+                {unit}
+              </td>
+              <td className="border border-gray-300 p-2 text-right">
+                <span className={`${loadingMts ? 'text-blue-500' : 'text-gray-900'}`}>
+                  ₹{amount.toLocaleString('en-IN', { 
+                    minimumFractionDigits: 2, 
+                    maximumFractionDigits: 2 
+                  })}
+                </span>
+              </td>
+            </tr>
+          );
+        })
+      ) : (
+        <tr>
+          <td colSpan="7" className="border border-gray-300 p-8 text-center text-gray-500">
+            <div className="flex flex-col items-center gap-2">
+              <FileText className="h-8 w-8 text-gray-400" />
+              <span>No items found. Please add items to your estimate.</span>
+            </div>
+          </td>
+        </tr>
+      )}
+    </tbody> <tfoot className="bg-gray-50">
             {/* Main Items Total */}
             <tr>
               <td colSpan="6" className="border border-gray-300 p-2 text-right font-bold">Total (A):</td>
@@ -1440,32 +1537,8 @@ const PreviewModal = () => {
         </table>
       </div>
 
-      {/* Summary Section (Optional - can be kept for additional reference) */}
-      <div className="bg-white rounded-lg shadow-sm border p-6">
-        <h3 className="text-xl font-semibold text-gray-900 mb-4">Summary</h3>
-        <div className="space-y-2">
-          <div className="flex justify-between">
-            <span>Items Total:</span>
-            <span>₹{totals.itemsTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-          </div>
-          <div className="flex justify-between">
-            <span>Additional Works Total:</span>
-            <span>₹{totals.auxiliaryTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-          </div>
-          <div className="flex justify-between border-t pt-2">
-            <span>Subtotal:</span>
-            <span>₹{totals.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-          </div>
-          <div className="flex justify-between">
-            <span>GST ({gstPercentage}%):</span>
-            <span>₹{totals.gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-          </div>
-          <div className="flex justify-between border-t pt-2 font-bold text-lg">
-            <span>Grand Total:</span>
-            <span>₹{totals.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-          </div>
-        </div>
-      </div>
+      
+      
 
       {showClearModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">

@@ -152,6 +152,7 @@ const Sidebar = () => {
             path="/trash"
             isActive={isPathActive('/trash')}
             isCollapsed={isCollapsed}
+             isDisabled={true}
           />
           
           {/* Credit Section - shows disabled state initially */}

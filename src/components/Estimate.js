@@ -6,6 +6,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck, faSpinner, faHourglassHalf, faFlagCheckered, faStar, faPlus } from '@fortawesome/free-solid-svg-icons';
 import Stepper from './Stepper';
 import toast, { Toaster } from 'react-hot-toast';
+import { API_BASE_URL} from '../config';
 
 const EstimateForm = () => {
   const [currentStep, setCurrentStep] = useState(1);
@@ -41,7 +42,7 @@ const userId = localStorage.getItem("Id") ;
 
 
    const jwtToken = localStorage.getItem('authToken');
-  const API_BASE_URL = "https://24.101.103.87:8082/api";
+  // const API_BASE_URL = "https://24.101.103.87:8082/api";
 
   const states = [
     { value: "", label: "Select State", tin: "" },
@@ -183,7 +184,7 @@ useEffect(() => {
     const fetchChapters = async () => {
       try {
         toast.loading('Fetching chapters...', { id: 'chapters' });
-        const response = await fetch(`${API_BASE_URL}/chapters`, {
+        const response = await fetch(`${API_BASE_URL}/api/chapters`, {
           headers: {
             "Authorization": `Bearer ${jwtToken}`,
             "Accept": "*/*"
@@ -299,7 +300,7 @@ useEffect(() => {
         updatedDate: getFormattedDate(),
         updatedBy: Number(userId)
       };
-      const response = await fetch(`${API_BASE_URL}/workorder-revisions/${revisionId}`, {
+      const response = await fetch(`${API_BASE_URL}/api/workorder-revisions/${revisionId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", "Authorization": `Bearer ${jwtToken}` },
         body: JSON.stringify(payload)
@@ -316,7 +317,7 @@ useEffect(() => {
   
   const getNextRevisionNumber = async (workorderId) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/workorder-revisions/ByWorkorderId/${workorderId}`, {
+      const response = await fetch(`${API_BASE_URL}/api/workorder-revisions/ByWorkorderId/${workorderId}`, {
         headers: { "Authorization": `Bearer ${jwtToken}` }
       });
       const revisions = await response.json();
@@ -384,7 +385,7 @@ useEffect(() => {
       revisionStatus: "pending",
       deletedFlag: "no"
     };
-    const response = await fetch(`${API_BASE_URL}/workorder-revisions`, {
+    const response = await fetch(`${API_BASE_URL}/api/workorder-revisions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Authorization": `Bearer ${jwtToken}` },
       body: JSON.stringify(revisionPayload)
@@ -416,7 +417,7 @@ useEffect(() => {
         deletedFlag: "no"
         // Optionally copy data from previous revision (fetch with prevRevisionId if you want)
       };
-      const response = await fetch(`${API_BASE_URL}/workorder-revisions`, {
+      const response = await fetch(`${API_BASE_URL}/api/workorder-revisions`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": `Bearer ${jwtToken}` },
         body: JSON.stringify(payload)
@@ -467,7 +468,7 @@ const addWork = async () => {
         revisionStatus: "pending"
       };
 
-      const response = await fetch(`${API_BASE_URL}/workorder-revisions/${existingRevisionId}`, {
+      const response = await fetch(`${API_BASE_URL}/api/workorder-revisions/${existingRevisionId}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -503,7 +504,7 @@ const addWork = async () => {
         deletedFlag: "no"
       };
 
-      const response = await fetch(`${API_BASE_URL}/workorder-revisions`, {
+      const response = await fetch(`${API_BASE_URL}/api/workorder-revisions`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -546,7 +547,7 @@ const addWork = async () => {
 };
 
 
-    const workRes = await fetch(`${API_BASE_URL}/workorders`, {
+    const workRes = await fetch(`${API_BASE_URL}/api/workorders`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -581,7 +582,7 @@ const addWork = async () => {
       deletedFlag: "no"
     };
 
-    const revRes = await fetch(`${API_BASE_URL}/workorder-revisions`, {
+    const revRes = await fetch(`${API_BASE_URL}/api/workorder-revisions`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -629,7 +630,7 @@ const addWork = async () => {
         deletedFlag: "no"
       };
   
-      const revisionResponse = await fetch(`${API_BASE_URL}/workorder-revisions`, {
+      const revisionResponse = await fetch(`${API_BASE_URL}/api/workorder-revisions`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

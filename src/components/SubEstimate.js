@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { FileText } from 'lucide-react';
-
+ import { API_BASE_URL} from '../config'; 
 import { 
   faChevronRight, 
   faChevronDown, 
@@ -130,7 +130,7 @@ const [dataBySubwork, setDataBySubwork] = useState({});
   };
 
   // API base URL
-  const API_BASE_URL = "https://24.101.103.87:8082/api";
+  // const API_BASE_URL = "https://24.101.103.87:8082/api";
   
   // JWT Token from localStorage
    const jwtToken = localStorage.getItem('authToken');
@@ -183,7 +183,7 @@ const initialWorkOrderInfo = {
   }
   setIsLoading(true);
   try {
-    const response = await fetch(`${API_BASE_URL}/workorders/${workOrderId}`, {
+    const response = await fetch(`${API_BASE_URL}/api/workorders/${workOrderId}`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
         "Accept": "*/*"
@@ -245,7 +245,7 @@ const initialWorkOrderInfo = {
     localStorage.setItem('multifloor', data.multifloor?.toString() || '0');
     localStorage.setItem('fkSsrId', fkSsrIdValue.toString()); // Add this line
     
-    toast.success('Work order details loaded successfully');
+    // toast.success('Work order details loaded successfully');
   } catch (error) {
     console.error("Error fetching work order details:", error);
     toast.error(`Failed to fetch work order details: ${error.message}`);
@@ -273,7 +273,7 @@ const initialWorkOrderInfo = {
 const updateRevisionStatus = async () => {
   try {
     const reviseId = localStorage.getItem("reviseId");
-    const response = await fetch(`${API_BASE_URL}/workorder-revisions/${reviseId}`, {
+    const response = await fetch(`${API_BASE_URL}/api/workorder-revisions/${reviseId}`, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
@@ -296,7 +296,7 @@ const updateRevisionStatus = async () => {
 const updateWorkOrderStatus = async () => {
   try {
     const workOrderId = localStorage.getItem('workorderId');
-    const response = await fetch(`${API_BASE_URL}/workorders/${workOrderId}`, {
+    const response = await fetch(`${API_BASE_URL}/api/workorders/${workOrderId}`, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
@@ -324,7 +324,7 @@ const updateWorkOrderStatus = async () => {
         // If no reviseId, try to get the latest revision for this work order
         if (workOrderId) {
           try {
-            const response = await fetch(`${API_BASE_URL}/workorder-revisions/ByWorkorderId/${workOrderId}`, {
+            const response = await fetch(`${API_BASE_URL}/api/workorder-revisions/ByWorkorderId/${workOrderId}`, {
               headers: {
                 "Authorization": `Bearer ${jwtToken}`,
                 "Accept": "*/*"
@@ -364,7 +364,7 @@ const updateWorkOrderStatus = async () => {
       
        try {
         console.log(`Fetching revision details for reviseId: ${reviseId}`);
-        const response = await fetch(`${API_BASE_URL}/workorder-revisions/${reviseId}`, {
+        const response = await fetch(`${API_BASE_URL}/api/workorder-revisions/${reviseId}`, {
           headers: {
             "Authorization": `Bearer ${jwtToken}`,
             "Accept": "*/*"
@@ -443,7 +443,7 @@ const duplicateRevisionData = async (originalRevisionId, originalWorkorderId) =>
     toast.loading('Duplicating revision data...', { id: 'duplicate-data' });
     
     // Fetch original subworks
-    const subworksResponse = await fetch(`${API_BASE_URL}/subwork/${originalRevisionId}/${originalWorkorderId}`, {
+    const subworksResponse = await fetch(`${API_BASE_URL}/api/subwork/${originalRevisionId}/${originalWorkorderId}`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
         "Accept": "*/*"
@@ -471,7 +471,7 @@ const duplicateRevisionData = async (originalRevisionId, originalWorkorderId) =>
         await fetchSubworks(currentRevisionId, currentWorkorderId);
       }
       
-      toast.success('Revision data duplicated successfully!', { id: 'duplicate-data' });
+      // toast.success('Revision data duplicated successfully!', { id: 'duplicate-data' });
     } else {
       toast.info('No subworks found in original revision', { id: 'duplicate-data' });
     }
@@ -499,7 +499,7 @@ const duplicateItem = async (originalItem, newSubworkId) => {
       deletedFlag: "no"
     };
     
-    const itemResponse = await fetch(`${API_BASE_URL}/txn-items`, {
+    const itemResponse = await fetch(`${API_BASE_URL}/api/txn-items`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -516,7 +516,7 @@ const duplicateItem = async (originalItem, newSubworkId) => {
     const newItemId = newItem.id;
     
     // Fetch original measurements for this item
-    const measurementsResponse = await fetch(`${API_BASE_URL}/measurements/item/${originalItem.id}`, {
+    const measurementsResponse = await fetch(`${API_BASE_URL}/api/measurements/item/${originalItem.id}`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
         "Accept": "*/*"
@@ -556,7 +556,7 @@ const duplicateMeasurement = async (originalMeasurement, newItemId) => {
       deletedFlag: "no"
     };
     
-    const measurementResponse = await fetch(`${API_BASE_URL}/measurements`, {
+    const measurementResponse = await fetch(`${API_BASE_URL}/api/measurements`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -581,7 +581,7 @@ const fetchAndCopySubworksFromOriginal = async (originalWorkOrderId, originalRev
     toast.loading('Loading original subworks and items...', { id: 'duplicate-load' });
     
     // Fetch original subworks
-    const subworksResponse = await fetch(`${API_BASE_URL}/subwork/${originalRevisionId}/${originalWorkOrderId}`, {
+    const subworksResponse = await fetch(`${API_BASE_URL}/api/subwork/${originalRevisionId}/${originalWorkOrderId}`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
         "Accept": "*/*"
@@ -640,7 +640,7 @@ const copySubworkWithItems = async (originalSubwork, newWorkOrderId, newRevision
       deletedFlag: "no"
     };
 
-    const subworkResponse = await fetch(`${API_BASE_URL}/subwork`, {
+    const subworkResponse = await fetch(`${API_BASE_URL}/api/subwork`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -656,7 +656,7 @@ const copySubworkWithItems = async (originalSubwork, newWorkOrderId, newRevision
     const newSubwork = await subworkResponse.json();
     
     // Fetch items for the original subwork
-    const itemsResponse = await fetch(`${API_BASE_URL}/txn-items`, {
+    const itemsResponse = await fetch(`${API_BASE_URL}/api/txn-items`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
         "Accept": "*/*"
@@ -681,7 +681,7 @@ const copySubworkWithItems = async (originalSubwork, newWorkOrderId, newRevision
 const copyMeasurementsForItem = async (originalItemId, newItemId) => {
   try {
     // Fetch original measurements
-    const measurementsResponse = await fetch(`${API_BASE_URL}/txn-measurements/ByItemId/${originalItemId}`, {
+    const measurementsResponse = await fetch(`${API_BASE_URL}/api/txn-measurements/ByItemId/${originalItemId}`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
         "Accept": "*/*"
@@ -716,7 +716,7 @@ const copyMeasurementsForItem = async (originalItemId, newItemId) => {
         deletedFlag: "no"
       };
 
-      await fetch(`${API_BASE_URL}/txn-measurements`, {
+      await fetch(`${API_BASE_URL}/api/txn-measurements`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -737,7 +737,7 @@ const copyMeasurementsForItem = async (originalItemId, newItemId) => {
 
     try {
       const response = await fetch(
-        `${API_BASE_URL}/workorder-revisions/ByWorkorderId/${workOrderId}`,
+        `${API_BASE_URL}/api/workorder-revisions/ByWorkorderId/${workOrderId}`,
         {
           headers: {
             Authorization: `Bearer ${jwtToken}`,
@@ -757,7 +757,7 @@ const copyMeasurementsForItem = async (originalItemId, newItemId) => {
       )].sort((a, b) => parseFloat(a) - parseFloat(b));
 
       console.log("Valid revisions:", uniqueSorted);
-      toast.success(`Revision List: ${uniqueSorted.join(', ')}`);
+      // toast.success(`Revision List: ${uniqueSorted.join(', ')}`);
 
     } catch (err) {
       console.error('Failed to fetch revisions:', err);
@@ -791,7 +791,7 @@ const copyMeasurementsForItem = async (originalItemId, newItemId) => {
   setIsLoading(true);
   try {
     console.log(`Fetching subworks with reviseId: ${reviseId}, workOrderId: ${workOrderId}`);
-    const response = await fetch(`${API_BASE_URL}/subwork/${reviseId}/${workOrderId}`, {
+    const response = await fetch(`${API_BASE_URL}/api/subwork/${reviseId}/${workOrderId}`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
         "Accept": "*/*"
@@ -811,7 +811,7 @@ const copyMeasurementsForItem = async (originalItemId, newItemId) => {
       const itemPromises = data.map(subwork => fetchItemsForSubwork(subwork.id));
       await Promise.all(itemPromises);
       
-      toast.success(`Loaded ${data.length} subworks`);
+      // toast.success(`Loaded ${data.length} subworks`);
     } else {
       console.error("Unexpected response format. Expected an array but got:", data);
       toast.error('Failed to load subworks data');
@@ -846,7 +846,7 @@ const validateSubworkForm = () => {
   try {
     console.log(`Fetching items for subestimate: ${subworkId}`);
     
-    const response = await fetch(`${API_BASE_URL}/txn-items`, {
+    const response = await fetch(`${API_BASE_URL}/api/txn-items`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
         "Accept": "*/*"
@@ -892,7 +892,7 @@ const fetchSubworksWithData = async (reviseId, workOrderId) => {
   try {
     console.log(`Fetching subworks with reviseId: ${reviseId}, workOrderId: ${workOrderId}`);
     
-    const response = await fetch(`${API_BASE_URL}/subwork/${reviseId}/${workOrderId}`, {
+    const response = await fetch(`${API_BASE_URL}/api/subwork/${reviseId}/${workOrderId}`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
         "Accept": "*/*"
@@ -930,7 +930,7 @@ const fetchSubworksWithData = async (reviseId, workOrderId) => {
 // Fetch latest revision if reviseId is not available
 const fetchLatestRevision = async (workOrderId) => {
   try {
-    const response = await fetch(`${API_BASE_URL}/workorder-revisions/ByWorkorderId/${workOrderId}`, {
+    const response = await fetch(`${API_BASE_URL}/api/workorder-revisions/ByWorkorderId/${workOrderId}`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
         "Accept": "*/*"
@@ -973,7 +973,7 @@ const fetchLatestRevision = async (workOrderId) => {
 // Fetch revision details
 const fetchRevisionDetails = async (reviseId) => {
   try {
-    const response = await fetch(`${API_BASE_URL}/workorder-revisions/${reviseId}`, {
+    const response = await fetch(`${API_BASE_URL}/api/workorder-revisions/${reviseId}`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
         "Accept": "*/*"
@@ -1019,7 +1019,7 @@ const initializePageData = async (workOrderId, reviseId) => {
     // Fetch subworks and their items/measurements
     await fetchSubworksWithData(reviseId, workOrderId);
     
-    toast.success('Data loaded successfully');
+    // toast.success('Data loaded successfully');
   } catch (error) {
     console.error('Error initializing page data:', error);
     toast.error('Failed to load page data');
@@ -1036,7 +1036,7 @@ const fetchWorkOrderDetails = async () => {
   }
   setIsLoading(true);
   try {
-    const response = await fetch(`${API_BASE_URL}/workorders/${workOrderId}`, {
+    const response = await fetch(`${API_BASE_URL}/api/workorders/${workOrderId}`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
         "Accept": "*/*"
@@ -1155,7 +1155,7 @@ const fetchItemOptions = async (forceRefresh = false) => {
     setIsItemLoading(true);
     console.log("Fetching item options from API...");
     
-    const response = await fetch(`${API_BASE_URL}/master/detailedItems`, {
+    const response = await fetch(`${API_BASE_URL}/api/master/detailedItems`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
         "Accept": "*/*",
@@ -1239,7 +1239,7 @@ const saveItemProperties = async (itemId, consumptionMaterials) => {
       const detailedItemId = consumptionMaterials[0].id || consumptionMaterials[0].detailedItemId || consumptionMaterials[0].ssrItemId;
       
       const fromConsumptionResponse = await fetch(
-        `${API_BASE_URL}/txn-item-properties/fromConsumption?detailsItemId=${detailedItemId}&txtItemId=${itemId}`,
+        `${API_BASE_URL}/api/txn-item-properties/fromConsumption?detailsItemId=${detailedItemId}&txtItemId=${itemId}`,
         {
           method: 'POST',
           headers: {
@@ -1276,7 +1276,7 @@ const saveItemProperties = async (itemId, consumptionMaterials) => {
     
     // Save each property
     const savePromises = propertiesToSave.map(async (property) => {
-      const response = await fetch(`${API_BASE_URL}/txn-item-properties`, {
+      const response = await fetch(`${API_BASE_URL}/api/txn-item-properties`, {
         method: 'POST',
         headers: {
           "Authorization": `Bearer ${jwtToken}`,
@@ -1333,7 +1333,7 @@ const fetchItemsWithMeasurements = async (subworkId) => {
     console.log(`Fetching items and measurements for subwork: ${subworkId}`);
 
     // Fetch all items
-    const itemsResponse = await fetch(`${API_BASE_URL}/txn-items`, {
+    const itemsResponse = await fetch(`${API_BASE_URL}/api/txn-items`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
         "Accept": "*/*"
@@ -1397,7 +1397,7 @@ const fetchItemsWithMeasurements = async (subworkId) => {
     
     // 1. Fetch base transaction item data
     apiCalls.push(
-      fetch(`${API_BASE_URL}/txn-items/${item.id}`, {
+      fetch(`${API_BASE_URL}/api/txn-items/${item.id}`, {
         headers: {
           "Authorization": `Bearer ${jwtToken}`,
           "Accept": "application/json"
@@ -1433,7 +1433,7 @@ const fetchItemsWithMeasurements = async (subworkId) => {
         // Add consumption materials API call with correct URL format
         if (detailedItemId) {
           apiCalls.push(
-            fetch(`${API_BASE_URL}/master/consumptionMaterialAndRoad/getDetailedItemId?detailedItemId=${detailedItemId}`, {
+            fetch(`${API_BASE_URL}/api/master/consumptionMaterialAndRoad/getDetailedItemId?detailedItemId=${detailedItemId}`, {
               headers: {
                 "Authorization": `Bearer ${jwtToken}`,
                 "Accept": "*/*"
@@ -1450,7 +1450,7 @@ const fetchItemsWithMeasurements = async (subworkId) => {
     
     // 3. Add existing transaction item properties API call
     apiCalls.push(
-  fetch(`${API_BASE_URL}/txn-item-properties/serchByTxnItemId/${item.id}`, {
+  fetch(`${API_BASE_URL}/api/txn-item-properties/serchByTxnItemId/${item.id}`, {
     headers: {
       "Authorization": `Bearer ${jwtToken}`,
       "Accept": "application/json"
@@ -1548,7 +1548,7 @@ const fetchItemsWithMeasurements = async (subworkId) => {
           console.log(`Creating property ${index + 1}:`, propertyData);
           
           try {
-            const createResponse = await fetch(`${API_BASE_URL}/txn-item-properties`, {
+            const createResponse = await fetch(`${API_BASE_URL}/api/txn-item-properties`, {
               method: 'POST',
               headers: {
                 "Authorization": `Bearer ${jwtToken}`,
@@ -1698,7 +1698,7 @@ const refreshItemProperties = async (txnItemId, retryCount = 0) => {
     console.log(`Refreshing properties for transaction item: ${txnItemId} (attempt ${retryCount + 1})`);
     
     // FIXED: Use the correct API endpoint as shown in your curl example
-    const response = await fetch(`${API_BASE_URL}/txn-item-properties/serchByTxnItemId/${txnItemId}`, {
+    const response = await fetch(`${API_BASE_URL}/api/txn-item-properties/serchByTxnItemId/${txnItemId}`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
         "Accept": "application/json"
@@ -1805,7 +1805,7 @@ const syncConsumptionMaterialsToProperties = async (itemId, consumptionMaterials
         materialUnit: material.materialUnit || "Unit"
       };
       
-      const response = await fetch(`${API_BASE_URL}/txn-item-properties`, {
+      const response = await fetch(`${API_BASE_URL}/api/txn-item-properties`, {
         method: 'POST',
         headers: {
           "Authorization": `Bearer ${jwtToken}`,
@@ -1944,7 +1944,7 @@ const toggleMeasurementTable = (itemId) => {
     
     console.log("Sending subwork payload:", subworkPayload); // Debug log
     
-    const response = await fetch(`${API_BASE_URL}/subwork`, {
+    const response = await fetch(`${API_BASE_URL}/api/subwork`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -2051,7 +2051,7 @@ const toggleMeasurementTable = (itemId) => {
   const confirmDeleteSubwork = async (subworkId) => {
     setIsLoading(true);
     try {
-      const resp = await fetch(`${API_BASE_URL}/subwork/${subworkId}`, {
+      const resp = await fetch(`${API_BASE_URL}/api/subwork/${subworkId}`, {
         method: "DELETE",
         headers: { "Authorization": `Bearer ${jwtToken}` }
       });
@@ -2085,7 +2085,7 @@ const toggleSubwork = async (subworkId) => {
     setIsItemLoading(true);
     
     try {
-      const response = await fetch(`${API_BASE_URL}/txn-items`, {
+      const response = await fetch(`${API_BASE_URL}/api/txn-items`, {
         headers: {
           "Authorization": `Bearer ${jwtToken}`,
           "Accept": "*/*"
@@ -2192,7 +2192,7 @@ const updateItemDetails = async (updatedDetails) => {
     };
     
     // Update the item
-    const response = await fetch(`${API_BASE_URL}/txn-items/${updatedDetails.id}`, {
+    const response = await fetch(`${API_BASE_URL}/api/txn-items/${updatedDetails.id}`, {
       method: 'PUT',
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
@@ -2304,7 +2304,7 @@ const calculateSubworkTotals = (subworkId, items) => {
 // Fetch item properties
 const fetchItemProperties = async (itemId) => {
   try {
-    const response = await fetch(`${API_BASE_URL}/txn-item-properties/item/${itemId}`, {
+    const response = await fetch(`${API_BASE_URL}/api/txn-item-properties/item/${itemId}`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
         "Accept": "*/*"
@@ -2327,7 +2327,7 @@ const fetchItemProperties = async (itemId) => {
 // Enhanced measurements fetching function
 const fetchMeasurementsForItem = async (itemId) => {
   try {
-    const response = await fetch(`${API_BASE_URL}/measurements/item/${itemId}`, {
+    const response = await fetch(`${API_BASE_URL}/api/measurements/item/${itemId}`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
         "Accept": "*/*"
@@ -2421,8 +2421,8 @@ const saveItem = async (isManualSave = false) => {
   try {
     const method = editingItemId ? "PUT" : "POST";
     const url = editingItemId
-      ? `${API_BASE_URL}/txn-items/${editingItemId}`
-      : `${API_BASE_URL}/txn-items`;
+      ? `${API_BASE_URL}/api/txn-items/${editingItemId}`
+      : `${API_BASE_URL}/api/txn-items`;
 
     // Prepare the item data with proper validation and type conversion
      
@@ -2589,7 +2589,7 @@ const refreshItemsDisplay = async (subworkId) => {
   try {
     setIsItemLoading(true);
     
-    const response = await fetch(`${API_BASE_URL}/txn-items/subwork/${subworkId}`, {
+    const response = await fetch(`${API_BASE_URL}/api/txn-items/subwork/${subworkId}`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`
       }
@@ -2777,7 +2777,7 @@ const handleDuplicationOnLoad = async () => {
         throw new Error('Missing revision ID or authentication token');
       }
       
-      const API_BASE_URL = "https://24.101.103.87:8082/api";
+      // const API_BASE_URL = "https://24.101.103.87:8082/api";
       
       // Step 1: Create all subworks first
       const createdSubworks = [];
@@ -2791,7 +2791,7 @@ const handleDuplicationOnLoad = async () => {
             revisionId: parseInt(newRevisionId)
           };
           
-          const response = await fetch(`${API_BASE_URL}/subwork`, {
+          const response = await fetch(`${API_BASE_URL}/api/subwork`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -2842,7 +2842,7 @@ const handleDuplicationOnLoad = async () => {
             revisionId: parseInt(newRevisionId)
           };
           
-          const response = await fetch(`${API_BASE_URL}/txn-items`, {
+          const response = await fetch(`${API_BASE_URL}/api/txn-items`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -2892,7 +2892,7 @@ const handleDuplicationOnLoad = async () => {
             revisionId: parseInt(newRevisionId)
           };
           
-          const response = await fetch(`${API_BASE_URL}/txn-items-mts`, {
+          const response = await fetch(`${API_BASE_URL}/api/txn-items-mts`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -2961,7 +2961,7 @@ const handleDuplicationOnLoad = async () => {
       
       for (const subwork of newSubworkData) {
         try {
-          const itemsResponse = await fetch(`${API_BASE_URL}/txn-items/BySubwork/${subwork.id}`, {
+          const itemsResponse = await fetch(`${API_BASE_URL}/api/txn-items/BySubwork/${subwork.id}`, {
             method: 'GET',
             headers: {
               'Authorization': `Bearer ${currentToken}`,
@@ -2980,7 +2980,7 @@ const handleDuplicationOnLoad = async () => {
             
             for (const item of itemsData) {
               try {
-                const measurementsResponse = await fetch(`${API_BASE_URL}/txn-items-mts/ByItemId/${item.id}`, {
+                const measurementsResponse = await fetch(`${API_BASE_URL}/api/txn-items-mts/ByItemId/${item.id}`, {
                   method: 'GET',
                   headers: {
                     'Authorization': `Bearer ${currentToken}`,
@@ -3158,7 +3158,7 @@ const loadAndDuplicateRevisionData = async () => {
       return;
     }
     
-    const API_BASE_URL = "https://24.101.103.87:8082/api";
+    // const API_BASE_URL = "https://24.101.103.87:8082/api";
     
     // Get source data from localStorage
     const sourceSubworkDataStr = localStorage.getItem('sourceSubworkData');
@@ -3197,7 +3197,7 @@ const loadAndDuplicateRevisionData = async () => {
           updatedBy: parseInt(uid)
         };
         
-        const subworkResponse = await fetch(`${API_BASE_URL}/subwork`, {
+        const subworkResponse = await fetch(`${API_BASE_URL}/api/subwork`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -3251,7 +3251,7 @@ const loadAndDuplicateRevisionData = async () => {
           updatedBy: parseInt(uid)
         };
         
-        const itemResponse = await fetch(`${API_BASE_URL}/txn-items`, {
+        const itemResponse = await fetch(`${API_BASE_URL}/api/txn-items`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -3309,7 +3309,7 @@ const loadAndDuplicateRevisionData = async () => {
           updatedBy: parseInt(uid)
         };
         
-        const measurementResponse = await fetch(`${API_BASE_URL}/txn-items-mts`, {
+        const measurementResponse = await fetch(`${API_BASE_URL}/api/txn-items-mts`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -3504,7 +3504,7 @@ useEffect(() => {
     const loadingToast = toast.loading('Deleting item...');
     
     try {
-      const response = await fetch(`${API_BASE_URL}/txn-items/${itemId}`, {
+      const response = await fetch(`${API_BASE_URL}/api/txn-items/${itemId}`, {
         method: "DELETE",
         headers: {
           "Authorization": `Bearer ${jwtToken}`
@@ -3994,7 +3994,7 @@ const resetItemForm = () => {
         allSubworkIds.flatMap(subworkId =>
           (items[subworkId] || []).map(async (item) => {
             try {
-              const response = await fetch(`${API_BASE_URL}/txn-items-mts/ByItemId/${item.id}`, {
+              const response = await fetch(`${API_BASE_URL}/api/txn-items-mts/ByItemId/${item.id}`, {
                 headers: {
                   Authorization: `Bearer ${jwtToken}`,
                   "Content-Type": "application/json",
@@ -4068,7 +4068,7 @@ useEffect(() => {
           // Get item quantity from measurements
           let quantity = 0;
           try {
-            const response = await fetch(`${API_BASE_URL}/txn-items-mts/ByItemId/${item.id}`, {
+            const response = await fetch(`${API_BASE_URL}/api/txn-items-mts/ByItemId/${item.id}`, {
               headers: {
                 Authorization: `Bearer ${jwtToken}`,
                 "Content-Type": "application/json",
@@ -4125,7 +4125,7 @@ useEffect(() => {
 
 const calculateItemRA = async (item) => {
     try {
-        const response = await fetch(`${API_BASE_URL}/txn-items-mts/ByItemId/${item.id}`, {
+        const response = await fetch(`${API_BASE_URL}/api/txn-items-mts/ByItemId/${item.id}`, {
             headers: {
                 Authorization: `Bearer ${jwtToken}`,
                 "Content-Type": "application/json",
@@ -4258,7 +4258,7 @@ const calculateSubworkTotal = (subworkId) => {
       allSubworkIds.flatMap(subworkId =>
         (items[subworkId] || []).map(async (item) => {
           try {
-            const response = await fetch(`${API_BASE_URL}/txn-items-mts/ByItemId/${item.id}`, {
+            const response = await fetch(`${API_BASE_URL}/api/txn-items-mts/ByItemId/${item.id}`, {
               headers: {
                 Authorization: `Bearer ${jwtToken}`,
                 "Content-Type": "application/json",

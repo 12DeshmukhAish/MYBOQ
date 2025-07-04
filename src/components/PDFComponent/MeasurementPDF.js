@@ -20,25 +20,25 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#000',
   },
-  // Watermark styles - similar to HTML preview
-  watermark: {
+  // Enhanced watermark styles for better visibility
+  watermarkContainer: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    display: 'flex',
-    alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 999,
-    pointerEvents: 'none',
+    alignItems: 'center',
+    zIndex: 1, // Bring it forward but still behind text
   },
   watermarkText: {
-    fontSize: 72,
+    fontSize: 140,
     fontWeight: 'bold',
-    color: 'rgba(255, 0, 0, 0.15)',
-    letterSpacing: 8,
+    color: 'rgba(200, 200, 200, 0.4)', // Lighter gray with reduced opacity
+    letterSpacing: 25,
     transform: 'rotate(-45deg)',
+    textAlign: 'center',
+    textTransform: 'uppercase',
   },
   workNameHeader: {
     marginTop: 10,
@@ -46,6 +46,8 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     textAlign: 'center',
     color: '#000000',
+    position: 'relative',
+    zIndex: 2, // Ensure text appears above watermark
   },
   measurementSheetTitle: {
     fontSize: 12,
@@ -54,6 +56,8 @@ const styles = StyleSheet.create({
     marginTop: 5,
     marginBottom: 15,
     color: '#000000',
+    position: 'relative',
+    zIndex: 2, // Ensure text appears above watermark
   },
   table: {
     display: 'table',
@@ -62,6 +66,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#000',
     backgroundColor: '#ffffff',
+    position: 'relative',
+    zIndex: 2, // Ensure table appears above watermark
   },
   tableRow: {
     flexDirection: 'row',
@@ -138,6 +144,8 @@ const styles = StyleSheet.create({
     right: 15,
     textAlign: 'right',
     color: '#000000',
+    position: 'relative',
+    zIndex: 2, // Ensure page number appears above watermark
   },
   netQuantityRow: {
     flexDirection: 'row',
@@ -155,15 +163,27 @@ const styles = StyleSheet.create({
     paddingRight: 5,
     color: '#000000',
   },
+  // Fixed net quantity styling with proper spacing
+  netQuantityValueContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    width: '100%',
+    paddingHorizontal: 2, // Add padding to container
+  },
   netQuantityValue: {
     textAlign: 'center',
     fontWeight: 'bold',
     color: '#000000',
+    marginRight: 6, // Increased margin to prevent overlap
+    flexShrink: 0, // Prevent shrinking
   },
   netQuantityUnit: {
     textAlign: 'center',
     fontWeight: 'bold',
     color: '#000000',
+    marginLeft: 22, // Increased space between quantity and unit
+    flexShrink: 0, // Prevent shrinking
   },
   spacerRow: {
     height: 10,
@@ -172,7 +192,6 @@ const styles = StyleSheet.create({
     borderTopStyle: 'solid',
     backgroundColor: '#ffffff',
   },
-  // Updated floor grouping styles
   floorGroupingRow: {
     flexDirection: 'row',
     backgroundColor: '#f5f5f5',
@@ -197,7 +216,6 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     backgroundColor: '#ffffff',
   },
-  // Signature styles
   signatureSection: {
     marginTop: 30,
     marginBottom: 20,
@@ -205,6 +223,8 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#000',
     borderTopStyle: 'solid',
+    position: 'relative',
+    zIndex: 2, // Ensure signature section appears above watermark
   },
   signatureContainer: {
     flexDirection: 'row',
@@ -262,12 +282,10 @@ const groupMeasurementsByFloor = (measurements) => {
   
   measurements.forEach(m => {
     const floorValue = m.floorLiftRise;
-    // Only group if floor/lift has a meaningful value
     if (floorValue && floorValue.trim() !== '') {
       if (!groups[floorValue]) groups[floorValue] = [];
       groups[floorValue].push(m);
     } else {
-      // For measurements without floor/lift, add them to a general group
       if (!groups['general']) groups['general'] = [];
       groups['general'].push(m);
     }
@@ -287,13 +305,27 @@ const displayValue = (value, showDashForEmpty = true, isItemDescription = false)
     return value;
   }
   
-  // For item description row, don't show dash, just return empty space
   if (isItemDescription) {
     return '';
   }
   
-  // For measurement values, only show dash if showDashForEmpty is true
   return showDashForEmpty ? '-' : '';
+};
+
+// Helper function to get the correct measurement field values
+const getMeasurementFieldValue = (measurement, fieldType) => {
+  switch (fieldType) {
+    case 'length':
+      return measurement.length || measurement.l || measurement.L || '';
+    case 'breadthWidth':
+      return measurement.breadthWidth || measurement.width || measurement.breadth || measurement.b || measurement.B || measurement.w || measurement.W || '';
+    case 'depthHeight':
+      return measurement.depthHeight || measurement.height || measurement.depth || measurement.h || measurement.H || measurement.d || measurement.D || '';
+    case 'number':
+      return measurement.number || measurement.no || measurement.No || measurement.n || measurement.N || '';
+    default:
+      return '';
+  }
 };
 
 // Main Measurement PDF Document Component
@@ -308,9 +340,9 @@ export const MeasurementPDF = ({
     {/* Border around the page */}
     <View style={styles.border} />
     
-    {/* Watermark - positioned behind all content */}
+    {/* Enhanced Watermark - positioned behind content with better visibility */}
     {showWatermark && (
-      <View style={styles.watermark}>
+      <View style={styles.watermarkContainer}>
         <Text style={styles.watermarkText}>DEMO</Text>
       </View>
     )}
@@ -350,7 +382,6 @@ export const MeasurementPDF = ({
 
       {/* Table Body with Items and Measurements */}
       {items.map((item, idx) => {
-        // Group measurements by floor/lift
         const groupedMeasurements = groupMeasurementsByFloor(item.measurements);
         
         return (
@@ -390,7 +421,7 @@ export const MeasurementPDF = ({
               
               return (
                 <React.Fragment key={`floor-${floorIdx}`}>
-                  {/* Floor Group Heading Row - spanning across all columns like in your PDF */}
+                  {/* Floor Group Heading Row */}
                   {floorKey !== 'general' && (
                     <View style={[styles.floorGroupingRow]} wrap={false}>
                       <View style={[styles.tableCol, styles.srNoCol]}>
@@ -421,16 +452,16 @@ export const MeasurementPDF = ({
                         <Text>{displayValue(measurement.description, false)}</Text>
                       </View>
                       <View style={[styles.tableCol, styles.noCol, styles.centerAlign]}>
-                        <Text>{displayValue(measurement.number)}</Text>
+                        <Text>{displayValue(getMeasurementFieldValue(measurement, 'number'))}</Text>
                       </View>
                       <View style={[styles.tableCol, styles.lCol, styles.centerAlign]}>
-                        <Text>{displayValue(measurement.length)}</Text>
+                        <Text>{displayValue(getMeasurementFieldValue(measurement, 'length'))}</Text>
                       </View>
                       <View style={[styles.tableCol, styles.bwCol, styles.centerAlign]}>
-                        <Text>{displayValue(measurement.breadthWidth)}</Text>
+                        <Text>{displayValue(getMeasurementFieldValue(measurement, 'breadthWidth'))}</Text>
                       </View>
                       <View style={[styles.tableCol, styles.dhCol, styles.centerAlign]}>
-                        <Text>{displayValue(measurement.depthHeight)}</Text>
+                        <Text>{displayValue(getMeasurementFieldValue(measurement, 'depthHeight'))}</Text>
                       </View>
                       <View style={[styles.tableCol, styles.qtyCol, styles.centerAlign, styles.lastTableCol]}>
                         <Text>{(parseFloat(measurement.quantity) || 0).toFixed(2)}</Text>
@@ -438,7 +469,7 @@ export const MeasurementPDF = ({
                     </View>
                   ))}
                   
-                  {/* Floor Subtotal Row - only show if it's not the general group and has multiple measurements */}
+                  {/* Floor Subtotal Row */}
                   {floorKey !== 'general' && floorMeasurements.length > 1 && (
                     <View style={[styles.tableRow, styles.subTotalRow]} wrap={false}>
                       <View style={[styles.tableCol, styles.srNoCol]}>
@@ -459,7 +490,7 @@ export const MeasurementPDF = ({
               );
             })}
             
-            {/* Net Quantity Row for the Item */}
+            {/* Fixed Net Quantity Row for the Item with proper spacing */}
             <View style={[styles.netQuantityRow]} wrap={false}>
               <View style={[styles.tableCol, styles.srNoCol]}>
                 <Text></Text>
@@ -470,8 +501,17 @@ export const MeasurementPDF = ({
               <View style={[styles.tableCol, { width: '58%' }, styles.netQuantityText]}>
                 <Text>Net Quantity:</Text>
               </View>
-              <View style={[styles.tableCol, styles.qtyCol, styles.netQuantityValue, styles.lastTableCol]}>
-                <Text>{calculateTotalQuantity(item.measurements)} {item.smallUnit || ''}</Text>
+              <View style={[styles.tableCol, styles.qtyCol, styles.lastTableCol]}>
+                <View style={styles.netQuantityValueContainer}>
+                  <Text style={styles.netQuantityValue}>
+                    {calculateTotalQuantity(item.measurements)}
+                  </Text>
+                  {item.smallUnit && (
+                    <Text style={styles.netQuantityUnit}>
+                      {item.smallUnit}
+                    </Text>
+                  )}
+                </View>
               </View>
             </View>
             

@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { FaFlagCheckered, FaCheck, FaTrash, FaPlus, FaWhatsapp, FaFilePdf } from "react-icons/fa";
 import { motion } from 'framer-motion';
 import toast, { Toaster } from 'react-hot-toast';
-
+import { API_BASE_URL } from '../config';
 const MyWork = () => {
   const [dateRange, setDateRange] = useState('1M');
   const [selectedWorkorderId, setSelectedWorkorderId] = useState(null);
@@ -64,7 +64,7 @@ const handleRowClick = async (record, event) => {
 
     // Validate token before proceeding
     try {
-      const testResponse = await fetch('https://24.101.103.87:8082/api/chapters', {
+  const testResponse = await fetch(`${API_BASE_URL}/api/chapters`, {
         headers: {
           'Authorization': `Bearer ${userData.token}`,
           'Content-Type': 'application/json'
@@ -371,7 +371,7 @@ const handleRowClick = async (record, event) => {
     setIsLoading(true);
     
     try {
-      const response = await fetch(`https://24.101.103.87:8082/api/workorders/ByUser/${uid}`, {
+const response = await fetch(`${API_BASE_URL}/api/workorders/ByUser/${uid}`, {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
@@ -491,7 +491,7 @@ const handleRowClick = async (record, event) => {
     }
 
     try {
-      const response = await fetch(`https://24.101.103.87:8082/api/workorder-revisions/ByWorkorderId/${workorderId}`, {
+const response = await fetch(`${API_BASE_URL}/api/workorder-revisions/ByWorkorderId/${workorderId}`, {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
@@ -548,7 +548,7 @@ const handleRowClick = async (record, event) => {
     if (!expandedRows[id]) {
       setSubRecords(prev => ({ ...prev, [id]: undefined })); // Clear old data while loading
       try {
-        const response = await fetch(`https://24.101.103.87:8082/api/workorder-revisions/ByWorkorderId/${id}`, {
+       const response = await fetch(`${API_BASE_URL}/api/workorder-revisions/ByWorkorderId/${id}`,  {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (!response.ok) {
@@ -587,7 +587,7 @@ const handleDelete = async (id, event) => {
   const loadingToast = toast.loading('Deleting work order...');
 
   try {
-    const response = await fetch(`https://24.101.103.87:8082/api/workorders/${id}`, {
+    const response = await fetch(`${API_BASE_URL}/api/workorders/${id}`, {
       method: 'PUT',
       headers: {
         'Authorization': `Bearer ${token}`,
@@ -631,11 +631,11 @@ const handleDelete = async (id, event) => {
 };
 const handleDuplicate = async (workorderId, revisionToCopy, workorderRecord) => {
   // Check if PDF exists for this revision
-  if (revisionToCopy && revisionToCopy.pdfLocation) {
-    // If PDF exists, download it instead of duplicating
-    downloadPDF(revisionToCopy.pdfLocation);
-    return;
-  }
+  // if (revisionToCopy && revisionToCopy.pdfLocation) {
+  //   // If PDF exists, download it instead of duplicating
+  //   downloadPDF(revisionToCopy.pdfLocation);
+  //   return;
+  // }
 
   try {
     // Show loading toast
@@ -648,7 +648,7 @@ const handleDuplicate = async (workorderId, revisionToCopy, workorderRecord) => 
       return;
     }
 
-    const API_BASE_URL = "https://24.101.103.87:8082/api";
+    // const API_BASE_URL = "https://24.101.103.87:8082/api";
     const states = [
       { value: "", label: "Select State", tin: "" },
       { value: "demo1", label: "demo1", tin: "23" },
@@ -682,7 +682,7 @@ const handleDuplicate = async (workorderId, revisionToCopy, workorderRecord) => 
 
     console.log('New workorder payload:', newWorkorderPayload);
 
-    const newWorkorderResponse = await fetch(`${API_BASE_URL}/workorders`, {
+    const newWorkorderResponse = await fetch(`${API_BASE_URL}/api/workorders`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -724,7 +724,7 @@ const handleDuplicate = async (workorderId, revisionToCopy, workorderRecord) => 
       updatedDate: new Date().toISOString()
     };
 
-    const revisionResponse = await fetch(`${API_BASE_URL}/workorder-revisions`, {
+    const revisionResponse = await fetch(`${API_BASE_URL}/api/workorder-revisions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -824,7 +824,7 @@ const handleDuplicate = async (workorderId, revisionToCopy, workorderRecord) => 
     // 8. Fetch and store chapter information if available
     if (workorderRecord.chapterId) {
       try {
-        const chapterResponse = await fetch(`${API_BASE_URL}/chapters/${workorderRecord.chapterId}`, {
+        const chapterResponse = await fetch(`${API_BASE_URL}/api/chapters/${workorderRecord.chapterId}`, {
           method: 'GET',
           headers: {
             'Authorization': `Bearer ${currentToken}`,
@@ -857,7 +857,7 @@ const handleDuplicate = async (workorderId, revisionToCopy, workorderRecord) => 
       
       try {
         // Fetch source subwork data using the original workorder ID
-        const subworkResponse = await fetch(`${API_BASE_URL}/subwork/${revisionToCopy.id}/${workorderId}`, {
+        const subworkResponse = await fetch(`${API_BASE_URL}/api/subwork/${revisionToCopy.id}/${workorderId}`, {
           method: 'GET',
           headers: {
             'Authorization': `Bearer ${currentToken}`,
@@ -899,7 +899,7 @@ const handleDuplicate = async (workorderId, revisionToCopy, workorderRecord) => 
         for (const subwork of sourceSubworkData) {
           try {
             // Fetch items for this subwork from source revision
-            const itemsResponse = await fetch(`${API_BASE_URL}/txn-items/BySubwork/${subwork.id}`, {
+            const itemsResponse = await fetch(`${API_BASE_URL}/api/txn-items/BySubwork/${subwork.id}`, {
               method: 'GET',
               headers: {
                 'Authorization': `Bearer ${currentToken}`,
@@ -928,10 +928,11 @@ const handleDuplicate = async (workorderId, revisionToCopy, workorderRecord) => 
               
               allSourceItems.push(...itemsWithSubwork);
               
-              // For each item, fetch its measurements
+              // For each item, fetch its measurements using the correct API endpoint
               for (const item of itemsData) {
                 try {
-                  const measurementsResponse = await fetch(`${API_BASE_URL}/txn-items-mts/ByItemId/${item.id}`, {
+                  // FIXED: Use the correct API endpoint and field names
+                  const measurementsResponse = await fetch(`${API_BASE_URL}/api/txn-items-mts/ByItemId/${item.id}`, {
                     method: 'GET',
                     headers: {
                       'Authorization': `Bearer ${currentToken}`,
@@ -943,7 +944,7 @@ const handleDuplicate = async (workorderId, revisionToCopy, workorderRecord) => 
                     const measurementsData = await measurementsResponse.json();
                     console.log(`Source measurements for item ${item.id}:`, measurementsData);
                     
-                    // Add item and subwork reference to each measurement
+                    // FIXED: Map the measurement fields correctly according to API schema
                     const measurementsWithRef = measurementsData.map(measurement => ({
                       ...measurement,
                       originalId: measurement.id,
@@ -954,6 +955,19 @@ const handleDuplicate = async (workorderId, revisionToCopy, workorderRecord) => 
                       subworkId: null,
                       originalSubworkId: subwork.id,
                       subworkName: subwork.subworkName,
+                      // Map API fields to your internal structure
+                      sNo: measurement.srNo || measurement.sNo,
+                      description: measurement.description,
+                      nos: measurement.number || measurement.nos,
+                      length: measurement.length,
+                      breadth: measurement.width || measurement.breadth,
+                      height: measurement.height,
+                      quantity: measurement.quantity,
+                      unit: measurement.unit,
+                      multiplyNumber: measurement.multiplyNumber,
+                      floorLiftRise: measurement.floorLiftRise,
+                      refTxnItemId: measurement.refTxnItemId,
+                      refTxnItemPercentage: measurement.refTxnItemPercentage,
                       createdDate: new Date().toISOString(),
                       updatedDate: new Date().toISOString(),
                       createdBy: parseInt(uid),
@@ -1015,7 +1029,7 @@ const handleDuplicate = async (workorderId, revisionToCopy, workorderRecord) => 
               updatedBy: parseInt(uid)
             };
 
-            const createSubworkResponse = await fetch(`${API_BASE_URL}/subwork`, {
+            const createSubworkResponse = await fetch(`${API_BASE_URL}/api/subwork`, {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
@@ -1080,7 +1094,7 @@ const handleDuplicate = async (workorderId, revisionToCopy, workorderRecord) => 
 
             console.log('Creating item with payload:', newItemPayload);
 
-            const createItemResponse = await fetch(`${API_BASE_URL}/txn-items`, {
+            const createItemResponse = await fetch(`${API_BASE_URL}/api/txn-items`, {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
@@ -1133,22 +1147,26 @@ const handleDuplicate = async (workorderId, revisionToCopy, workorderRecord) => 
               continue;
             }
 
+            // FIXED: Use the correct field names from the API schema
             const newMeasurementPayload = {
-              itemId: newItemId,
-              sNo: sourceMeasurement.sNo,
-              description: sourceMeasurement.description,
-              nos: sourceMeasurement.nos,
-              length: sourceMeasurement.length,
-              breadth: sourceMeasurement.breadth,
-              height: sourceMeasurement.height,
-              quantity: sourceMeasurement.quantity,
-              createdDate: new Date().toISOString(),
-              createdBy: parseInt(uid),
-              updatedDate: new Date().toISOString(),
-              updatedBy: parseInt(uid)
+              srNo: sourceMeasurement.sNo || sourceMeasurement.srNo || 0,
+              description: sourceMeasurement.description || "",
+              quantity: sourceMeasurement.quantity || 0,
+              number: sourceMeasurement.nos || sourceMeasurement.number || 0,
+              length: sourceMeasurement.length || 0,
+              width: sourceMeasurement.breadth || sourceMeasurement.width || 0,
+              height: sourceMeasurement.height || 0,
+              unit: sourceMeasurement.unit || "",
+              fkTxnItemId: newItemId,
+              multiplyNumber: sourceMeasurement.multiplyNumber || 0,
+              floorLiftRise: sourceMeasurement.floorLiftRise || "",
+              refTxnItemId: sourceMeasurement.refTxnItemId || 0,
+              refTxnItemPercentage: sourceMeasurement.refTxnItemPercentage || 0
             };
 
-            const createMeasurementResponse = await fetch(`${API_BASE_URL}/txn-items-mts`, {
+            console.log('Creating measurement with payload:', newMeasurementPayload);
+
+            const createMeasurementResponse = await fetch(`${API_BASE_URL}/api/txn-items-mts`, {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
@@ -1165,7 +1183,15 @@ const handleDuplicate = async (workorderId, revisionToCopy, workorderRecord) => 
                 navigate('/signin');
                 return;
               }
-              console.warn(`Failed to create measurement: ${createMeasurementResponse.status}`);
+              
+              const errorText = await createMeasurementResponse.text();
+              console.error(`Failed to create measurement:`, {
+                status: createMeasurementResponse.status,
+                error: errorText,
+                payload: newMeasurementPayload
+              });
+              
+              console.warn(`Failed to create measurement: ${createMeasurementResponse.status} - ${errorText}`);
               continue;
             }
 
@@ -1192,7 +1218,7 @@ const handleDuplicate = async (workorderId, revisionToCopy, workorderRecord) => 
         duplicatedSubworks.forEach(subwork => {
           const subworkItems = duplicatedItems.filter(item => item.fkSubworkId === subwork.id);
           const subworkMeasurements = duplicatedMeasurements.filter(measurement => 
-            subworkItems.some(item => item.id === measurement.itemId)
+            subworkItems.some(item => item.id === measurement.fkTxnItemId)
           );
           
           dataBySubwork[subwork.id] = {
@@ -1249,17 +1275,17 @@ const handleDuplicate = async (workorderId, revisionToCopy, workorderRecord) => 
     toast.error("Failed to duplicate workorder: " + err.message);
     
     // Clean up on error
-  //   const keysToRemove = [
-  //     'recordId', 'workorderId', 'reviseId', 'editMode', 'reviseno', 
-  //     'revisionNumber', 'currentRevisionNumber', 'duplicateRevision',
-  //     'isDuplicatingRevision', 'sourceRevisionId', 'originalRevisionData',
-  //     'duplicationSummary'
-  //   ];
+    // const keysToRemove = [
+    //   'recordId', 'workorderId', 'reviseId', 'editMode', 'reviseno', 
+    //   'revisionNumber', 'currentRevisionNumber', 'duplicateRevision',
+    //   'isDuplicatingRevision', 'sourceRevisionId', 'originalRevisionData',
+    //   'duplicationSummary'
+    // ];
     
-  //   keysToRemove.forEach(key => {
-  //     localStorage.removeItem(key);
-  //   });
-}
+    // keysToRemove.forEach(key => {
+    //   localStorage.removeItem(key);
+    // });
+  }
 };
 const generateCustomWorkOrderID = (selectedState, states) => {
   const now = new Date();
@@ -1312,7 +1338,7 @@ const handleDeleteRevision = async (mainId, revisionId, event) => {
   const loadingToast = toast.loading('Deleting revision...');
 
   try {
-    const response = await fetch(`https://24.101.103.87:8082/api/workorder-revisions/${revisionId}`, {
+const response = await fetch(`${API_BASE_URL}/api/workorder-revisions/${revisionId}`, {
       method: 'PUT',
       headers: {
         'Authorization': `Bearer ${token}`,
@@ -1346,7 +1372,7 @@ const handleDeleteRevision = async (mainId, revisionId, event) => {
     toast.success('Revision deleted successfully!');
     
     // Refresh sub-records for this workorder
-    const updatedResponse = await fetch(`https://24.101.103.87:8082/api/workorder-revisions/ByWorkorderId/${mainId}`, {
+const updatedResponse = await fetch(`${API_BASE_URL}/api/workorder-revisions/ByWorkorderId/${mainId}`, {
       headers: { 'Authorization': `Bearer ${token}` }
     });
     
@@ -1373,8 +1399,8 @@ const handleDeleteRevision = async (mainId, revisionId, event) => {
     }
 
     try {
-      const response = await fetch(
-        `https://24.101.103.87:8082/api/workorder-revisions/ByWorkorderId/${workorderId}`,
+const response = await fetch(
+  `${API_BASE_URL}/api/workorder-revisions/ByWorkorderId/${workorderId}`,
         {
           headers: { Authorization: `Bearer ${token}` }
         }
@@ -1412,7 +1438,7 @@ const handleDeleteRevision = async (mainId, revisionId, event) => {
     }
 
     try {
-      const response = await fetch(`https://24.101.103.87:8082/api/workorder-revisions/${revisionId}`, {
+const response = await fetch(`${API_BASE_URL}/api/workorder-revisions/${revisionId}`, {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json',
@@ -1446,7 +1472,7 @@ const handleDeleteRevision = async (mainId, revisionId, event) => {
     
     try {
       const filename = pdfLocations.split(/(\\|\/)/g).pop();
-      const pdfLocation = `https://24.101.103.87:8082/api/file/download/${filename}`;
+const pdfLocation = `${API_BASE_URL}/api/file/download/${filename}`;
       
       const response = await fetch(pdfLocation, {
         method: 'GET',
@@ -1502,12 +1528,6 @@ const handleDeleteRevision = async (mainId, revisionId, event) => {
     return (Math.round((max + 0.1) * 10) / 10).toFixed(1); // Always increments to next .1
   }
 const handleDuplicateRevision = async (workorderId, revisionToCopy, workorderRecord) => {
-  if (revisionToCopy.pdfLocation) {
-    // If PDF exists, download it instead of duplicating
-    downloadPDF(revisionToCopy.pdfLocation);
-    return;
-  }
-
   try {
     // Show loading toast
     const loadingToast = toast.loading('Creating duplicate revision with all content...');
@@ -1526,7 +1546,6 @@ const handleDuplicateRevision = async (workorderId, revisionToCopy, workorderRec
     const nextRevNumber = getNextRevisionNumberFromList(allRevisions);
     
     // 3. Create the new revision via API first
-    const API_BASE_URL = "https://24.101.103.87:8082/api";
     const revisionPayload = {
       workorderId: parseInt(workorderId),
       reviseNumber: nextRevNumber,
@@ -1541,7 +1560,7 @@ const handleDuplicateRevision = async (workorderId, revisionToCopy, workorderRec
       revisionStatus: "pending"
     };
 
-    const response = await fetch(`${API_BASE_URL}/workorder-revisions`, {
+    const response = await fetch(`${API_BASE_URL}/api/workorder-revisions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -1652,7 +1671,7 @@ const handleDuplicateRevision = async (workorderId, revisionToCopy, workorderRec
     console.log('Fetching source revision data via API...');
     
     // Fetch subwork data from source revision
-    const subworkResponse = await fetch(`${API_BASE_URL}/subwork/${revisionToCopy.id}/${workorderId}`, {
+    const subworkResponse = await fetch(`${API_BASE_URL}/api/subwork/${revisionToCopy.id}/${workorderId}`, {
       method: 'GET',
       headers: {
         'Authorization': `Bearer ${currentToken}`,
@@ -1682,7 +1701,7 @@ const handleDuplicateRevision = async (workorderId, revisionToCopy, workorderRec
     for (const subwork of sourceSubworkData) {
       try {
         // Fetch items for this subwork from source revision
-        const itemsResponse = await fetch(`${API_BASE_URL}/txn-items/BySubwork/${subwork.id}`, {
+        const itemsResponse = await fetch(`${API_BASE_URL}/api/txn-items/BySubwork/${subwork.id}`, {
           method: 'GET',
           headers: {
             'Authorization': `Bearer ${currentToken}`,
@@ -1711,10 +1730,11 @@ const handleDuplicateRevision = async (workorderId, revisionToCopy, workorderRec
           
           allSourceItems.push(...itemsWithSubwork);
           
-          // For each item, fetch its measurements
+          // For each item, fetch its measurements using the CORRECT API endpoint
           for (const item of itemsData) {
             try {
-              const measurementsResponse = await fetch(`${API_BASE_URL}/txn-items-mts/ByItemId/${item.id}`, {
+              // CHANGED: Using the correct API endpoint for measurements
+              const measurementsResponse = await fetch(`${API_BASE_URL}/api/txn-items-mts/ByItemId/${item.id}`, {
                 method: 'GET',
                 headers: {
                   'Authorization': `Bearer ${currentToken}`,
@@ -1794,7 +1814,7 @@ const handleDuplicateRevision = async (workorderId, revisionToCopy, workorderRec
           updatedBy: parseInt(uid)
         };
 
-        const createSubworkResponse = await fetch(`${API_BASE_URL}/subwork`, {
+        const createSubworkResponse = await fetch(`${API_BASE_URL}/api/subwork`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -1805,7 +1825,7 @@ const handleDuplicateRevision = async (workorderId, revisionToCopy, workorderRec
 
         if (!createSubworkResponse.ok) {
           if (createSubworkResponse.status === 401) {
-            toast.dismiss(loadingToast);
+            toast.dismiss(subworkToast);
             toast.error('Session expired. Please login again.');
             localStorage.clear();
             navigate('/signin');
@@ -1820,115 +1840,131 @@ const handleDuplicateRevision = async (workorderId, revisionToCopy, workorderRec
         
       } catch (error) {
         console.error(`Error creating subwork ${sourceSubwork.subworkName}:`, error);
-        toast.dismiss(loadingToast);
+        toast.dismiss(subworkToast);
         toast.error(`Failed to duplicate subwork: ${sourceSubwork.subworkName}`);
         return;
       }
     }
 
-    // Step 2: Create duplicate items - FIXED VERSION
-toast.dismiss(subworkToast);
-const itemsToast = toast.loading('Duplicating items data...');
+    // Step 2: Create duplicate items
+    toast.dismiss(subworkToast);
+    const itemsToast = toast.loading('Duplicating items data...');
 
-for (const sourceItem of allSourceItems) {
-  try {
-    const newSubworkId = subworkMapping[sourceItem.originalSubworkId];
-    if (!newSubworkId) {
-      console.warn(`No mapping found for subwork ID ${sourceItem.originalSubworkId}`);
-      continue;
-    }
+    for (const sourceItem of allSourceItems) {
+      try {
+        const newSubworkId = subworkMapping[sourceItem.originalSubworkId];
+        if (!newSubworkId) {
+          console.warn(`No mapping found for subwork ID ${sourceItem.originalSubworkId}`);
+          continue;
+        }
 
-    // CORRECTED: Match the API's expected field structure
-    const newItemPayload = {
-      id: 0, // API will generate new ID
-      srNo: sourceItem.srNo || 0,
-      itemNo: sourceItem.itemNo || "",
-      category: sourceItem.category || "",
-      descriptionOfItem: sourceItem.description || sourceItem.descriptionOfItem || "", // Fixed field name
-      floorLiftRise: sourceItem.floorLiftRise || "",
-      fkSubworkId: newSubworkId, // Fixed field name
-      fkWorkorderId: parseInt(workorderId), // Fixed field name
-      completedRate: sourceItem.completedRate || sourceItem.rate || 0,
-      labourRate: sourceItem.labourRate || 0,
-      scadaFlag: sourceItem.scadaFlag || false,
-      smallUnit: sourceItem.smallUnit || sourceItem.unit || "",
-      fullUnit: sourceItem.fullUnit || sourceItem.unit || "",
-      additionalSpecification: sourceItem.additionalSpecification || ""
-    };
+        // Match the API's expected field structure
+        const newItemPayload = {
+          id: 0, // API will generate new ID
+          srNo: sourceItem.srNo || 0,
+          itemNo: sourceItem.itemNo || "",
+          category: sourceItem.category || "",
+          descriptionOfItem: sourceItem.description || sourceItem.descriptionOfItem || "",
+          floorLiftRise: sourceItem.floorLiftRise || "",
+          fkSubworkId: newSubworkId,
+          fkWorkorderId: parseInt(workorderId),
+          completedRate: sourceItem.completedRate || sourceItem.rate || 0,
+          labourRate: sourceItem.labourRate || 0,
+          scadaFlag: sourceItem.scadaFlag || false,
+          smallUnit: sourceItem.smallUnit || sourceItem.unit || "",
+          fullUnit: sourceItem.fullUnit || sourceItem.unit || "",
+          additionalSpecification: sourceItem.additionalSpecification || ""
+        };
 
-    console.log('Creating item with payload:', newItemPayload); // Debug log
+        const createItemResponse = await fetch(`${API_BASE_URL}/api/txn-items`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${currentToken}`
+          },
+          body: JSON.stringify(newItemPayload)
+        });
 
-    const createItemResponse = await fetch(`${API_BASE_URL}/txn-items`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${currentToken}`
-      },
-      body: JSON.stringify(newItemPayload)
-    });
+        if (!createItemResponse.ok) {
+          if (createItemResponse.status === 401) {
+            toast.dismiss(itemsToast);
+            toast.error('Session expired. Please login again.');
+            localStorage.clear();
+            navigate('/signin');
+            return;
+          }
+          
+          const errorText = await createItemResponse.text();
+          console.error(`Failed to create item ${sourceItem.itemNo}:`, {
+            status: createItemResponse.status,
+            error: errorText,
+            payload: newItemPayload
+          });
+          
+          throw new Error(`Failed to create item: ${createItemResponse.status} - ${errorText}`);
+        }
 
-    if (!createItemResponse.ok) {
-      if (createItemResponse.status === 401) {
+        const newItemData = await createItemResponse.json();
+        itemMapping[sourceItem.originalId] = newItemData.id;
+        console.log(`Created item: ${sourceItem.itemNo} (ID: ${newItemData.id})`);
+        
+      } catch (error) {
+        console.error(`Error creating item ${sourceItem.itemNo}:`, error);
         toast.dismiss(itemsToast);
-        toast.error('Session expired. Please login again.');
-        localStorage.clear();
-        navigate('/signin');
+        toast.error(`Failed to duplicate item: ${sourceItem.itemNo} - ${error.message}`);
         return;
       }
-      
-      // Get error details for debugging
-      const errorText = await createItemResponse.text();
-      console.error(`Failed to create item ${sourceItem.itemNo}:`, {
-        status: createItemResponse.status,
-        error: errorText,
-        payload: newItemPayload
-      });
-      
-      throw new Error(`Failed to create item: ${createItemResponse.status} - ${errorText}`);
     }
 
-    const newItemData = await createItemResponse.json();
-    itemMapping[sourceItem.originalId] = newItemData.id;
-    console.log(`Created item: ${sourceItem.itemNo} (ID: ${newItemData.id})`);
-    
-  } catch (error) {
-    console.error(`Error creating item ${sourceItem.itemNo}:`, error);
-    toast.dismiss(itemsToast);
-    toast.error(`Failed to duplicate item: ${sourceItem.itemNo} - ${error.message}`);
-    return;
-  }
-}
-
-    // Step 3: Create duplicate measurements
+    // Step 3: Create duplicate measurements - FIXED WITH CORRECT FIELD MAPPING
     toast.dismiss(itemsToast);
     const measurementsToast = toast.loading('Duplicating measurements data...');
+    
+    let successfulMeasurements = 0;
+    let failedMeasurements = 0;
     
     for (const sourceMeasurement of allSourceMeasurements) {
       try {
         const newItemId = itemMapping[sourceMeasurement.originalItemId];
         if (!newItemId) {
           console.warn(`No mapping found for item ID ${sourceMeasurement.originalItemId}`);
+          failedMeasurements++;
           continue;
         }
 
+        // FIXED: Correct field mapping based on API schema
         const newMeasurementPayload = {
-          // Remove id and other fields that should not be copied
-          itemId: newItemId,
-          sNo: sourceMeasurement.sNo,
-          description: sourceMeasurement.description,
-          nos: sourceMeasurement.nos,
-          length: sourceMeasurement.length,
-          breadth: sourceMeasurement.breadth,
-          height: sourceMeasurement.height,
-          quantity: sourceMeasurement.quantity,
-          createdDate: new Date().toISOString(),
-          createdBy: parseInt(uid),
-          updatedDate: new Date().toISOString(),
-          updatedBy: parseInt(uid)
-          // Add any other relevant fields from your measurement structure
+          // Using the correct field names from the API schema
+          srNo: sourceMeasurement.srNo || 1,
+          description: sourceMeasurement.description?.toString() || "",
+          quantity: parseFloat(sourceMeasurement.quantity) || 0,
+          number: parseFloat(sourceMeasurement.number || sourceMeasurement.nos) || 0,
+          length: parseFloat(sourceMeasurement.length) || 0,
+          width: parseFloat(sourceMeasurement.width || sourceMeasurement.breadth) || 0,
+          height: parseFloat(sourceMeasurement.height) || 0,
+          unit: sourceMeasurement.unit || "",
+          fkTxnItemId: newItemId,
+          multiplyNumber: parseFloat(sourceMeasurement.multiplyNumber) || 1,
+          floorLiftRise: sourceMeasurement.floorLiftRise || "",
+          refTxnItemId: sourceMeasurement.refTxnItemId || 0,
+          refTxnItemPercentage: parseFloat(sourceMeasurement.refTxnItemPercentage) || 0
         };
 
-        const createMeasurementResponse = await fetch(`${API_BASE_URL}/txn-items-mts`, {
+        // Validate the payload before sending
+        const validationErrors = [];
+        if (!newItemId || isNaN(newItemId)) validationErrors.push('Invalid fkTxnItemId');
+        if (typeof newMeasurementPayload.description !== 'string') validationErrors.push('Invalid description');
+        
+        if (validationErrors.length > 0) {
+          console.error('Validation errors:', validationErrors);
+          failedMeasurements++;
+          continue;
+        }
+
+        // Log the payload for debugging
+        console.log('Creating measurement with payload:', newMeasurementPayload);
+
+        const createMeasurementResponse = await fetch(`${API_BASE_URL}/api/txn-items-mts`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -1945,17 +1981,27 @@ for (const sourceItem of allSourceItems) {
             navigate('/signin');
             return;
           }
-          console.warn(`Failed to create measurement: ${createMeasurementResponse.status}`);
-          // Continue with other measurements instead of stopping
+          
+          // Get detailed error information
+          const errorText = await createMeasurementResponse.text();
+          console.error(`Failed to create measurement S.No ${sourceMeasurement.srNo}:`, {
+            status: createMeasurementResponse.status,
+            error: errorText,
+            payload: newMeasurementPayload,
+            sourceMeasurement: sourceMeasurement
+          });
+          
+          failedMeasurements++;
           continue;
         }
 
         const newMeasurementData = await createMeasurementResponse.json();
-        console.log(`Created measurement: S.No ${sourceMeasurement.sNo} (ID: ${newMeasurementData.id})`);
+        console.log(`Created measurement: S.No ${sourceMeasurement.srNo} (ID: ${newMeasurementData.id})`);
+        successfulMeasurements++;
         
       } catch (error) {
-        console.error(`Error creating measurement ${sourceMeasurement.sNo}:`, error);
-        // Continue with other measurements instead of stopping
+        console.error(`Error creating measurement S.No ${sourceMeasurement.srNo}:`, error);
+        failedMeasurements++;
         continue;
       }
     }
@@ -1968,17 +2014,24 @@ for (const sourceItem of allSourceItems) {
       newRevisionNumber: nextRevNumber,
       duplicatedSubworks: Object.keys(subworkMapping).length,
       duplicatedItems: Object.keys(itemMapping).length,
-      duplicatedMeasurements: allSourceMeasurements.length,
+      duplicatedMeasurements: successfulMeasurements,
+      failedMeasurements: failedMeasurements,
+      totalSourceMeasurements: allSourceMeasurements.length,
       duplicationDate: new Date().toISOString()
     };
     
     localStorage.setItem("duplicationSummary", JSON.stringify(duplicationSummary));
     
-    // 13. Success notification
+    // 13. Success notification with detailed information
     toast.dismiss(measurementsToast);
-    toast.success(`Revision ${nextRevNumber} created successfully with ${duplicationSummary.duplicatedSubworks} subworks, ${duplicationSummary.duplicatedItems} items, and ${duplicationSummary.duplicatedMeasurements} measurements!`);
     
-    console.log('Duplication completed successfully:', duplicationSummary);
+    if (failedMeasurements > 0) {
+      toast.error(`Revision ${nextRevNumber} created with ${duplicationSummary.duplicatedSubworks} subworks, ${duplicationSummary.duplicatedItems} items, and ${successfulMeasurements} measurements. ${failedMeasurements} measurements failed to duplicate.`);
+    } else {
+      toast.success(`Revision ${nextRevNumber} created successfully with ${duplicationSummary.duplicatedSubworks} subworks, ${duplicationSummary.duplicatedItems} items, and ${successfulMeasurements} measurements!`);
+    }
+    
+    console.log('Duplication completed:', duplicationSummary);
 
     // 14. Navigate to subestimate page
     navigate("/subestimate");
@@ -2000,6 +2053,7 @@ for (const sourceItem of allSourceItems) {
     });
   }
 };
+  
 const ensureTokenConsistency = () => {
   const userData = getUserData();
   if (userData.token) {
@@ -2018,10 +2072,10 @@ const fetchRevisionDetails = async (revisionId) => {
   }
 
   try {
-    const API_BASE_URL = "https://24.101.103.87:8082/api";
+    // const API_BASE_URL = "https://24.101.103.87:8082/api";
     
     // Fetch revision basic data
-    const revisionResponse = await fetch(`${API_BASE_URL}/workorder-revisions/${revisionId}`, {
+    const revisionResponse = await fetch(`${API_BASE_URL}/api/workorder-revisions/${revisionId}`, {
       headers: {
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json',
@@ -2043,13 +2097,13 @@ const fetchRevisionDetails = async (revisionId) => {
 
     // Fetch related data
     const [subestimatesResponse, itemsResponse, measurementsResponse] = await Promise.allSettled([
-      fetch(`${API_BASE_URL}/subestimates/ByRevisionId/${revisionId}`, {
+      fetch(`${API_BASE_URL}/api/subestimates/ByRevisionId/${revisionId}`, {
         headers: { 'Authorization': `Bearer ${token}` }
       }),
-      fetch(`${API_BASE_URL}/items/ByRevisionId/${revisionId}`, {
+      fetch(`${API_BASE_URL}/api/items/ByRevisionId/${revisionId}`, {
         headers: { 'Authorization': `Bearer ${token}` }
       }),
-      fetch(`${API_BASE_URL}/measurements/ByRevisionId/${revisionId}`, {
+      fetch(`${API_BASE_URL}/api/measurements/ByRevisionId/${revisionId}`, {
         headers: { 'Authorization': `Bearer ${token}` }
       })
     ]);
@@ -2205,10 +2259,10 @@ const handleEditRevision = async (workorderId, revisionId, record, revision, eve
     console.log('Using token for API calls:', currentToken ? 'Token exists' : 'No token found');
     
     // API Base URL
-    const API_BASE_URL = "https://24.101.103.87:8082/api";
+    // const API_BASE_URL = "https://24.101.103.87:8082/api";
     
     // Fetch subwork data using the same pattern as your reference function
-    const subworkResponse = await fetch(`${API_BASE_URL}/subwork/${revisionId}/${workorderId}`, {
+    const subworkResponse = await fetch(`${API_BASE_URL}/api/subwork/${revisionId}/${workorderId}`, {
       method: 'GET',
       headers: {
         'Authorization': `Bearer ${currentToken}`,
@@ -2242,7 +2296,7 @@ const handleEditRevision = async (workorderId, revisionId, record, revision, eve
     for (const subwork of subworkData) {
       try {
         // Fetch items for this subwork
-        const itemsResponse = await fetch(`${API_BASE_URL}/txn-items/BySubwork/${subwork.id}`, {
+        const itemsResponse = await fetch(`${API_BASE_URL}/api/txn-items/BySubwork/${subwork.id}`, {
           method: 'GET',
           headers: {
             'Authorization': `Bearer ${currentToken}`,
@@ -2266,7 +2320,7 @@ const handleEditRevision = async (workorderId, revisionId, record, revision, eve
           // For each item, fetch its measurements
           for (const item of itemsData) {
             try {
-              const measurementsResponse = await fetch(`${API_BASE_URL}/txn-items-mts/ByItemId/${item.id}`, {
+              const measurementsResponse = await fetch(`${API_BASE_URL}/api/txn-items-mts/ByItemId/${item.id}`, {
                 method: 'GET',
                 headers: {
                   'Authorization': `Bearer ${currentToken}`,
@@ -2468,7 +2522,7 @@ const updateNameOfWork = async (recordId, newNameOfWork) => {
     console.log('Current record for update:', currentRecord);
 
     // First, let's get the fresh data from the API to ensure we have all required fields
-    const getResponse = await fetch(`https://24.101.103.87:8082/api/workorders/${recordId}`, {
+    const getResponse = await fetch(`${API_BASE_URL}/api/workorders/${recordId}`, {
       method: 'GET',
       headers: {
         'Authorization': `Bearer ${token}`,
@@ -2513,7 +2567,7 @@ const updateNameOfWork = async (recordId, newNameOfWork) => {
 
     console.log('Update payload:', updatePayload);
 
-    const response = await fetch(`https://24.101.103.87:8082/api/workorders/${recordId}`, {
+    const response = await fetch(`${API_BASE_URL}/api/workorders/${recordId}`, {
       method: 'PUT',
       headers: {
         'Authorization': `Bearer ${token}`,
@@ -2704,13 +2758,12 @@ const updateNameOfWork = async (recordId, newNameOfWork) => {
     <h3 className="text-xl font-semibold text-gray-700">No work orders found</h3>
     <p className="text-gray-500 mt-2">Create your first work order by clicking the + button</p>
   </div>
-)}
-
-      {/* Main Table */}
+)}{/* Main Table */}
+    {/* Main Table */}
       {!isLoading && records.length > 0 && (
   <div className="overflow-x-auto">
     <table className="min-w-full border">
-      <thead>
+       <thead>
         <tr className="bg-gray-100">
           <th className="p-2"></th>
           <th className="p-2">Sr No.</th>
@@ -2773,26 +2826,13 @@ const updateNameOfWork = async (recordId, newNameOfWork) => {
               </td>
               <td className="p-2">
                 <div className="flex gap-2 action-buttons">
-                  {record.pdfLocation ? (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        downloadPDF(record.pdfLocation);
-                      }}
-                      className="text-red-500 hover:text-red-700 transition-colors"
-                      title="Download PDF"
-                    >
-                      <FaFilePdf size={16} />
-                    </button>
-                  ) : (
-                 <button                       
-  onClick={(e) => handleDuplicateClick(record.id, e)}                       
-  className="text-blue-500 hover:text-blue-700 transition-colors"                       
-  title="Duplicate"                     
->                       
-  <Copy size={16} />                     
-</button>
-                  )}
+                  <button                       
+                    onClick={(e) => handleDuplicateClick(record.id, e)}                       
+                    className="text-blue-500 hover:text-blue-700 transition-colors"                       
+                    title="Duplicate"                     
+                  >                       
+                    <Copy size={16} />                     
+                  </button>
                   <button
                     onClick={(e) => handleDelete(record.id, e)}
                     className="text-red-500 hover:text-red-700 transition-colors"
@@ -2804,142 +2844,140 @@ const updateNameOfWork = async (recordId, newNameOfWork) => {
               </td>
             </tr>
 
-
-
-                  {/* Expanded Sub-rows for Revisions */}
-{expandedRows[record.id] && (
-  <tr>
-    <td colSpan="9" className="p-0">
-      <div className="bg-gray-50 border-t">
-        {subRecords[record.id] === undefined ? (
-          <div className="p-4 text-center text-gray-500">
-            Loading revisions...
-          </div>
-        ) : subRecords[record.id]?.length === 0 ? (
-          <div className="p-4 text-center text-gray-500">
-            No revisions found for this work order.
-          </div>
-        ) : (
-          <table className="w-full">
-            <thead>
-              <tr className="bg-gray-200">
-                <th className="p-2 text-left">Revision No.</th>
-                <th className="p-2 text-left">Name of Work</th>
-                <th className="p-2 text-left">Created Date</th>
-                <th className="p-2 text-left">Stage</th>
-                <th className="p-2 text-left">PDF</th>
-                <th className="p-2 text-left"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {subRecords[record.id]?.map((revision) => (
-                <tr key={revision.id} className="border-b hover:bg-gray-100">
-                  <td className="p-2">{revision.reviseNumber}</td>
-                  <td className="p-2">Revision Of {record.nameOfWork}</td>
-                  <td className="p-2">
-                    {new Date(revision.createdDate).toLocaleDateString()}
-                  </td>
-                  <td className="p-2">
-                    <span className={`px-2 py-1 rounded text-sm ${
-                      revision.revisionStage === 'completed' 
-                        ? 'bg-green-100 text-green-800' 
-                        : revision.revisionStage === 'in-progress' 
-                        ? 'bg-yellow-100 text-yellow-800'
-                        : 'bg-blue-100 text-blue-800'
-                    }`}>
-                      {revision.revisionStage || 'started'}
-                    </span>
-                  </td>
-                  <td className="p-2">
-                    {revision.pdfLocation ? (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          downloadPDF(revision.pdfLocation);
-                        }}
-                        className="text-red-500 hover:text-red-700 transition-colors"
-                        title="Download PDF"
-                      >
-                        <FaFilePdf size={16} />
-                      </button>
+            {/* Expanded Sub-rows for Revisions */}
+            {expandedRows[record.id] && (
+              <tr>
+                <td colSpan="9" className="p-0">
+                  <div className="bg-gray-50 border-t">
+                    {subRecords[record.id] === undefined ? (
+                      <div className="p-4 text-center text-gray-500">
+                        Loading revisions...
+                      </div>
+                    ) : subRecords[record.id]?.length === 0 ? (
+                      <div className="p-4 text-center text-gray-500">
+                        No revisions found for this work order.
+                      </div>
                     ) : (
-                      <span className="text-gray-400">-</span>
+                      <table className="w-full">
+                        <thead>
+                          <tr className="bg-gray-200">
+                            <th className="p-2 text-left">Revision No.</th>
+                            <th className="p-2 text-left">Name of Work</th>
+                            <th className="p-2 text-left">Created Date</th>
+                            <th className="p-2 text-left">Stage</th>
+                            <th className="p-2 text-left">PDF</th>
+                            <th className="p-2 text-left">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {subRecords[record.id]?.map((revision) => (
+                            <tr key={revision.id} className="border-b hover:bg-gray-100">
+                              <td className="p-2">{revision.reviseNumber}</td>
+                              <td className="p-2">Revision Of {record.nameOfWork}</td>
+                              <td className="p-2">
+                                {new Date(revision.createdDate).toLocaleDateString()}
+                              </td>
+                              <td className="p-2">
+                                <span className={`px-2 py-1 rounded text-sm ${
+                                  revision.revisionStage === 'completed' 
+                                    ? 'bg-green-100 text-green-800' 
+                                    : revision.revisionStage === 'in-progress' 
+                                    ? 'bg-yellow-100 text-yellow-800'
+                                    : 'bg-blue-100 text-blue-800'
+                                }`}>
+                                  {revision.revisionStage || 'started'}
+                                </span>
+                              </td>
+                              <td className="p-2">
+                                {revision.pdfLocation ? (
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      downloadPDF(revision.pdfLocation);
+                                    }}
+                                    className="text-red-500 hover:text-red-700 transition-colors"
+                                    title="Download PDF"
+                                  >
+                                    <FaFilePdf size={16} />
+                                  </button>
+                                ) : (
+                                  <span className="text-gray-400">-</span>
+                                )}
+                              </td>
+                              <td className="p-2">
+                                <div className="flex gap-2 action-buttons">
+                                  {/* Show Edit icon when no PDF exists, show PDF icon when PDF exists */}
+                                  {revision.pdfLocation ? (
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        downloadPDF(revision.pdfLocation);
+                                      }}
+                                      className="text-red-500 hover:text-red-700 transition-colors"
+                                      title="Download PDF"
+                                    >
+                                      <FaFilePdf size={14} />
+                                    </button>
+                                  ) : (
+                                    <button
+                                      onClick={(e) => handleEditRevision(
+                                        record.id, 
+                                        revision.id, 
+                                        record, 
+                                        revision,
+                                        e
+                                      )}
+                                      className="text-blue-500 hover:text-blue-700 transition-colors"
+                                      title="Edit Revision"
+                                    >
+                                      <Edit size={14} />
+                                    </button>
+                                  )}
+                                  
+                                  {/* Duplicate icon - always calls duplicate function */}
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDuplicateRevision(
+                                        record.id, 
+                                        revision, 
+                                        record
+                                      );
+                                    }}
+                                    className="text-blue-500 hover:text-blue-700 transition-colors"
+                                    title="Duplicate Revision"
+                                  >
+                                    <Copy size={14} />
+                                  </button>
+                                  
+                                  <button
+                                    onClick={(e) => handleDeleteRevision(
+                                      record.id, 
+                                      revision.id,
+                                      e
+                                    )}
+                                    className="text-red-500 hover:text-red-700 transition-colors"
+                                    title="Delete Revision"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     )}
-                  </td>
-                  <td className="p-2">
-                    <div className="flex gap-2 action-buttons">
-                      {/* Show PDF icon if PDF exists, otherwise show Edit icon */}
-                      {revision.pdfLocation ? (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            downloadPDF(revision.pdfLocation);
-                          }}
-                          className="text-red-500 hover:text-red-700 transition-colors"
-                          title="Download PDF"
-                        >
-                          <FaFilePdf size={14} />
-                        </button>
-                      ) : (
-                        <button
-                          onClick={(e) => handleEditRevision(
-                            record.id, 
-                            revision.id, 
-                            record, 
-                            revision,
-                            e
-                          )}
-                          className="text-blue-500 hover:text-blue-700 transition-colors"
-                          title="Edit Revision"
-                        >
-                          <Edit size={14} />
-                        </button>
-                      )}
-                      
-                      {/* Always show Duplicate icon */}
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDuplicateRevision(
-                            record.id, 
-                            revision, 
-                            record
-                          );
-                        }}
-                        className="text-green-500 hover:text-green-700 transition-colors"
-                        title="Duplicate Revision"
-                      >
-                        <Copy size={14} />
-                      </button>
-                      
-                      <button
-                        onClick={(e) => handleDeleteRevision(
-                          record.id, 
-                          revision.id,
-                          e
-                        )}
-                        className="text-red-500 hover:text-red-700 transition-colors"
-                        title="Delete Revision"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </td>
-  </tr>
+                  </div>
+                </td>
+              </tr>
+            )}
+          </React.Fragment>
+        ))}
+      </tbody>
+    </table>
+  </div>
 )}
-                </React.Fragment>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
 
       {/* Pagination */}
       {!isLoading && records.length > 0 && (

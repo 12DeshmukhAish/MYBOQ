@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
-
+import { API_BASE_URL} from '../config';
 const DuplicateModal = ({ 
   workorderId, 
   onClose, 
   onDuplicate,          // Add this
   workorderRecord,      // Add this
-  url = "https://24.101.103.87:8082/api" 
+  // url = "https://24.101.103.87:8082/api" 
+  url = API_BASE_URL
 }) => {
   const [revisions, setRevisions] = useState([]);
   const [selectedRevisionId, setSelectedRevisionId] = useState(null);
@@ -42,9 +43,9 @@ const DuplicateModal = ({
 
     try {
       console.log("Fetching revisions for Record ID:", workorderId);
-      console.log("API URL:", `${url}/workorder-revisions/ByWorkorderId/${workorderId}`);
+      console.log("API URL:", `${url}/api/workorder-revisions/ByWorkorderId/${workorderId}`);
 
-      const response = await fetch(`${url}/workorder-revisions/ByWorkorderId/${workorderId}`, {
+      const response = await fetch(`${url}/api/workorder-revisions/ByWorkorderId/${workorderId}`, {
         method: "GET",
         headers: {
           "Content-Type": "application/json",

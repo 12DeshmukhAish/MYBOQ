@@ -8,9 +8,10 @@ import 'react-toastify/dist/ReactToastify.css';
 import { motion, AnimatePresence } from 'framer-motion';
 import TermsAndConditions from './TermandCondition';
 import PrivacyPolicy from './Privacy';
+import { API_BASE_URL} from '../config';
 // Create a custom axios instance with base configuration
 const apiClient = axios.create({
-  baseURL: 'https://24.101.103.87:8082/api', // Base URL for all requests
+  baseURL: API_BASE_URL, // Base URL for all requests
   timeout: 10000, // 10 seconds timeout
   headers: {
     'Content-Type': 'application/json',
@@ -985,8 +986,10 @@ const SignupPage = () => {
                       variants={buttonVariants}
                       whileHover="hover"
                       whileTap="tap"
+                      
+        disabled={true}
                       onClick={handleGoogleSignup}
-                      className="w-full flex items-center justify-center bg-white border border-gray-300 text-gray-700 py-3 px-4 rounded-lg transition duration-300 ease-in-out hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-300 focus:ring-opacity-50"
+        className="w-full flex items-center justify-center bg-gray-100 border border-gray-300 text-gray-400 py-3 rounded-lg cursor-not-allowed font-medium mt-3"
                     >
                       <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24">
                         <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
