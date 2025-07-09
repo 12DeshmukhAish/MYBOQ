@@ -93,6 +93,7 @@ const BackEstimate = () => {
       console.error('Error loading abstract items:', err);
     }
   };
+ 
    const loadSignatureData = () => {
     try {
       const preparedBy = localStorage.getItem('preparedBySignature') || 
@@ -174,13 +175,39 @@ const loadAuxiliaryWorks = () => {
     return [];
   }
 };
+ const saveAuxiliaryWork = (auxiliaryWorksData) => {
+  try {
+    // Save to localStorage as dynamicAdditions (based on your loadAuxiliaryWorks function)
+    const formattedData = {};
+    
+    auxiliaryWorksData.forEach((work, index) => {
+      const key = `aux_${index}`;
+      formattedData[key] = {
+        label: work.description || work.customDescription || `Auxiliary Work ${index + 1}`,
+        percent: work.percentage || 0,
+        amount: work.amount || 0,
+        isPercentage: work.isPercentage !== undefined ? work.isPercentage : true
+      };
+    });
+    
+    localStorage.setItem('dynamicAdditions', JSON.stringify(formattedData));
+    console.log('Auxiliary works saved successfully:', formattedData);
+    
+    // Optional: Show success message
+    toast.success('Auxiliary works saved successfully');
+    
+  } catch (error) {
+    console.error('Error saving auxiliary works:', error);
+    toast.error('Failed to save auxiliary works');
+  }
+};
 const loadGstPercentage = () => {
   try {
     const storedGst = localStorage.getItem('gstPercentage');
-    return storedGst ? parseFloat(storedGst) : 18;
+    return storedGst ? parseFloat(storedGst) : 0;
   } catch (error) {
     console.error('Error loading GST percentage:', error);
-    return 18;
+    return 0;
   }
 };
 const generateAbstractPDF = () => {

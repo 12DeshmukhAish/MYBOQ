@@ -1453,7 +1453,7 @@ const PreviewModal = () => {
                       </button>
                       
                       <button
-                        onClick={() => saveAuxiliaryWork && saveAuxiliaryWork(index)}
+                        onClick={() => saveAuxiliaryWorks && saveAuxiliaryWorks(index)}
                         className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-2 rounded"
                         title="Save Auxiliary Work"
                       >
