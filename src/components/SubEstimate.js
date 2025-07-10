@@ -4403,7 +4403,7 @@ const calculateAllSubworksTotal = () => {
           </div>
           <div className="w-full md:w-1/3 lg:w-1/4">
             <button
-              className={`w-full ${subworkName.trim() ? 'bg-blue-600 hover:bg-blue-700' : 'bg-blue-400 cursor-not-allowed'} text-white py-3 px-4 rounded-lg transition-colors duration-300 flex items-center justify-center font-medium shadow-md`}
+              className={`w-full ${subworkName.trim() ? 'bg-orange-600 hover:bg-orange-700' : 'bg-orange-400 cursor-not-allowed'} text-white py-3 px-4 rounded-lg transition-colors duration-300 flex items-center justify-center font-medium shadow-md`}
               onClick={addSubwork}
               disabled={isLoading || !subworkName.trim()}
             >
@@ -4642,7 +4642,7 @@ const calculateAllSubworksTotal = () => {
                   <button
                     onClick={() => saveItem(true)}
                     disabled={isItemLoading || !itemForm.itemNo?.trim() || !itemForm.category?.trim() || !itemForm.descriptionOfItem?.trim()}
-                    className="bg-green-600 text-white px-3 py-1.5 rounded hover:bg-green-700 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed"
+                    className="bg-orange-600 text-white px-3 py-1.5 rounded hover:bg-orange-700 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed"
                     title="Save Changes"
                   >
                     {isItemLoading ? (
@@ -4877,7 +4877,18 @@ const calculateAllSubworksTotal = () => {
   <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
     <div className="bg-white rounded-lg shadow-xl max-w-5xl w-full max-h-[90vh] overflow-y-auto">
       <div className="bg-blue-600 text-white p-4 rounded-t-lg">
-        <h3 className="text-xl font-semibold">Item Details</h3>
+        <div className="flex items-center justify-between">
+          <h3 className="text-xl font-semibold">Item Details</h3>
+          <button
+            onClick={() => setShowItemDetailsModal(false)}
+            className="text-white hover:text-gray-200 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-blue-600 rounded-lg p-1 transition-colors ml-auto"
+            aria-label="Close modal"
+          >
+            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
       </div>
       
       {itemDetails ? (
@@ -5129,7 +5140,7 @@ const calculateAllSubworksTotal = () => {
           onClick={() => {
             updateItemDetails(itemDetails);
           }}
-          className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 disabled:bg-blue-300"
+          className="bg-orange-600 text-white px-4 py-2 rounded hover:bg-orange-700 disabled:bg-orange-300"
           disabled={isLoading || !itemDetails}
         >
           {isLoading ? 'Updating...' : 'Update'}
@@ -5150,7 +5161,7 @@ const calculateAllSubworksTotal = () => {
 {/* Final PDF Button at Bottom of Page */}
 <div className="flex justify-center mt-8 space-x-4">
   <button
-    className="bg-green-600 text-white py-3 px-6 rounded-lg hover:bg-green-700 transition-colors flex items-center text-base shadow-md"
+    className="bg-orange-600 text-white py-3 px-6 rounded-lg hover:bg-orange-700 transition-colors flex items-center text-base shadow-md"
     onClick={navigateToPdfPreview}
   >
     <FontAwesomeIcon icon={faFileAlt} className="mr-2" />

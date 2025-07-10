@@ -19,7 +19,9 @@ const CoverPageGenerator = () => {
   const coverPageRef = useRef(null);
   const [originalEstimateCost, setOriginalEstimateCost] = useState('');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
-
+const [grandTotal, setGrandTotal] = useState(0);
+const [lastUpdated, setLastUpdated] = useState(null);
+const [isGrandTotalLoading, setIsGrandTotalLoading] = useState(false);
   // Load data from localStorage on component mount
   useEffect(() => {
     loadData();
@@ -123,7 +125,109 @@ const CoverPageGenerator = () => {
       alert("Failed to load saved estimate data");
     }
   };
+const fetchGrandTotalFromStorage = () => {
+  try {
+    const storedGrandTotal = localStorage.getItem('grandTotal');
+    if (storedGrandTotal) {
+      const grandTotalData = JSON.parse(storedGrandTotal);
+      setGrandTotal(grandTotalData.amount || 0);
+      setLastUpdated(grandTotalData.timestamp || null);
+      console.log('Grand total fetched from localStorage:', grandTotalData.amount);
+      return grandTotalData.amount;
+    } else {
+      setGrandTotal(0);
+      setLastUpdated(null);
+      console.log('No grand total found in localStorage');
+      return 0;
+    }
+  } catch (error) {
+    console.error('Error fetching grand total from localStorage:', error);
+    setGrandTotal(0);
+    setLastUpdated(null);
+    return 0;
+  }
+};
+const checkGrandTotalUpdate = () => {
+  try {
+    const storedGrandTotal = localStorage.getItem('grandTotal');
+    if (storedGrandTotal) {
+      const grandTotalData = JSON.parse(storedGrandTotal);
+      const currentTimestamp = grandTotalData.timestamp;
+      
+      // Check if timestamp is different from last known timestamp
+      if (currentTimestamp !== lastUpdated) {
+        setGrandTotal(grandTotalData.amount || 0);
+        setLastUpdated(currentTimestamp);
+        console.log('Grand total updated:', grandTotalData.amount);
+        return true;
+      }
+    }
+    return false;
+  } catch (error) {
+    console.error('Error checking grand total update:', error);
+    return false;
+  }
+};
+useEffect(() => {
+  // Initial load
+  fetchGrandTotalFromStorage();
+  
+  // Set up interval for auto-refresh
+  const interval = setInterval(() => {
+    checkGrandTotalUpdate();
+  }, 2000); // Check every 2 seconds
+  
+  // Cleanup interval on component unmount
+  return () => clearInterval(interval);
+}, [lastUpdated]);
+useEffect(() => {
+  const handleStorageChange = (event) => {
+    if (event.key === 'grandTotal' && event.newValue) {
+      try {
+        const grandTotalData = JSON.parse(event.newValue);
+        setGrandTotal(grandTotalData.amount || 0);
+        setLastUpdated(grandTotalData.timestamp || null);
+        console.log('Grand total updated from another tab:', grandTotalData.amount);
+      } catch (error) {
+        console.error('Error parsing grand total from storage event:', error);
+      }
+    }
+  };
+  
+  window.addEventListener('storage', handleStorageChange);
+  
+  return () => {
+    window.removeEventListener('storage', handleStorageChange);
+  };
+}, []);
+useEffect(() => {
+  const handleVisibilityChange = () => {
+    if (!document.hidden) {
+      console.log('Page became visible, checking for grand total updates...');
+      fetchGrandTotalFromStorage();
+    }
+  };
+  
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+  
+  return () => {
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
+  };
+}, []);
 
+// Listen for window focus events
+useEffect(() => {
+  const handleFocus = () => {
+    console.log('Page focused, checking for grand total updates...');
+    fetchGrandTotalFromStorage();
+  };
+  
+  window.addEventListener('focus', handleFocus);
+  
+  return () => {
+    window.removeEventListener('focus', handleFocus);
+  };
+}, []);
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
@@ -384,7 +488,60 @@ const CoverPageGenerator = () => {
     
     return decimalPart ? `${formattedWholePart}.${decimalPart}` : formattedWholePart;
   };
+const formatGrandTotal = (amount) => {
+  if (amount === 0) return '₹0.00';
+  return `₹${amount.toLocaleString('en-IN', { 
+    minimumFractionDigits: 2, 
+    maximumFractionDigits: 2 
+  })}`;
+};
 
+// Get relative time for last updated
+const getRelativeTime = (timestamp) => {
+  if (!timestamp) return 'Never updated';
+  
+  const now = new Date();
+  const updateTime = new Date(timestamp);
+  const diffInSeconds = Math.floor((now - updateTime) / 1000);
+  
+  if (diffInSeconds < 60) {
+    return `${diffInSeconds} seconds ago`;
+  } else if (diffInSeconds < 3600) {
+    const minutes = Math.floor(diffInSeconds / 60);
+    return `${minutes} minute${minutes > 1 ? 's' : ''} ago`;
+  } else if (diffInSeconds < 86400) {
+    const hours = Math.floor(diffInSeconds / 3600);
+    return `${hours} hour${hours > 1 ? 's' : ''} ago`;
+  } else {
+    return updateTime.toLocaleDateString('en-IN') + ' ' + updateTime.toLocaleTimeString('en-IN');
+  }
+};
+const GrandTotalDisplay = () => (
+  <div className="bg-white rounded-lg shadow-sm border p-6 mb-6">
+    <div className="flex justify-between items-center">
+      <div>
+        <h3 className="text-lg font-semibold text-gray-900 mb-2">Current Estimate</h3>
+        <div className="flex items-center gap-3">
+          <span className="text-2xl font-bold text-green-600">
+            {formatGrandTotal(grandTotal)}
+          </span>
+          {isGrandTotalLoading && (
+            <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-blue-600"></div>
+          )}
+        </div>
+        <p className="text-sm text-gray-500 mt-1">
+          Last updated: {getRelativeTime(lastUpdated)}
+        </p>
+      </div>
+      
+      {/* Optional: Show update indicator */}
+      <div className="flex items-center gap-2">
+        <div className="w-3 h-3 bg-green-500 rounded-full animate-pulse"></div>
+        <span className="text-sm text-gray-600">Auto-updating</span>
+      </div>
+    </div>
+  </div>
+);
   return (
     <div className="w-full h-full flex flex-col items-center justify-center p-4">
       {!pageGenerated ? (
@@ -473,7 +630,7 @@ const CoverPageGenerator = () => {
                     <div className="mb-8 md:mb-12 text-center">
                       <p className="text-lg md:text-2xl font-bold inline-flex items-center">
                         <span>ESTIMATE COST : </span>
-                        <span className="mx-2">Rs. {formatIndianCurrency(formData.estimateCost)}</span>
+                        <span className="mx-2">Rs. {formatGrandTotal(grandTotal)}</span>
                       </p>
                     </div>
                     
@@ -615,7 +772,8 @@ const CoverPageGenerator = () => {
                       <input 
                        type="text" 
                         name="estimateCost" 
-                        value={formData.estimateCost} 
+                        value= {formatGrandTotal(grandTotal)}
+        
                         onChange={handleInputChange}
                         className="w-full border border-gray-300 rounded-md p-1.5 text-sm"
                         placeholder="e.g. 1234567.89"

@@ -2630,17 +2630,49 @@ const updateNameOfWork = async (recordId, newNameOfWork) => {
 };
 
   const getFilteredRecords = () => {
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-    end.setHours(23, 59, 59, 999);
-    return records.filter(rec => {
-      const recDate = new Date(rec.createdDate);
-      return (
-        (!searchTerm || rec.nameOfWork.toLowerCase().includes(searchTerm.toLowerCase())) &&
-        recDate >= start && recDate <= end
-      );
-    });
-  };
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  end.setHours(23, 59, 59, 999);
+  
+  return records.filter(rec => {
+    const recDate = new Date(rec.createdDate);
+    
+    // Date filter
+    const dateMatch = recDate >= start && recDate <= end;
+    
+    // If no search term, only apply date filter
+    if (!searchTerm) {
+      return dateMatch;
+    }
+    
+    // Convert search term to lowercase for case-insensitive search
+    const searchLower = searchTerm.toLowerCase();
+    
+    // Calculate Sr No. (assuming it's based on index like in your table)
+    const srNo = records.length - records.indexOf(rec);
+    
+    // Search across all fields
+    const searchMatch = 
+      // Sr No.
+      srNo.toString().includes(searchLower) ||
+      // Estimate ID / Work Order ID
+      (rec.workOrderID && rec.workOrderID.toLowerCase().includes(searchLower)) ||
+      // Name of Work
+      (rec.nameOfWork && rec.nameOfWork.toLowerCase().includes(searchLower)) ||
+      // SSR
+      (rec.ssr && rec.ssr.toLowerCase().includes(searchLower)) ||
+      // Specified Area
+      (rec.area && rec.area.toLowerCase().includes(searchLower)) ||
+      // Department
+      (rec.department && rec.department.toLowerCase().includes(searchLower)) ||
+      // Status
+      (rec.status && rec.status.toLowerCase().includes(searchLower)) ||
+      // Created Date (search in formatted date)
+      new Date(rec.createdDate).toLocaleDateString().toLowerCase().includes(searchLower);
+    
+    return dateMatch && searchMatch;
+  });
+};
   
   const paginatedRecords = () => {
     const filtered = getFilteredRecords();
@@ -2759,7 +2791,7 @@ const updateNameOfWork = async (recordId, newNameOfWork) => {
     <p className="text-gray-500 mt-2">Create your first work order by clicking the + button</p>
   </div>
 )}{/* Main Table */}
-    {/* Main Table */}
+    
       {!isLoading && records.length > 0 && (
   <div className="overflow-x-auto">
     <table className="min-w-full border">
@@ -2866,7 +2898,7 @@ const updateNameOfWork = async (recordId, newNameOfWork) => {
                             <th className="p-2 text-left">Created Date</th>
                             <th className="p-2 text-left">Stage</th>
                             <th className="p-2 text-left">PDF</th>
-                            <th className="p-2 text-left">Actions</th>
+                            <th className="p-2 text-left"></th>
                           </tr>
                         </thead>
                         <tbody>

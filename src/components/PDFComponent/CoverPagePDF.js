@@ -180,9 +180,6 @@ const isEmpty = (value) => {
   return !value; // For boolean and other types
 };
 
-
-
-
 // Main Cover Page PDF Component
 export const CoverPagePDF = ({ 
   companyLogo,
@@ -192,8 +189,11 @@ export const CoverPagePDF = ({
   clientName,
   propertyNo,
   propertyAddress,
-  estimateCost,
+  estimateCost, // This should be passed from the parent, not fetched inside render
 }) => {
+  // Use the passed estimateCost directly - don't fetch during render
+  const latestEstimateCost = estimateCost || 0;
+  
   return (
     <Page size="A4" style={styles.page}>
       {/* Triple Border Effect */}
@@ -271,10 +271,10 @@ export const CoverPagePDF = ({
         )}
 
         {/* Estimate Cost - Only show if cost exists */}
-        {!isEmpty(estimateCost) && formatIndianCurrency(estimateCost) && (
+        {!isEmpty(latestEstimateCost) && formatIndianCurrency(latestEstimateCost) && (
           <View style={styles.estimateCostContainer}>
             <Text style={styles.estimateCostText}>
-              ESTIMATE COST :- {formatIndianCurrency(estimateCost)} LAKHS
+              ESTIMATE COST :- {formatIndianCurrency(latestEstimateCost)} LAKHS
             </Text>
           </View>
         )}

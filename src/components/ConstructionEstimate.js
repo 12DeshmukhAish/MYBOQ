@@ -159,93 +159,142 @@ const ConstructionEstimateComponent = () => {
 
   // Execute clear operation
   const executeClearOperation = () => {
-    let clearedItems = [];
-    
+  try {
     if (clearOptions.all) {
-      clearAllData();
-      clearedItems = ['All data'];
+      // Clear everything including grand total
+      localStorage.removeItem('subRecordCache');
+      localStorage.removeItem('dynamicAdditions');
+      localStorage.removeItem('gstPercentage');
+      localStorage.removeItem('nameOfWork');
+      localStorage.removeItem('preparedBySignature');
+      localStorage.removeItem('checkedBySignature');
+      localStorage.removeItem('preparedBy');
+      localStorage.removeItem('checkedBy');
+      localStorage.removeItem('grandTotal'); // Clear grand total
+      
+      // Reset all state
+      setItems([]);
+      setAuxiliaryWorks([]);
+      setGstPercentage(18);
+      setWorkName('');
+      setSignatures({ preparedBy: '', checkedBy: '' });
+      setTotalCost(0);
+      setMtsData({});
+      
     } else {
+      // Selective clearing
       if (clearOptions.items) {
-        clearItemsData();
-        clearedItems.push('Abstract items (subRecordCache preserved)');
+        setItems([]);
+        setTotalCost(0);
+        setMtsData({});
       }
+      
       if (clearOptions.auxiliaryWorks) {
-        clearAuxiliaryWorksData();
-        clearedItems.push('Auxiliary works');
+        localStorage.removeItem('dynamicAdditions');
+        setAuxiliaryWorks([]);
       }
+      
       if (clearOptions.gstPercentage) {
-        clearGstData();
-        clearedItems.push('GST percentage');
+        localStorage.removeItem('gstPercentage');
+        setGstPercentage(18);
       }
+      
       if (clearOptions.workName) {
-        clearWorkNameData();
-        clearedItems.push('Work name');
+        localStorage.removeItem('nameOfWork');
+        setWorkName('');
       }
+      
       if (clearOptions.signatures) {
-        clearSignaturesData();
-        clearedItems.push('Signatures');
+        localStorage.removeItem('preparedBySignature');
+        localStorage.removeItem('checkedBySignature');
+        localStorage.removeItem('preparedBy');
+        localStorage.removeItem('checkedBy');
+        setSignatures({ preparedBy: '', checkedBy: '' });
       }
+      
       if (clearOptions.mtsData) {
-        clearMtsDataCache();
-        clearedItems.push('MTS cache');
+        setMtsData({});
+      }
+      
+      // If items or auxiliary works are cleared, update grand total
+      if (clearOptions.items || clearOptions.auxiliaryWorks) {
+        // Grand total will be recalculated and saved automatically via useEffect
+        console.log('Grand total will be recalculated due to data changes');
       }
     }
-
-    // Reset clear options
+    
+    setShowClearModal(false);
     setClearOptions({
+      all: false,
       items: false,
       auxiliaryWorks: false,
       gstPercentage: false,
       workName: false,
       signatures: false,
-      mtsData: false,
-      all: false
+      mtsData: false
     });
-
-    setShowClearModal(false);
     
-    // Show success message
-    if (clearedItems.length > 0) {
-      alert(`Successfully cleared: ${clearedItems.join(', ')}`);
-    }
-  };
+    console.log('Clear operation completed');
+    
+  } catch (error) {
+    console.error('Error during clear operation:', error);
+  }
+};
   // Load auxiliary works from localStorage
-  // Update loadAuxiliaryWorks to recalculate amounts based on current totalCost
-const loadAuxiliaryWorks = () => {
+  const loadAuxiliaryWorks = (currentTotalCost = null) => {
   try {
     const storedAuxWorks = localStorage.getItem('dynamicAdditions');
     if (storedAuxWorks) {
       const parsedAuxWorks = JSON.parse(storedAuxWorks);
+      const totalCostForCalculation = currentTotalCost !== null ? currentTotalCost : totalCost;
+      
       const formattedAuxWorks = Object.entries(parsedAuxWorks).map(([key, value]) => ({
         id: key,
         description: value.label,
-        customDescription: '',
+        customDescription: value.customDescription || '',
         percentage: value.percent || 0,
-        amount: (totalCost * (value.percent || 0)) / 100, // Recalculate based on current totalCost
-        isPercentage: true
+        amount: value.isPercentage !== false ? 
+          (totalCostForCalculation * (value.percent || 0)) / 100 : 
+          (value.amount || 0),
+        isPercentage: value.isPercentage !== undefined ? value.isPercentage : true
       }));
+      
       setAuxiliaryWorks(formattedAuxWorks);
-      console.log('Auxiliary works loaded and recalculated based on current total:', totalCost);
+      console.log('Auxiliary works loaded and recalculated. Total cost used:', totalCostForCalculation);
+      return formattedAuxWorks;
     }
+    return [];
   } catch (error) {
     console.error('Error loading auxiliary works:', error);
+    return [];
   }
 };
 // Add this useEffect to recalculate auxiliary works when totalCost changes
 useEffect(() => {
-  if (totalCost > 0 && auxiliaryWorks.length > 0) {
+  if (totalCost >= 0 && auxiliaryWorks.length > 0) {
     const updatedAuxWorks = auxiliaryWorks.map(work => ({
       ...work,
       amount: work.isPercentage ? (totalCost * work.percentage) / 100 : work.amount
     }));
     setAuxiliaryWorks(updatedAuxWorks);
+    
+    // Save the updated auxiliary works
+    saveAuxiliaryWorks(updatedAuxWorks);
   }
 }, [totalCost]);
 // Handle GST percentage change
 const handleGstPercentageChange = (value) => {
   const newGstPercentage = parseFloat(value) || 0;
   setGstPercentage(newGstPercentage);
-  saveGstPercentage(newGstPercentage); // Save to localStorage
+  
+  // Save GST percentage to localStorage
+  try {
+    localStorage.setItem('gstPercentage', newGstPercentage.toString());
+  } catch (error) {
+    console.error('Error saving GST percentage:', error);
+  }
+  
+  // Grand total will be automatically saved via useEffect
 };
 // Save GST percentage to localStorage
 const saveGstPercentage = (gstValue) => {
@@ -681,22 +730,26 @@ const generatePDF = () => {
 };
   // Save auxiliary works to localStorage
   const saveAuxiliaryWorks = (auxWorks) => {
-    try {
-      const formattedForStorage = {};
-      auxWorks.forEach(work => {
-        if (work.description && (work.percentage > 0 || work.amount > 0)) {
-          const key = work.id || work.description.toLowerCase().replace(/\s+/g, '');
-          formattedForStorage[key] = {
-            label: work.customDescription || work.description,
-            percent: work.isPercentage ? work.percentage : (work.amount / totalCost) * 100
-          };
-        }
-      });
-      localStorage.setItem('dynamicAdditions', JSON.stringify(formattedForStorage));
-    } catch (error) {
-      console.error('Error saving auxiliary works:', error);
-    }
-  };
+  try {
+    const formattedForStorage = {};
+    auxWorks.forEach(work => {
+      if (work.description && (work.percentage > 0 || work.amount > 0)) {
+        const key = work.id || work.description.toLowerCase().replace(/\s+/g, '');
+        formattedForStorage[key] = {
+          label: work.customDescription || work.description,
+          percent: work.isPercentage ? work.percentage : (totalCost > 0 ? (work.amount / totalCost) * 100 : 0),
+          customDescription: work.customDescription || '',
+          isPercentage: work.isPercentage !== undefined ? work.isPercentage : true,
+          amount: work.amount || 0
+        };
+      }
+    });
+    localStorage.setItem('dynamicAdditions', JSON.stringify(formattedForStorage));
+    console.log('Auxiliary works saved:', formattedForStorage);
+  } catch (error) {
+    console.error('Error saving auxiliary works:', error);
+  }
+};
 
   // Load work name from localStorage
   const loadWorkName = () => {
@@ -853,10 +906,8 @@ const fetchAllMtsData = async (itemsList) => {
     setMtsData(newMtsData);
     setTotalCost(newTotalAmount);
     
-    // Recalculate auxiliary works after totalCost is updated
-    setTimeout(() => {
-      loadAuxiliaryWorks();
-    }, 100);
+    // UPDATED: Load auxiliary works with the new total cost immediately
+    loadAuxiliaryWorks(newTotalAmount);
     
     console.log(`Successfully fetched MTS data for ${results.length} items. Total amount: ${newTotalAmount}`);
     
@@ -867,9 +918,7 @@ const fetchAllMtsData = async (itemsList) => {
     setLoadingMts(false);
   }
 };
-
   // Main data loading function
- // Update the refreshData function to recalculate auxiliary works based on new total
 const refreshData = async () => {
   console.log('Refreshing estimate data...');
   setLoading(true);
@@ -884,11 +933,13 @@ const refreshData = async () => {
       loadWorkName();
       loadSignatureData();
       
-      // Wait for items to be loaded and MTS data to be fetched
-      setTimeout(() => {
-        loadAuxiliaryWorks(); // This will recalculate based on new totalCost
-      }, 1000);
+      // Load grand total from localStorage
+      const storedGrandTotal = loadGrandTotal();
+      if (storedGrandTotal) {
+        console.log('Previous grand total loaded:', storedGrandTotal);
+      }
       
+      // UPDATED: Remove the setTimeout and let fetchAllMtsData handle auxiliary works loading
       console.log('Data refreshed from localStorage');
       return true;
     } else {
@@ -896,6 +947,14 @@ const refreshData = async () => {
       setItems([]);
       setTotalCost(0);
       setAuxiliaryWorks([]); // Clear auxiliary works if no items
+      
+      // Clear grand total if no items
+      try {
+        localStorage.removeItem('grandTotal');
+      } catch (error) {
+        console.error('Error clearing grand total:', error);
+      }
+      
       return false;
     }
     
@@ -958,25 +1017,29 @@ useEffect(() => {
 }, []);
   // Handle auxiliary percentage change
   const handleAuxiliaryPercentageChange = (index, value) => {
-    const newPercentage = parseFloat(value) || 0;
-    const newAuxWorks = [...auxiliaryWorks];
-    newAuxWorks[index].percentage = newPercentage;
-    newAuxWorks[index].amount = totalCost * (newPercentage / 100);
-    newAuxWorks[index].isPercentage = true;
-    setAuxiliaryWorks(newAuxWorks);
-    saveAuxiliaryWorks(newAuxWorks);
-  };
+  const newPercentage = parseFloat(value) || 0;
+  const newAuxWorks = [...auxiliaryWorks];
+  newAuxWorks[index].percentage = newPercentage;
+  newAuxWorks[index].amount = totalCost * (newPercentage / 100);
+  newAuxWorks[index].isPercentage = true;
+  setAuxiliaryWorks(newAuxWorks);
+  saveAuxiliaryWorks(newAuxWorks);
+  
+  // Grand total will be automatically saved via useEffect
+};
 
   // Handle auxiliary fixed amount change
   const handleAuxiliaryAmountChange = (index, value) => {
-    const newAmount = parseFloat(value) || 0;
-    const newAuxWorks = [...auxiliaryWorks];
-    newAuxWorks[index].amount = newAmount;
-    newAuxWorks[index].percentage = totalCost > 0 ? (newAmount / totalCost) * 100 : 0;
-    newAuxWorks[index].isPercentage = false;
-    setAuxiliaryWorks(newAuxWorks);
-    saveAuxiliaryWorks(newAuxWorks);
-  };
+  const newAmount = parseFloat(value) || 0;
+  const newAuxWorks = [...auxiliaryWorks];
+  newAuxWorks[index].amount = newAmount;
+  newAuxWorks[index].percentage = totalCost > 0 ? (newAmount / totalCost) * 100 : 0;
+  newAuxWorks[index].isPercentage = false;
+  setAuxiliaryWorks(newAuxWorks);
+  saveAuxiliaryWorks(newAuxWorks);
+  
+  // Grand total will be automatically saved via useEffect
+};
 
   // Handle auxiliary type change (percentage vs fixed amount)
   const handleAuxiliaryTypeChange = (index, isPercentage) => {
@@ -1012,6 +1075,33 @@ useEffect(() => {
     setAuxiliaryWorks(newAuxWorks);
     saveAuxiliaryWorks(newAuxWorks);
   };
+  const saveGrandTotal = (grandTotal) => {
+  try {
+    const grandTotalData = {
+      amount: grandTotal,
+      timestamp: new Date().toISOString(),
+      lastUpdated: Date.now()
+    };
+    localStorage.setItem('grandTotal', JSON.stringify(grandTotalData));
+    console.log('Grand total saved to localStorage:', grandTotal);
+  } catch (error) {
+    console.error('Error saving grand total:', error);
+  }
+};
+const loadGrandTotal = () => {
+  try {
+    const storedGrandTotal = localStorage.getItem('grandTotal');
+    if (storedGrandTotal) {
+      const grandTotalData = JSON.parse(storedGrandTotal);
+      console.log('Loaded grand total from localStorage:', grandTotalData);
+      return grandTotalData;
+    }
+  } catch (error) {
+    console.error('Error loading grand total:', error);
+  }
+  return null;
+};
+
 const calculateTotalQuantity = (measurements) => {
   if (!measurements || measurements.length === 0) return 0;
   
@@ -1028,21 +1118,37 @@ const calculateTotalQuantity = (measurements) => {
   return total.toFixed(2);
 };
   // Calculate totals including auxiliary works and GST
-  const calculateTotals = () => {
-    const auxiliaryTotal = auxiliaryWorks.reduce((sum, work) => sum + (work.amount || 0), 0);
-    const subtotal = totalCost + auxiliaryTotal;
-    const gstAmount = subtotal * (gstPercentage / 100);
-    const grandTotal = subtotal + gstAmount;
-    
-    return {
-      itemsTotal: totalCost,
-      auxiliaryTotal,
-      subtotal,
-      gstAmount,
-      grandTotal
-    };
+ const calculateTotals = () => {
+  const auxiliaryTotal = auxiliaryWorks.reduce((sum, work) => sum + (work.amount || 0), 0);
+  const subtotal = totalCost + auxiliaryTotal;
+  const gstAmount = subtotal * (gstPercentage / 100);
+  const grandTotal = subtotal + gstAmount;
+  
+  // Save grand total to localStorage whenever it's calculated
+  saveGrandTotal(grandTotal);
+  
+  return {
+    itemsTotal: totalCost,
+    auxiliaryTotal,
+    subtotal,
+    gstAmount,
+    grandTotal
   };
-
+};
+useEffect(() => {
+  if (totalCost > 0 || auxiliaryWorks.length > 0) {
+    const totals = calculateTotals();
+    
+    // Check if grand total has changed significantly (to avoid unnecessary saves)
+    const storedData = loadGrandTotal();
+    const hasChanged = !storedData || Math.abs(storedData.amount - totals.grandTotal) > 0.01;
+    
+    if (hasChanged) {
+      saveGrandTotal(totals.grandTotal);
+      console.log('Grand total updated in localStorage:', totals.grandTotal);
+    }
+  }
+}, [totalCost, auxiliaryWorks, gstPercentage]);
 const PreviewModal = () => {
   if (!showPreview) return null;
 
@@ -1245,7 +1351,7 @@ const PreviewModal = () => {
           </button> */}
             <button
               onClick={() => setShowPreview(!showPreview)}
-              className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
+              className="flex items-center gap-2 px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700"
             >
               <FileText className="h-4 w-4" />
               {showPreview ? 'Hide Preview' : 'Show Preview'}
@@ -1396,7 +1502,7 @@ const PreviewModal = () => {
                 <div className="flex justify-start">
                   <button
                     onClick={addAuxiliaryWork}
-                    className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded text-sm"
+                    className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 rounded text-sm"
                   >
                     <Plus className="h-4 w-4" />
                     Add Auxiliary Work(B)
@@ -1407,121 +1513,166 @@ const PreviewModal = () => {
             
             {/* Auxiliary Works Input Fields */}
             {auxiliaryWorks.map((aux, index) => (
-              <tr key={`aux-input-${index}`}>
-                <td colSpan="7" className="border border-gray-300 p-2">
-                  <div className="bg-gray-50 p-3 rounded">
-                    <div className="flex items-center gap-3 mb-2">
-                      <select
-                        value={aux.description}
-                        onChange={(e) => handleAuxiliaryDescriptionChange(index, e.target.value)}
-                        className="flex-grow border border-gray-300 rounded p-2"
-                      >
-                        {auxiliaryOptions.map((option) => (
-                          <option key={option} value={option}>{option}</option>
-                        ))}
-                      </select>
-                      
-                      <div className="flex items-center gap-2">
-                        <label className="flex items-center">
-                          <input
-                            type="radio"
-                            name={`auxType-${index}`}
-                            checked={aux.isPercentage}
-                            onChange={() => handleAuxiliaryTypeChange(index, true)}
-                            className="mr-1"
-                          />
-                          %
-                        </label>
-                        <label className="flex items-center">
-                          <input
-                            type="radio"
-                            name={`auxType-${index}`}
-                            checked={!aux.isPercentage}
-                            onChange={() => handleAuxiliaryTypeChange(index, false)}
-                            className="mr-1"
-                          />
-                          Amount
-                        </label>
-                      </div>
-                      
-                      <button
-                        onClick={() => removeAuxiliaryWork(index)}
-                        className="bg-red-500 hover:bg-red-600 text-white px-3 py-2 rounded"
-                        title="Remove Auxiliary Work"
-                      >
-                        <X size={16} />
-                      </button>
-                      
-                      <button
-                        onClick={() => saveAuxiliaryWorks && saveAuxiliaryWorks(index)}
-                        className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-2 rounded"
-                        title="Save Auxiliary Work"
-                      >
-                        <Check size={16} />
-                      </button>
-                    </div>
-                    
-                    {aux.description === 'Other' && (
-                      <input
-                        type="text"
-                        placeholder="Enter custom description"
-                        value={aux.customDescription}
-                        onChange={(e) => handleAuxiliaryCustomDescriptionChange(index, e.target.value)}
-                        className="w-full border border-gray-300 rounded p-2 mb-2"
-                      />
-                    )}
-                    
-                    <div className="flex items-center gap-3">
-                      {aux.isPercentage ? (
-                        <div className="flex items-center gap-2">
-                          <label>Percentage:</label>
-                          <input
-                            type="number"
-                            step="0.01"
-                            value={aux.percentage}
-                            onChange={(e) => handleAuxiliaryPercentageChange(index, e.target.value)}
-                            className="border border-gray-300 rounded p-2 w-24"
-                            placeholder="%"
-                          />
-                          <span>%</span>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2">
-                          <label> Amount:</label>
-                          <input
-                            type="number"
-                            step="0.01"
-                            value={aux.amount}
-                            onChange={(e) => handleAuxiliaryAmountChange(index, e.target.value)}
-                            className="border border-gray-300 rounded p-2 w-32"
-                            placeholder="Amount"
-                          />
-                        </div>
-                      )}
-                      
-                      <div className="flex items-center gap-2">
-                        <label>Amount: ₹</label>
-                        <span className="font-semibold">{aux.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                      </div>
-                    </div>
-                  </div>
-                </td>
-              </tr>
+  <tr key={`aux-input-${index}`}>
+    <td colSpan="7" className="border border-gray-300 p-2">
+      <div className="bg-gray-50 p-3 rounded">
+        <div className="flex items-center gap-3 mb-2">
+          <select
+            value={aux.description}
+            onChange={(e) => {
+              handleAuxiliaryDescriptionChange(index, e.target.value);
+              // Auto-save when description changes
+              if (saveAuxiliaryWorks) {
+                // Small delay to ensure state is updated
+                setTimeout(() => {
+                  saveAuxiliaryWorks(auxiliaryWorks);
+                }, 100);
+              }
+            }}
+            className="flex-grow border border-gray-300 rounded p-2"
+          >
+            {auxiliaryOptions.map((option) => (
+              <option key={option} value={option}>{option}</option>
             ))}
-            
+          </select>
+          
+          <div className="flex items-center gap-2">
+            <label className="flex items-center">
+              <input
+                type="radio"
+                name={`auxType-${index}`}
+                checked={aux.isPercentage}
+                onChange={() => {
+                  handleAuxiliaryTypeChange(index, true);
+                  // Auto-save when type changes
+                  if (saveAuxiliaryWorks) {
+                    setTimeout(() => {
+                      saveAuxiliaryWorks(auxiliaryWorks);
+                    }, 100);
+                  }
+                }}
+                className="mr-1"
+              />
+              %
+            </label>
+            <label className="flex items-center">
+              <input
+                type="radio"
+                name={`auxType-${index}`}
+                checked={!aux.isPercentage}
+                onChange={() => {
+                  handleAuxiliaryTypeChange(index, false);
+                  // Auto-save when type changes
+                  if (saveAuxiliaryWorks) {
+                    setTimeout(() => {
+                      saveAuxiliaryWorks(auxiliaryWorks);
+                    }, 100);
+                  }
+                }}
+                className="mr-1"
+              />
+              Amount
+            </label>
+          </div>
+          
+          <button
+            onClick={() => removeAuxiliaryWork(index)}
+            className="bg-red-500 hover:bg-red-600 text-white px-3 py-2 rounded"
+            title="Remove Auxiliary Work"
+          >
+            <X size={16} />
+          </button>
+        </div>
+        
+        {aux.description === 'Other' && (
+          <input
+            type="text"
+            placeholder="Enter custom description"
+            value={aux.customDescription}
+            onChange={(e) => {
+              handleAuxiliaryCustomDescriptionChange(index, e.target.value);
+              // Auto-save when custom description changes
+              if (saveAuxiliaryWorks) {
+                setTimeout(() => {
+                  saveAuxiliaryWorks(auxiliaryWorks);
+                }, 100);
+              }
+            }}
+            className="w-full border border-gray-300 rounded p-2 mb-2"
+          />
+        )}
+        
+        <div className="flex items-center gap-3">
+          {aux.isPercentage ? (
+            <div className="flex items-center gap-2">
+              <label>Percentage:</label>
+              <input
+                type="number"
+                step="0.01"
+                value={aux.percentage || ''}
+                onChange={(e) => {
+                  handleAuxiliaryPercentageChange(index, e.target.value);
+                  // Auto-save when percentage changes
+                  if (saveAuxiliaryWorks) {
+                    setTimeout(() => {
+                      saveAuxiliaryWorks(auxiliaryWorks);
+                    }, 100);
+                  }
+                }}
+                className="border border-gray-300 rounded p-2 w-24"
+                placeholder="Enter %"
+              />
+              <span>%</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <label>Amount:</label>
+              <input
+                type="number"
+                step="0.01"
+                value={aux.amount || ''}
+                onChange={(e) => {
+                  handleAuxiliaryAmountChange(index, e.target.value);
+                  // Auto-save when amount changes
+                  if (saveAuxiliaryWorks) {
+                    setTimeout(() => {
+                      saveAuxiliaryWorks(auxiliaryWorks);
+                    }, 100);
+                  }
+                }}
+                className="border border-gray-300 rounded p-2 w-32"
+                placeholder="Enter Amount"
+              />
+            </div>
+          )}
+          
+          <div className="flex items-center gap-2">
+            <label>Amount: ₹</label>
+            <span className="font-semibold">
+              {aux.amount.toLocaleString('en-IN', { 
+                minimumFractionDigits: 2, 
+                maximumFractionDigits: 2 
+              })}
+            </span>
+          </div>
+        </div>
+      </div>
+    </td>
+  </tr>
+))}
             {/* GST Row */}
             <tr>
               <td colSpan="6" className="border border-gray-300 p-2 text-right">
                 <div className="flex items-center justify-end gap-2">
                   <label>GST:</label>
                   <input
-                    type="number"
-                    step="0.01"
-            value={gstPercentage}
+  type="number"
+  step="0.01"
+  value={gstPercentage || ''}
   onChange={(e) => handleGstPercentageChange(e.target.value)}
-                    className="border border-gray-300 rounded p-1 w-20 text-center"
-                    placeholder="0"
-                  />
+  className="border border-gray-300 rounded p-1 w-20 text-center"
+  placeholder=" GST %"
+/>
                   <span>%</span>
                 </div>
               </td>

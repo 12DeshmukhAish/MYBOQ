@@ -12,7 +12,8 @@ import {
   StyleSheet, 
   PDFDownloadLink, 
   Font,
-  pdf 
+  pdf ,
+  Image
 } from '@react-pdf/renderer';
 import { MeasurementPDF } from './PDFComponent/MeasurementPDF';
 import { AbstractPDF } from './PDFComponent/AbstractPDF';
@@ -41,7 +42,8 @@ const BackEstimate = () => {
   const [currentStep, setCurrentStep] = useState(7);
    const [uploadedFiles, setUploadedFiles] = useState([]);
    const [isUploading, setIsUploading] = useState(false); // Upload state
-
+const [showConfirmDialog, setShowConfirmDialog] = useState(false);
+const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useState(false);
   const [constructionEstimate, setConstructionEstimate] = useState(null);
   const [workInfo, setWorkInfo] = useState({
     nameOfWork: '',
@@ -222,9 +224,9 @@ const generateAbstractPDF = () => {
       description: item.descriptionOfItem || item.description || 'No description',
       itemNo: item.itemNo || item.itemNumber || 'N/A',
       quantity: item.quantity || 0,
-      rate: item.labourRate || item.rate || 0,
+      rate: item.completedRate || item.rate || 0,
       unit: item.unit || 'Nos',
-      amount: (item.quantity || 0) * (item.labourRate || item.rate || 0)
+      amount: (item.quantity || 0) * (item.completedRate || item.rate || 0)
     }));
 
     // Calculate totals
@@ -735,9 +737,9 @@ const generateAbstractPDFBlob = async () => {
       description: item.descriptionOfItem || item.description || 'No description',
       itemNo: item.itemNo || item.itemNumber || 'N/A',
       quantity: item.quantity || 0,
-      rate: item.labourRate || item.rate || 0,
+      rate: item.completedRate || item.rate || 0,
       unit: item.smallUnit || 'Nos', // Updated to use smallUnit as requested
-      amount: (item.quantity || 0) * (item.labourRate || item.rate || 0)
+      amount: (item.quantity || 0) * (item.completedRate || item.rate || 0)
     }));
 
     // Calculate totals
@@ -1388,6 +1390,10 @@ const refreshAllData = async () => {
 
   const ensureCoverPageData = async () => {
   try {
+    // First, always fetch the latest grand total
+    const latestGrandTotal = fetchLatestGrandTotal();
+    console.log("Latest grand total fetched:", latestGrandTotal);
+    
     const savedCoverPageData = localStorage.getItem('coverPageData');
     if (savedCoverPageData) {
       const coverPageData = JSON.parse(savedCoverPageData);
@@ -1408,7 +1414,7 @@ const refreshAllData = async () => {
         }
         
         const constructionEstimateData = {
-          grandTotal: parseFloat(coverPageData.estimateCost) || 0,
+          grandTotal: latestGrandTotal || parseFloat(coverPageData.estimateCost) || 0,
           workOrderId: workInfo.workOrderId,
           workName: coverPageData.workName,
           area: workInfo.area || '900',
@@ -1417,12 +1423,20 @@ const refreshAllData = async () => {
           revisionNumber: workInfo.revisionNumber,
           coverPageData: {
             ...coverPageData,
-            companyLogo: processedLogo
+            companyLogo: processedLogo,
+            estimateCost: latestGrandTotal || parseFloat(coverPageData.estimateCost) || 0
           }
         };
         
         setConstructionEstimate(constructionEstimateData);
         localStorage.setItem("constructionEstimate", JSON.stringify(constructionEstimateData));
+        
+        // Update the coverPageData with latest grand total
+        const updatedCoverPageData = {
+          ...coverPageData,
+          estimateCost: latestGrandTotal || parseFloat(coverPageData.estimateCost) || 0
+        };
+        localStorage.setItem('coverPageData', JSON.stringify(updatedCoverPageData));
         
         localStorage.setItem("abstractWorkName", coverPageData.workName);
         localStorage.setItem("abstractWorkOrderId", workInfo.workOrderId);
@@ -1434,18 +1448,31 @@ const refreshAllData = async () => {
     }
     
     if (constructionEstimate && constructionEstimate.grandTotal !== undefined) {
+      // Update with latest grand total
+      if (latestGrandTotal && latestGrandTotal !== constructionEstimate.grandTotal) {
+        const updatedEstimate = {
+          ...constructionEstimate,
+          grandTotal: latestGrandTotal
+        };
+        setConstructionEstimate(updatedEstimate);
+        localStorage.setItem("constructionEstimate", JSON.stringify(updatedEstimate));
+        return updatedEstimate;
+      }
       return constructionEstimate;
     }
     
-    let grandTotal = 0;
+    let grandTotal = latestGrandTotal;
     
-    for (const item of items) {
-      const quantity = Array.isArray(item.measurements) 
-        ? item.measurements.reduce((sum, m) => sum + parseFloat(m.quantity || 0), 0) 
-        : 0;
-      
-      const amount = quantity * (parseFloat(item.labourRate) || 0);
-      grandTotal += amount;
+    // If no grand total found, calculate from items
+    if (grandTotal === 0) {
+      for (const item of items) {
+        const quantity = Array.isArray(item.measurements) 
+          ? item.measurements.reduce((sum, m) => sum + parseFloat(m.quantity || 0), 0) 
+          : 0;
+        
+        const amount = quantity * (parseFloat(item.labourRate) || 0);
+        grandTotal += amount;
+      }
     }
     
     const newConstructionEstimate = {
@@ -1471,7 +1498,8 @@ const refreshAllData = async () => {
     console.error("Error ensuring cover page data:", error);
     throw new Error(`Failed to prepare cover page data: ${error.message}`);
   }
-};const generateCombinedPDF = async () => {
+};
+const generateCombinedPDF = async () => {
   let loadingToast;
   
   try {
@@ -1480,6 +1508,13 @@ const refreshAllData = async () => {
     
     // Wait a moment for state to update
     await new Promise(resolve => setTimeout(resolve, 500));
+    
+    // IMPORTANT: Ensure cover page data is updated with latest grand total
+    console.log('Ensuring cover page data is updated...');
+    await ensureCoverPageData();
+    
+    // Wait for state updates to complete
+    await new Promise(resolve => setTimeout(resolve, 300));
     
     // Validate selections
     if (!selectedComponents.abstract && !selectedComponents.coverPage) {
@@ -1502,7 +1537,8 @@ const refreshAllData = async () => {
       workOrderId,
       revisionNumber,
       itemsCount: items.length,
-      abstractItemsCount: abstractItems.length
+      abstractItemsCount: abstractItems.length,
+      currentGrandTotal: fetchLatestGrandTotal()
     });
 
     let finalBlob;
@@ -1523,7 +1559,7 @@ const refreshAllData = async () => {
           }
         } catch (coverError) {
           console.error('Cover page generation failed:', coverError);
-          toast.warning('Cover page generation failed, skipping...');
+          toast.error('Cover page generation failed, skipping...');
         }
       }
 
@@ -1596,7 +1632,7 @@ const refreshAllData = async () => {
       toast.error(`PDF generation failed: ${error.message}`);
     }
   }
-}
+};
 const generateSimpleCoverPageBlob = async () => {
   try {
     const { nameOfWork, workOrderId, revisionNumber } = workInfo;
@@ -1657,36 +1693,86 @@ useEffect(() => {
     syncAuxiliaryWorksWithCache();
   }
 }, [currentStep]);
+const fetchLatestGrandTotal = () => {
+  try {
+    // First try to get from grandTotal storage (real-time updates)
+    const storedGrandTotal = localStorage.getItem('grandTotal');
+    if (storedGrandTotal) {
+      const grandTotalData = JSON.parse(storedGrandTotal);
+      console.log('Using real-time grand total:', grandTotalData.amount);
+      return parseFloat(grandTotalData.amount) || 0;
+    }
+    
+    // Fallback to coverPageData
+    const savedCoverPageData = localStorage.getItem('coverPageData');
+    if (savedCoverPageData) {
+      const coverPageData = JSON.parse(savedCoverPageData);
+      if (coverPageData.estimateCost) {
+        console.log('Using cover page estimate cost:', coverPageData.estimateCost);
+        return parseFloat(coverPageData.estimateCost) || 0;
+      }
+    }
+    
+    // Fallback to constructionEstimate
+    const constructionEstimate = localStorage.getItem('constructionEstimate');
+    if (constructionEstimate) {
+      const estimateData = JSON.parse(constructionEstimate);
+      if (estimateData.grandTotal) {
+        console.log('Using construction estimate grand total:', estimateData.grandTotal);
+        return parseFloat(estimateData.grandTotal) || 0;
+      }
+    }
+    
+    console.log('No grand total found in storage, returning 0');
+    return 0;
+  } catch (error) {
+    console.error('Error fetching latest grand total:', error);
+    return 0;
+  }
+};
 // 8. Helper function to generate cover page blob
-// Fixed generateCoverPageBlob function with better image handling
 const generateCoverPageBlob = async () => {
   try {
+    // Get the absolute latest grand total at the moment of generation
+    const currentGrandTotal = fetchLatestGrandTotal();
+    console.log('Current grand total for cover page:', currentGrandTotal);
+    
     const savedCoverPageData = localStorage.getItem('coverPageData');
     let coverPageData = {};
     
     if (savedCoverPageData) {
       try {
         coverPageData = JSON.parse(savedCoverPageData);
+        // Update the estimate cost with current grand total
+        coverPageData.estimateCost = currentGrandTotal;
       } catch (parseError) {
         console.error("Error parsing cover page data:", parseError);
         coverPageData = {};
       }
     }
 
-    let estimateCost = 0;
-    if (coverPageData.estimateCost) {
-      estimateCost = parseFloat(coverPageData.estimateCost) || 0;
-    } else if (constructionEstimate && constructionEstimate.grandTotal) {
-      estimateCost = constructionEstimate.grandTotal;
-    } else {
-      for (const item of items) {
-        const quantity = Array.isArray(item.measurements) 
-          ? item.measurements.reduce((sum, m) => sum + parseFloat(m.quantity || 0), 0) 
-          : 0;
-        const amount = quantity * (parseFloat(item.labourRate) || 0);
-        estimateCost += amount;
+    // Use the current grand total as the primary estimate cost
+    let estimateCost = currentGrandTotal;
+    
+    // Only fall back to stored values if current grand total is 0
+    if (estimateCost === 0) {
+      if (coverPageData.estimateCost) {
+        estimateCost = parseFloat(coverPageData.estimateCost) || 0;
+      } else if (constructionEstimate && constructionEstimate.grandTotal) {
+        estimateCost = constructionEstimate.grandTotal;
+      } else {
+        // Calculate from items as last resort
+        for (const item of items) {
+          const quantity = Array.isArray(item.measurements) 
+            ? item.measurements.reduce((sum, m) => sum + parseFloat(m.quantity || 0), 0) 
+            : 0;
+          const amount = quantity * (parseFloat(item.labourRate) || 0);
+          estimateCost += amount;
+        }
       }
     }
+
+    console.log('Final estimate cost for cover page PDF:', estimateCost);
 
     // Safely process company logo
     let processedLogo = null;
@@ -1714,6 +1800,7 @@ const generateCoverPageBlob = async () => {
       }
     }
 
+    // Prepare cover page props with the current grand total
     const coverPageProps = {
       companyLogo: processedLogo,
       companyName: String(coverPageData.companyName || 'Company Name Not Set'),
@@ -1724,7 +1811,7 @@ const generateCoverPageBlob = async () => {
       clientName: String(coverPageData.clientName || 'Client Name Not Set'),
       propertyNo: String(coverPageData.propertyNo || 'Property No Not Set'),
       propertyAddress: String(coverPageData.propertyAddress || 'Property Address Not Set'),
-      estimateCost: estimateCost,
+      estimateCost: estimateCost, // Use the current grand total
       sorYear: String(coverPageData.year || coverPageData.sorYear || new Date().getFullYear()),
       area: String(workInfo.area || coverPageData.area || '900'),
       ssr: String(coverPageData.year || coverPageData.ssr || workInfo.ssr || '')
@@ -1732,6 +1819,7 @@ const generateCoverPageBlob = async () => {
 
     // Create a simplified cover page component to avoid image issues
     const SimpleCoverPagePDF = ({ 
+      companyLogo,
       companyName, 
       companyAddress, 
       workName, 
@@ -1748,6 +1836,14 @@ const generateCoverPageBlob = async () => {
       <Page size="A4" style={{ padding: 40, fontFamily: 'Helvetica' }}>
         {/* Header Section */}
         <View style={{ textAlign: 'center', marginBottom: 30 }}>
+          {/* Company Logo */}
+          {companyLogo && (
+            <Image 
+              style={{ width: 80, height: 80, marginBottom: 10 }}
+              src={companyLogo}
+            />
+          )}
+          
           <Text style={{ fontSize: 20, fontWeight: 'bold', marginBottom: 10 }}>
             {companyName}
           </Text>
@@ -1860,6 +1956,10 @@ const generateCoverPageBlob = async () => {
       </Page>
     );
 
+    // Import the necessary components from react-pdf
+    const { Document, pdf } = require('@react-pdf/renderer');
+    const React = require('react');
+
     // Try to use the full CoverPagePDF component first, fallback to simple version
     let CoverPageDocument;
     
@@ -1889,37 +1989,61 @@ const generateCoverPageBlob = async () => {
       </Document>
     );
     
-    return await pdf(<CoverPageDocument />).toBlob();
+    const blob = await pdf(<CoverPageDocument />).toBlob();
+    
+    if (!blob || blob.size === 0) {
+      throw new Error('Generated PDF blob is empty');
+    }
+    
+    console.log(`Cover page PDF generated successfully (${blob.size} bytes) with estimate cost: ${estimateCost}`);
+    return blob;
     
   } catch (error) {
     console.error("Error generating cover page:", error);
     
-    // Ultimate fallback - create a very basic cover page
-    const BasicCoverPageDocument = () => (
-      <Document>
-        <Page size="A4" style={{ padding: 40, fontFamily: 'Helvetica' }}>
-          <View style={{ textAlign: 'center', marginTop: 100 }}>
-            <Text style={{ fontSize: 24, fontWeight: 'bold', marginBottom: 20 }}>
-              ESTIMATE COVER PAGE
-            </Text>
-            <Text style={{ fontSize: 16, marginBottom: 10 }}>
-              Work: {workInfo.nameOfWork || 'Work Name Not Set'}
-            </Text>
-            <Text style={{ fontSize: 14, marginBottom: 10 }}>
-              Work Order ID: {workInfo.workOrderId || 'WO-001'}
-            </Text>
-            <Text style={{ fontSize: 14, marginBottom: 10 }}>
-              Revision: {workInfo.revisionNumber || '1'}
-            </Text>
-            <Text style={{ fontSize: 14 }}>
-              Date: {new Date().toLocaleDateString('en-IN')}
-            </Text>
-          </View>
-        </Page>
-      </Document>
-    );
-    
-    return await pdf(<BasicCoverPageDocument />).toBlob();
+    // Ultimate fallback - create a very basic cover page without any complex components
+    try {
+      const estimateCost = fetchLatestGrandTotal();
+      const { Document, Page, Text, View, pdf } = require('@react-pdf/renderer');
+      const React = require('react');
+      
+      const BasicCoverPageDocument = () => {
+        return React.createElement(Document, null,
+          React.createElement(Page, { 
+            size: "A4", 
+            style: { padding: 40, fontSize: 12, fontFamily: 'Helvetica' } 
+          },
+            React.createElement(View, { 
+              style: { alignItems: 'center', marginTop: 100 } 
+            },
+              React.createElement(Text, { 
+                style: { fontSize: 24, fontWeight: 'bold', marginBottom: 30 } 
+              }, "ESTIMATE COVER PAGE"),
+              React.createElement(Text, { 
+                style: { fontSize: 16, marginBottom: 20 } 
+              }, `Work: ${workInfo.nameOfWork || 'Work Name Not Set'}`),
+              React.createElement(Text, { 
+                style: { fontSize: 16, marginBottom: 20 } 
+              }, `Work Order ID: ${workInfo.workOrderId || 'WO-001'}`),
+              React.createElement(Text, { 
+                style: { fontSize: 16, marginBottom: 20 } 
+              }, `Revision: ${workInfo.revisionNumber || '1'}`),
+              React.createElement(Text, { 
+                style: { fontSize: 16, marginBottom: 20 } 
+              }, `Estimate Cost: ₹${estimateCost.toLocaleString('en-IN')}`),
+              React.createElement(Text, { 
+                style: { fontSize: 14 } 
+              }, `Date: ${new Date().toLocaleDateString('en-IN')}`)
+            )
+          )
+        );
+      };
+      
+      return await pdf(React.createElement(BasicCoverPageDocument)).toBlob();
+    } catch (fallbackError) {
+      console.error("Fallback cover page generation also failed:", fallbackError);
+      throw new Error(`Cover page generation failed: ${fallbackError.message}`);
+    }
   }
 };
 const handleStepperClick = (stepId) => {
@@ -2205,15 +2329,47 @@ const handlePrevStep = (step) => {
 
         {/* Action Button */}
         <div className="flex justify-center pt-6">
-          <button 
-            onClick={generateCombinedPDF}
-            className="group relative bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-4 px-8 rounded-xl hover:from-blue-700 hover:to-indigo-700 transition-all duration-300 flex items-center justify-center text-base shadow-lg hover:shadow-xl transform hover:-translate-y-1"
-            disabled={loading || (!selectedComponents.coverPage && !selectedComponents.abstract)}
-          >
-            <Download className="mr-3 group-hover:animate-bounce" size={20} />
-            <span className="font-semibold">Generate Bank Estimate PDF</span>
-            <div className="absolute inset-0 rounded-xl bg-white opacity-0 group-hover:opacity-10 transition-opacity"></div>
-          </button>
+       <button
+  onClick={() => setShowBankEstimateConfirmDialog(true)} // Show confirmation dialog
+  className="group relative bg-gradient-to-r from-orange-600 to-orange-600 text-white py-4 px-8 rounded-xl hover:from-orange-700 hover:to-orange-700 transition-all duration-300 flex items-center justify-center text-base shadow-lg hover:shadow-xl transform hover:-translate-y-1"
+  disabled={loading || (!selectedComponents.coverPage && !selectedComponents.abstract)}
+>
+  <Download className="mr-3 group-hover:animate-bounce" size={20} />
+  <span className="font-semibold">Generate Bank Estimate PDF</span>
+  <div className="absolute inset-0 rounded-xl bg-white opacity-0 group-hover:opacity-10 transition-opacity"></div>
+</button>
+
+{/* Bank Estimate Confirmation Dialog */}
+{showBankEstimateConfirmDialog && (
+  <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+    <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-2xl">
+      <h3 className="text-lg font-semibold text-gray-800 mb-4">
+        Confirm Download
+      </h3>
+      <p className="text-gray-600 mb-6">
+        Are you sure you want to generate the Bank Estimate PDF?
+      </p>
+      <div className="flex justify-end space-x-4">
+        <button
+          onClick={() => setShowBankEstimateConfirmDialog(false)}
+          className="px-4 py-2 text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+        >
+          Cancel
+        </button>
+        <button
+          onClick={async () => {
+            setShowBankEstimateConfirmDialog(false);
+            // Your existing generateCombinedPDF function code here
+            await generateCombinedPDF();
+          }}
+          className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors"
+        >
+          Yes, Generate
+        </button>
+      </div>
+    </div>
+  </div>
+)}
         </div>
       </div>
     );
@@ -2314,58 +2470,84 @@ const handlePrevStep = (step) => {
             </div>
           </div>
         </div>
-        <button 
-                onClick={() => {
-                  // 4. Replace the MTS PDF generation button onClick function with this:
-const generateMTSPDF = async () => {
-  try {
-    const { nameOfWork, workOrderId, revisionNumber } = workInfo;
-    const fileName = `${workOrderId || 'document'}_${revisionNumber || '1'}.pdf`;
-    const loadingToast = toast.loading('Generating MTS PDF...');
-
-    const MTSDocument = () => (
-  <Document>
-    <MeasurementPDF 
-      workOrderId={workOrderId || 'WO-001'} 
-      nameOfWork={nameOfWork || 'Construction Work'} 
-      items={items}
-      signatures={signatures}
-      showWatermark={false} // Add this prop - no watermark for download
-    />
-  </Document>
-);
-
-    const blob = await pdf(<MTSDocument />).toBlob();
-    
-    toast.dismiss(loadingToast);
-    
-    // Upload PDF to server
-    try {
-      await uploadPDFToServer(blob, fileName);
-    } catch (uploadError) {
-      console.error("Upload failed, falling back to download:", uploadError);
-      // Fallback to download if upload fails
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob);
-      link.download = fileName;
-      link.click();
-      URL.revokeObjectURL(link.href);
-      toast.success('MTS PDF downloaded locally (upload failed)');
-    }
-  } catch (err) {
-    console.error("Error generating MTS PDF:", err);
-    toast.error(`Failed to generate MTS PDF: ${err.message}`);
-  }
-};
-
-                  generateMTSPDF();
-                }}
-                className="group relative bg-gradient-to-r from-indigo-600 to-purple-600 text-white py-2 px-4 rounded-lg hover:from-indigo-700 hover:to-purple-700 transition-all duration-300 flex items-center shadow-lg hover:shadow-xl"
-                disabled={loading}
-              >
-                <Download className="mr-2 group-hover:animate-bounce" size={16} />
-                <span className="font-medium">Download PDF</span>
-              </button>
+       <button
+  onClick={() => setShowConfirmDialog(true)} // Just show confirmation dialog
+  className="group relative bg-gradient-to-r from-orange-600 to-orange-600 text-white py-2 px-4 rounded-lg hover:from-orange-700 hover:to-orange-700 transition-all duration-300 flex items-center shadow-lg hover:shadow-xl"
+  disabled={loading}
+>
+  <Download className="mr-2 group-hover:animate-bounce" size={16} />
+  <span className="font-medium">Download MTS PDF</span>
+</button>
+{showConfirmDialog && (
+  <div className="fixed inset-0 bg-opacity-50 flex items-center justify-center z-50">
+    <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-2xl">
+      <h3 className="text-lg font-semibold text-gray-800 mb-4">
+        Confirm Download
+      </h3>
+      <p className="text-gray-600 mb-6">
+        Are you sure you want to download the MTS PDF?
+      </p>
+      <div className="flex justify-end space-x-4">
+        <button
+          onClick={() => setShowConfirmDialog(false)}
+          className="px-4 py-2 text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+        >
+          Cancel
+        </button>
+        <button
+          onClick={async () => {
+            setShowConfirmDialog(false);
+            // Your existing PDF generation code here
+            const generateMTSPDF = async () => {
+              try {
+                const { nameOfWork, workOrderId, revisionNumber } = workInfo;
+                const fileName = `${workOrderId || 'document'}_${revisionNumber || '1'}.pdf`;
+                const loadingToast = toast.loading('Generating MTS PDF...');
+                
+                const MTSDocument = () => (
+                  <Document>
+                    <MeasurementPDF
+                      workOrderId={workOrderId || 'WO-001'}
+                      nameOfWork={nameOfWork || 'Construction Work'}
+                      items={items}
+                      signatures={signatures}
+                      showWatermark={false}
+                    />
+                  </Document>
+                );
+                
+                const blob = await pdf(<MTSDocument />).toBlob();
+                toast.dismiss(loadingToast);
+                
+                // Upload PDF to server
+                try {
+                  await uploadPDFToServer(blob, fileName);
+                } catch (uploadError) {
+                  console.error("Upload failed, falling back to download:", uploadError);
+                  // Fallback to download if upload fails
+                  const link = document.createElement('a');
+                  link.href = URL.createObjectURL(blob);
+                  link.download = fileName;
+                  link.click();
+                  URL.revokeObjectURL(link.href);
+                  toast.success('MTS PDF downloaded locally (upload failed)');
+                }
+              } catch (err) {
+                console.error("Error generating MTS PDF:", err);
+                toast.error(`Failed to generate MTS PDF: ${err.message}`);
+              }
+            };
+            
+            await generateMTSPDF();
+          }}
+          className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors"
+        >
+          Yes, Download
+        </button>
+      </div>
+    </div>
+  </div>
+)}
       </div>
       
     );
