@@ -12,7 +12,7 @@ import { API_BASE_URL} from '../config';
 // Create a custom axios instance with base configuration
 const apiClient = axios.create({
   baseURL: API_BASE_URL, // Base URL for all requests
-  timeout: 10000, // 10 seconds timeout
+  timeout: 30000, // 10 seconds timeout
   headers: {
     'Content-Type': 'application/json',
   },
@@ -306,7 +306,7 @@ const SignupPage = () => {
 
       try {
         // Use GET request with query parameter
-        const response = await apiClient.get(`/auth/isValidUser?userName=${encodeURIComponent(userName)}`);
+        const response = await apiClient.get(`/api/auth/isValidUser?userName=${encodeURIComponent(userName)}`);
         
         console.log('User validation API Response:', response.data);
         
@@ -437,7 +437,7 @@ const SignupPage = () => {
       
       console.log('Sending signup request with payload:', requestPayload);
       
-      const response = await apiClient.post('/auth/signup', requestPayload);
+      const response = await apiClient.post(`${API_BASE_URL}/api/auth/signup`, requestPayload);
       
       // Successful signup
       if (response.status === 201 || response.status === 200) {
@@ -532,9 +532,13 @@ const SignupPage = () => {
     setModalContent(type);
   };
 
-  const closeModal = () => {
-    setModalContent(null);
-  };
+  const closeModal = (e) => {
+  if (e) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  setModalContent(null);
+};
 
 
  const verifyOTP = async () => {
@@ -556,7 +560,7 @@ const SignupPage = () => {
       const phoneOrEmail = contactMethod === 'email' ? formData.email : formData.mobile;
       
       // Use POST request with query parameters as per API documentation
-      const response = await apiClient.post(`/otp/verify?phoneOrEmail=${encodeURIComponent(phoneOrEmail)}&otp=${otpString}`, {});
+      const response = await apiClient.post(`/api/otp/verify?phoneOrEmail=${encodeURIComponent(phoneOrEmail)}&otp=${otpString}`, {});
 
       console.log('OTP verification response:', response.data);
 
@@ -659,7 +663,7 @@ const SignupPage = () => {
     try {
       if (contactMethod === 'email') {
         // Use POST request for email OTP as per API documentation
-        const response = await apiClient.post(`/otp/emailOtp/send?email=${encodeURIComponent(formData.email)}`, {});
+        const response = await apiClient.post(`/api/otp/emailOtp/send?email=${encodeURIComponent(formData.email)}`, {});
         
         console.log('Email OTP Response:', response.data);
         toast.success('OTP sent to your email!', {
@@ -669,7 +673,7 @@ const SignupPage = () => {
         });
       } else {
         // Use POST request for phone OTP as per API documentation
-        const response = await apiClient.post(`/otp/phone/send?phone=${formData.mobile}`, {});
+        const response = await apiClient.post(`/api/otp/phone/send?phone=${formData.mobile}`, {});
         
         console.log('Phone OTP Response:', response.data);
         toast.success('OTP sent to your mobile number!', {
@@ -717,15 +721,15 @@ const SignupPage = () => {
   };
 
   const renderModalContent = () => {
-    switch (modalContent) {
-      case 'termsandconditions':
-        return <TermsAndConditions />;
-      case 'policy':
-        return <PrivacyPolicy />;
-      default:
-        return null;
-    }
-  };
+  switch (modalContent) {
+    case 'termsandconditions':
+      return <TermsAndConditions onClose={closeModal} />;
+    case 'policy':
+      return <PrivacyPolicy onClose={closeModal} />;
+    default:
+      return null;
+  }
+};
 
   // Handle Google signup
   const handleGoogleSignup = () => {
@@ -1325,13 +1329,17 @@ const SignupPage = () => {
         </motion.button>
         <AnimatePresence>
         {modalContent && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50"
-            onClick={closeModal}
-          >
+        <motion.div
+  initial={{ opacity: 0 }}
+  animate={{ opacity: 1 }}
+  exit={{ opacity: 0 }}
+  className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50"
+  onClick={(e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    closeModal();
+  }}
+>
             <motion.div
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
@@ -1345,9 +1353,14 @@ const SignupPage = () => {
                   {modalContent === 'termsandconditions' ? 'Terms and Conditions' : 'Privacy Policy'}
                 </h2>
                 <button
-                  onClick={closeModal}
-                  className="text-gray-500 hover:text-gray-700 text-2xl"
-                >
+  type="button"  // Add this to prevent form submission
+  onClick={(e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    closeModal();
+  }}
+  className="text-gray-500 hover:text-gray-700 text-2xl"
+>
                   ×
                 </button>
               </div>
@@ -1359,12 +1372,17 @@ const SignupPage = () => {
               
               {/* Modal Footer */}
               <div className="flex justify-end p-6 border-t">
-                <button
-                  onClick={closeModal}
-                  className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition duration-300"
-                >
-                  Close
-                </button>
+               <button
+  type="button"  // Add this to prevent form submission
+  onClick={(e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    closeModal();
+  }}
+  className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition duration-300"
+>
+  Close
+</button>
               </div>
             </motion.div>
           </motion.div>

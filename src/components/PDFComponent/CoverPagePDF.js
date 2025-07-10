@@ -179,6 +179,10 @@ const isEmpty = (value) => {
   if (typeof value === 'object') return Object.keys(value).length === 0;
   return !value; // For boolean and other types
 };
+
+
+
+
 // Main Cover Page PDF Component
 export const CoverPagePDF = ({ 
   companyLogo,

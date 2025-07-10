@@ -756,7 +756,7 @@ const generatePDF = () => {
       itemNo: item.itemNo || item.itemNumber || 'N/A',
       description: item.descriptionOfItem || item.description || 'No description',
       quantity: 0, // Will be calculated from MTS data
-      rate: parseFloat(item.completedRate || item.labourRate || item.rate) || 0,
+      rate: parseFloat(item.completedRate  || item.rate) || 0,
       unit: item.smallUnit || item.fullUnit || item.unit || 'Nos',
       amount: 0, // Will be calculated after MTS fetch
       rawItem: item // Keep original item for MTS fetching
@@ -1309,7 +1309,7 @@ const PreviewModal = () => {
                           0;
           
           const rate = item.rate || 
-                      item.labourRate || 
+                  
                       parseFloat(item.rawItem?.completedRate) || 
                       0;
           

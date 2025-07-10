@@ -159,21 +159,21 @@ const CoverPageGenerator = () => {
     
     // Also save individual items for PDF generation compatibility
     localStorage.setItem('abstractWorkName', formData.workName);
-    localStorage.setItem('abstractWorkOrderId', localStorage.getItem('workOrderId') || 'WO-001');
-    localStorage.setItem('abstractArea', localStorage.getItem('area') || '900');
+    localStorage.setItem('abstractWorkOrderId', localStorage.getItem('workOrderId') );
+    localStorage.setItem('abstractArea', localStorage.getItem('area') );
     localStorage.setItem('abstractSSR', formData.year);
     
     // Ensure construction estimate is available for PDF
     const existingEstimate = localStorage.getItem('constructionEstimate');
     if (!existingEstimate) {
       const constructionEstimate = {
-        grandTotal: parseFloat(formData.estimateCost) || 0,
-        workOrderId: localStorage.getItem('workOrderId') || 'WO-001',
+        grandTotal: parseFloat(formData.estimateCost) ,
+        workOrderId: localStorage.getItem('workOrderId'),
         workName: formData.workName,
-        area: localStorage.getItem('area') || '900',
+        area: localStorage.getItem('area') ,
         ssr: formData.year,
         items: 0,
-        revisionNumber: localStorage.getItem('revisionNumber') || '1'
+        revisionNumber: localStorage.getItem('revisionNumber') 
       };
       localStorage.setItem('constructionEstimate', JSON.stringify(constructionEstimate));
     }
@@ -255,7 +255,7 @@ const CoverPageGenerator = () => {
           if (Array.isArray(parsedItems) && parsedItems.length > 0) {
             const baseTotal = parsedItems.reduce((sum, item) => {
               const quantity = parseFloat(item.quantity) || 0;
-              const rate = parseFloat(item.labourRate) || 0;
+              const rate = parseFloat(item.completedRate) || 0;
               return sum + (quantity * rate);
             }, 0);
             
@@ -289,7 +289,7 @@ const CoverPageGenerator = () => {
       // Update form data with estimate data only
       setFormData(prev => ({
         ...prev,
-        workName: abstractWorkName || '',
+        workName: abstractWorkName ,
         estimateCost: grandTotal,
         year: ssrYear
       }));
@@ -415,12 +415,7 @@ const CoverPageGenerator = () => {
               >
                 Edit 
               </button>
-              <button 
-                onClick={handleDownload}
-                className="bg-green-600 text-white py-2 px-4 rounded-md flex items-center gap-2 hover:bg-green-700 transition-colors"
-              >
-                <Download size={18} /> Download
-              </button>
+             
             </div>
           </div>
           

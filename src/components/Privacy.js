@@ -1,28 +1,31 @@
 import React from 'react';
 
-const PrivacyPolicy = () => {
- 
- const currentYear = new Date().getFullYear();
+const PrivacyPolicy = ({ onClose }) => {
+  const currentYear = new Date().getFullYear();
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
       {/* Header */}
       <header className="bg-gradient-to-r from-slate-100 via-gray-50 to-slate-100 text-gray-800 shadow-lg border-b border-gray-200">
-        <div className="container mx-auto px-6 py-8 text-center">
+        <div className="container mx-auto px-6 py-8 text-center relative">
+          {/* Close button in header */}
+          {/* {onClose && (
+            // <button
+            //   onClick={onClose}
+            //   className="absolute top-4 right-4 text-gray-500 hover:text-gray-700 text-2xl font-bold w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-200 transition-colors"
+            //   aria-label="Close"
+            // >
+            //   ×
+            // </button>
+          )} */}
           <div className="mb-4">
             <h1 className="text-4xl md:text-5xl font-bold mb-2 tracking-tight text-gray-800">
               Privacy Policy
             </h1>
             <div className="w-24 h-1 bg-blue-400 mx-auto mb-4"></div>
           </div>
-          {/* <p className="text-xl text-gray-600 font-medium">
-            SSRPro India
-          </p>
-          <p className="text-sm text-gray-500 mt-2">
-            Developed by Siliconmount Tech Services Pvt. Ltd.
-          </p> */}
         </div>
       </header>
-
 
       {/* Main Content */}
       <main className="container mx-auto px-6 py-12 max-w-4xl">
@@ -221,18 +224,17 @@ const PrivacyPolicy = () => {
               </div>
             </section>
           </div>
-
-       
         </div>
       </main>
-         {/* Footer Section */}
-        <footer className="w-full bg-gray-100 border-t border-gray-200">
-      <div className="max-w-7xl mx-auto px-6 py-4">
-        <div className="text-center text-gray-600 text-sm">
-          © {currentYear} SiliconMount Tech Services Pvt. Ltd. All rights reserved.
+      
+      {/* Footer Section */}
+      <footer className="w-full bg-gray-100 border-t border-gray-200">
+        <div className="max-w-7xl mx-auto px-6 py-4">
+          <div className="text-center text-gray-600 text-sm">
+            © {currentYear} SiliconMount Tech Services Pvt. Ltd. All rights reserved.
+          </div>
         </div>
-      </div>
-    </footer>
+      </footer>
     </div>
   );
 };
