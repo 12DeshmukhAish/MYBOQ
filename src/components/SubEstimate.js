@@ -425,6 +425,7 @@ const updateWorkOrderStatus = async () => {
     // Also fetch item options for later use
     fetchItemOptions();
   }, []);
+  
 useEffect(() => {
   const duplicateFromRevisionId = localStorage.getItem("duplicateFromRevisionId");
   const duplicateFromWorkorderId = localStorage.getItem("duplicateFromWorkorderId");
@@ -438,6 +439,58 @@ useEffect(() => {
     localStorage.removeItem("duplicateFromWorkorderId");
   }
 }, []);
+const duplicateSubwork = async (originalSubwork, newRevisionId, newWorkorderId) => {
+  try {
+    const subworkPayload = {
+      workOrderId: Number(newWorkorderId),
+      revisionId: Number(newRevisionId),
+      subworkName: originalSubwork.subworkName,
+      subworkDescription: originalSubwork.subworkDescription || '',
+      createdBy: Number(localStorage.getItem("Id")),
+      createdDate: getFormattedDate(),
+      updatedBy: Number(localStorage.getItem("Id")),
+      updatedDate: getFormattedDate(),
+      deletedFlag: "no"
+    };
+
+    const subworkResponse = await fetch(`${API_BASE_URL}/api/subwork`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${jwtToken}`
+      },
+      body: JSON.stringify(subworkPayload)
+    });
+
+    if (!subworkResponse.ok) {
+      throw new Error(`Failed to create subwork: ${originalSubwork.subworkName}`);
+    }
+
+    const newSubwork = await subworkResponse.json();
+    
+    // Fetch and duplicate items for this subwork
+    const itemsResponse = await fetch(`${API_BASE_URL}/api/txn-items`, {
+      headers: {
+        "Authorization": `Bearer ${jwtToken}`,
+        "Accept": "*/*"
+      }
+    });
+
+    if (itemsResponse.ok) {
+      const allItems = await itemsResponse.json();
+      const originalItems = allItems.filter(item => item.fkSubworkId === originalSubwork.id);
+      
+      for (const originalItem of originalItems) {
+        await duplicateItem(originalItem, newSubwork.id);
+      }
+    }
+
+  } catch (error) {
+    console.error(`Error duplicating subwork ${originalSubwork.subworkName}:`, error);
+    throw error;
+  }
+};
+
 const duplicateRevisionData = async (originalRevisionId, originalWorkorderId) => {
   try {
     toast.loading('Duplicating revision data...', { id: 'duplicate-data' });
@@ -675,6 +728,45 @@ const copySubworkWithItems = async (originalSubwork, newWorkOrderId, newRevision
 
   } catch (error) {
     console.error(`Error copying subwork ${originalSubwork.subworkName}:`, error);
+    throw error;
+  }
+};
+const copyItemWithMeasurements = async (originalItem, newSubworkId) => {
+  try {
+    const itemPayload = {
+      itemNo: originalItem.itemNo,
+      category: originalItem.category,
+      descriptionOfItem: originalItem.descriptionOfItem,
+      unitId: originalItem.unitId,
+      rate: originalItem.rate,
+      fkSubworkId: newSubworkId,
+      createdBy: parseInt(localStorage.getItem("Id") || "92"),
+      createdDate: new Date().toISOString(),
+      updatedBy: parseInt(localStorage.getItem("Id") || "92"),
+      updatedDate: new Date().toISOString(),
+      deletedFlag: "no"
+    };
+
+    const itemResponse = await fetch(`${API_BASE_URL}/api/txn-items`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${jwtToken}`
+      },
+      body: JSON.stringify(itemPayload)
+    });
+
+    if (!itemResponse.ok) {
+      throw new Error(`Failed to create item: ${itemResponse.status}`);
+    }
+
+    const newItem = await itemResponse.json();
+    
+    // Copy measurements for the item
+    await copyMeasurementsForItem(originalItem.id, newItem.id);
+
+  } catch (error) {
+    console.error(`Error copying item ${originalItem.itemNo}:`, error);
     throw error;
   }
 };

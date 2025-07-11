@@ -549,7 +549,7 @@ const GrandTotalDisplay = () => (
           <div className="flex justify-center mt-8">
             <button 
               onClick={() => setShowModal(true)}
-              className="bg-blue-600 text-white py-2 px-6 rounded-md shadow-md hover:bg-blue-700 transition-colors"
+              className="bg-orange-600 text-white py-2 px-6 rounded-md shadow-md hover:bg-orange-700 transition-colors"
             >
               Create Cover Page
             </button>

@@ -2704,7 +2704,7 @@ const updateNameOfWork = async (recordId, newNameOfWork) => {
                             <th className="p-2 text-left">Name of Work</th>
                             <th className="p-2 text-left">Created Date</th>
                             <th className="p-2 text-left">Stage</th>
-                            <th className="p-2 text-left">PDF</th>
+                            {/* <th className="p-2 text-left">PDF</th> */}
                             <th className="p-2 text-left"></th>
                           </tr>
                         </thead>
@@ -2727,7 +2727,7 @@ const updateNameOfWork = async (recordId, newNameOfWork) => {
                                   {revision.revisionStage || 'started'}
                                 </span>
                               </td>
-                              <td className="p-2">
+                              {/* <td className="p-2">
                                 {revision.pdfLocation ? (
                                   <button
                                     onClick={(e) => {
@@ -2742,7 +2742,7 @@ const updateNameOfWork = async (recordId, newNameOfWork) => {
                                 ) : (
                                   <span className="text-gray-400">-</span>
                                 )}
-                              </td>
+                              </td> */}
                               <td className="p-2">
                                 <div className="flex gap-2 action-buttons">
                                   {/* Show Edit icon when no PDF exists, show PDF icon when PDF exists */}
