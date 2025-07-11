@@ -7,6 +7,7 @@ import { FaFlagCheckered, FaCheck, FaTrash, FaPlus, FaWhatsapp, FaFilePdf } from
 import { motion } from 'framer-motion';
 import toast, { Toaster } from 'react-hot-toast';
 import { API_BASE_URL } from '../config';
+import ContactModal from './Contact';
 const MyWork = () => {
   const [dateRange, setDateRange] = useState('1M');
   const [selectedWorkorderId, setSelectedWorkorderId] = useState(null);
@@ -16,6 +17,7 @@ const MyWork = () => {
   const [endDate, setEndDate] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [records, setRecords] = useState([]);
+   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
   const [expandedRows, setExpandedRows] = useState({});
   const [subRecords, setSubRecords] = useState({});
   const [currentPage, setCurrentPage] = useState(1);
@@ -41,197 +43,7 @@ const MyWork = () => {
       console.error(`Error saving ${key} to localStorage:`, error);
     }
   };
-// Enhanced handleRowClick function with comprehensive data mapping
-const handleRowClick = async (record, event) => {
-  // Prevent row click when clicking on action buttons or expand button
-  if (event.target.closest('button') || event.target.closest('.action-buttons')) {
-    return;
-  }
 
-  // Show loading toast
-  const loadingToast = toast.loading('Opening work order for editing...');
-
-  try {
-    // Get current user data BEFORE clearing localStorage
-    const userData = getUserData();
-    
-    if (!userData.token || !userData.uid) {
-      toast.dismiss(loadingToast);
-      toast.error('Authentication data missing. Please login again.');
-      navigate('/signin');
-      return;
-    }
-
-    // Validate token before proceeding
-    try {
-  const testResponse = await fetch(`${API_BASE_URL}/api/chapters`, {
-        headers: {
-          'Authorization': `Bearer ${userData.token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-      
-      if (!testResponse.ok) {
-        toast.dismiss(loadingToast);
-        toast.error('Session expired. Please login again.');
-        localStorage.clear();
-        navigate('/signin');
-        return;
-      }
-    } catch (error) {
-      toast.dismiss(loadingToast);
-      toast.error('Connection error. Please check your network.');
-      return;
-    }
-
-    // Store critical auth data first
-    const authData = {
-      token: userData.token,
-      uid: userData.uid,
-      jwt: userData.token,
-      Id: userData.uid,
-      userId: userData.uid,
-       userToken: userData.token,
-    authToken: userData.token 
-    };
-
-    // Store the complete user object as well (if it exists)
-    const userObject = localStorage.getItem('user');
-    
-    // Clear localStorage but preserve auth data
-    localStorage.clear();
-    
-    // Restore auth data immediately
-    Object.entries(authData).forEach(([key, value]) => {
-      localStorage.setItem(key, value);
-    });
-    
-    // Restore user object if it existed
-    if (userObject) {
-      localStorage.setItem('user', userObject);
-    }
-    
-    // Set up localStorage for editing the work order
-    localStorage.setItem('recordId', record.id.toString());
-    localStorage.setItem('workorderId', record.id.toString());
-    localStorage.setItem('editMode', 'true');
-    localStorage.setItem('isEditing', 'true'); // Additional flag
-    
-    // Store workorder data with ALL possible field name variations
-    // The Estimate page might be looking for different field names
-    
-    // Name of Work variations
-    const nameOfWork = record.nameOfWork || record.name || record.workName || "";
-    localStorage.setItem("nameOfWork", nameOfWork);
-    localStorage.setItem("edit_nameOfWork", nameOfWork);
-    localStorage.setItem("workName", nameOfWork);
-    localStorage.setItem("name", nameOfWork);
-    
-    // State variations
-    const state = record.state || record.stateName || "";
-    localStorage.setItem("state", state);
-    localStorage.setItem("edit_state", state);
-    localStorage.setItem("stateName", state);
-    
-    // Department variations
-    const department = record.department || record.dept || "";
-    localStorage.setItem("department", department);
-    localStorage.setItem("edit_department", department);
-    localStorage.setItem("dept", department);
-    
-    // SSR variations
-    const ssr = record.ssr || record.SSR || "";
-    localStorage.setItem("ssr", ssr);
-    localStorage.setItem("edit_ssr", ssr);
-    localStorage.setItem("SSR", ssr);
-    
-    // Area variations
-    const area = record.area || record.areaName || "";
-    localStorage.setItem("area", area);
-    localStorage.setItem("edit_area", area);
-    localStorage.setItem("areaName", area);
-    
-    // Prepared By variations
-    const preparedBy = record.preparedBySignature || record.preparedBy || record.prepared_by || "";
-    localStorage.setItem("preparedBy", preparedBy);
-    localStorage.setItem("edit_preparedBy", preparedBy);
-    localStorage.setItem("preparedBySignature", preparedBy);
-    localStorage.setItem("prepared_by", preparedBy);
-    
-    // Checked By variations
-    const checkedBy = record.checkedBySignature || record.checkedBy || record.checked_by || "";
-    localStorage.setItem("checkedBy", checkedBy);
-    localStorage.setItem("edit_checkedBy", checkedBy);
-    localStorage.setItem("checkedBySignature", checkedBy);
-    localStorage.setItem("checked_by", checkedBy);
-    
-    // Chapter variations
-    const chapter = record.chapterId?.toString() || record.chapter?.toString() || "";
-    localStorage.setItem("chapter", chapter);
-    localStorage.setItem("edit_chapter", chapter);
-    localStorage.setItem("chapterId", chapter);
-    localStorage.setItem("selectedChapter", chapter);
-    
-    // Work Order ID variations
-    const workOrderId = record.workOrderID || record.workOrderId || record.workorder_id || "";
-    localStorage.setItem("autogenerated", workOrderId);
-    localStorage.setItem("workOrderID", workOrderId);
-    localStorage.setItem("workOrderId", workOrderId);
-    localStorage.setItem("workorder_id", workOrderId);
-    
-    // Status variations
-    const status = record.status || record.workStatus || "";
-    localStorage.setItem("status", status);
-    localStorage.setItem("workStatus", status);
-    
-    // Clear any duplicate flags
-    localStorage.removeItem('duplicateRevision');
-    localStorage.removeItem('reviseId');
-    localStorage.removeItem('reviseno');
-    localStorage.removeItem('duplicateMode');
-    localStorage.removeItem('isDuplicating');
-    
-    // Store additional metadata
-    localStorage.setItem("workOrderCreatedDate", record.createdDate || "");
-    localStorage.setItem("workOrderCreatedBy", record.createdBy?.toString() || "");
-    localStorage.setItem("createdDate", record.createdDate || "");
-    localStorage.setItem("createdBy", record.createdBy?.toString() || "");
-    
-    // Store the complete record object as JSON for fallback
-    localStorage.setItem("selectedWorkOrder", JSON.stringify(record));
-    localStorage.setItem("workOrderData", JSON.stringify(record));
-    localStorage.setItem("editingWorkOrder", JSON.stringify(record));
-    
-    // Store edit flags with different names the Estimate page might check
-    localStorage.setItem("mode", "edit");
-    localStorage.setItem("editingMode", "true");
-    localStorage.setItem("isEditMode", "true");
-    
-    // Debug logs
-    console.log('Stored work order data for editing:', {
-      recordId: record.id,
-      nameOfWork: nameOfWork,
-      state: state,
-      department: department,
-      chapter: chapter,
-      editMode: localStorage.getItem('editMode'),
-      token: userData.token ? `${userData.token.substring(0, 10)}...` : 'No token'
-    });
-    
-    toast.dismiss(loadingToast);
-    toast.success('Work order data loaded for editing');
-    
-    // Add a small delay to ensure localStorage is written
-    setTimeout(() => {
-      navigate('/estimate');
-    }, 100);
-    
-  } catch (error) {
-    toast.dismiss(loadingToast);
-    toast.error('Failed to open work order: ' + error.message);
-    console.error('Error in handleRowClick:', error);
-  }
-};
  const handleVisibilityChange = () => {
   if (!document.hidden) {
     // Page became visible, check for updates
@@ -471,17 +283,12 @@ const response = await fetch(`${API_BASE_URL}/api/workorders/ByUser/${uid}`, {
 
   // Handle WhatsApp button click
   const handleWhatsApp = () => {
-    if (records.length === 0) {
-      toast.error('No records available to share');
-      return;
-    }
-    
-    const shareText = records.map(item => 
-      `Work ID: ${item.id}\nName: ${item.nameOfWork}\nStatus: ${item.status}`
-    ).join('\n\n');
-  
-    const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
-    window.open(whatsappUrl, '_blank');
+    setIsContactModalOpen(true);
+  };
+
+  // Handle modal close
+  const handleCloseModal = () => {
+    setIsContactModalOpen(false);
   };
   
   const fetchSubRecords = async (workorderId) => {
@@ -3062,7 +2869,7 @@ const updateNameOfWork = async (recordId, newNameOfWork) => {
       <div className="fixed bottom-6 right-6 flex flex-col gap-3">
         <motion.button
           onClick={handleAddNew}
-          className="bg-blue-500 text-white p-4 rounded-full shadow-lg hover:bg-blue-600 transition-colors"
+          className="bg-orange-500 text-white p-4 rounded-full shadow-lg hover:bg-orange-600 transition-colors"
           title="Add New Work Order"
           whileHover={{ scale: 1.1 }}
           whileTap={{ scale: 0.9 }}
@@ -3070,16 +2877,24 @@ const updateNameOfWork = async (recordId, newNameOfWork) => {
           <FaPlus size={20} />
         </motion.button>
         
-        <motion.button
-          onClick={handleWhatsApp}
-          className="bg-green-500 text-white p-4 rounded-full shadow-lg hover:bg-green-600 transition-colors"
-          title="Share via WhatsApp"
-          whileHover={{ scale: 1.1 }}
-          whileTap={{ scale: 0.9 }}
-        >
-          <FaWhatsapp size={20} />
-        </motion.button>
-      </div>
+       <motion.button
+        onClick={handleWhatsApp}
+        className="bg-orange-500 text-white p-4 rounded-full shadow-lg hover:bg-orange-600 transition-colors"
+        title="Share via WhatsApp"
+        whileHover={{ scale: 1.1 }}
+        whileTap={{ scale: 0.9 }}
+      >
+        <FaWhatsapp size={20} />
+      </motion.button>
+
+      {/* Contact Modal */}
+      {isContactModalOpen && (
+        <ContactModal 
+          isOpen={isContactModalOpen}
+          onClose={handleCloseModal}
+        />
+      )}
+    </div>
 
      
       {/* Duplicate Modal */}

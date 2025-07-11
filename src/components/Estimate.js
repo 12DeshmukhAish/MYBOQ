@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Select from 'react-select';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck, faSpinner, faHourglassHalf, faFlagCheckered, faStar, faPlus } from '@fortawesome/free-solid-svg-icons';
+import { FaWhatsapp } from "react-icons/fa";
 import Stepper from './Stepper';
 import toast, { Toaster } from 'react-hot-toast';
 import { API_BASE_URL} from '../config';
@@ -18,7 +19,7 @@ const EstimateForm = () => {
   const [selectedArea, setSelectedArea] = useState('General Area');
   const [areaPercentage, setAreaPercentage] = useState('0');
   const [workOrderId, setWorkOrderId] = useState('');
-
+   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
   const [preparedBySignature, setPreparedBySignature] = useState("");
   const [checkedBySignature, setCheckedBySignature] = useState("");
   const [showPreparedBySuggestions, setShowPreparedBySuggestions] = useState(false);
@@ -277,7 +278,15 @@ useEffect(() => {
   },
 });
   };
-  
+  // Handle WhatsApp button click
+  const handleWhatsApp = () => {
+    setIsContactModalOpen(true);
+  };
+
+  // Handle modal close
+  const handleCloseModal = () => {
+    setIsContactModalOpen(false);
+  };
   // Format date for API calls
   const getFormattedDate = () => {
     const now = new Date();
@@ -778,7 +787,7 @@ const addWork = async () => {
                 </div>
                 
                 <button 
-                  className="mt-6 px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition"
+                  className="mt-6 px-6 py-2 bg-orange-600 text-white rounded-md hover:bg-orange-700 transition"
                   onClick={() => handleNextStep(2)}
                 >
                   Next
@@ -1017,7 +1026,7 @@ const addWork = async () => {
                   </button>
                   
                   <button 
-                    className="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition"
+                    className="px-6 py-2 bg-orange-600 text-white rounded-md hover:bg-orange-700 transition"
                     onClick={addWork}
                   >
                     Continue
@@ -1030,7 +1039,7 @@ const addWork = async () => {
           {/* Floating Button */}
           <div className="fixed right-6 bottom-6 flex flex-col space-y-4">
             <button 
-              className="w-12 h-12 rounded-full bg-blue-600 text-white flex items-center justify-center shadow-lg hover:bg-blue-700 group relative"
+              className="w-12 h-12 rounded-full bg-orange-600 text-white flex items-center justify-center shadow-lg hover:bg-orange-700 group relative"
               onClick={() => {
                 [
                   "form_workName",
@@ -1066,7 +1075,26 @@ const addWork = async () => {
                 Create New Estimate
               </span>
             </button>
-          </div>
+              
+                   <button
+                    onClick={handleWhatsApp}
+                    className="bg-orange-500 text-white p-4 rounded-full shadow-lg hover:bg-orange-600 transition-colors"
+                    title="Share via WhatsApp"
+                    whileHover={{ scale: 1.1 }}
+                    whileTap={{ scale: 0.9 }}
+                  >
+                    <FaWhatsapp size={20} />
+                  </button>
+            
+                  {/* Contact Modal */}
+                  {isContactModalOpen && (
+                    <ContactModal 
+                      isOpen={isContactModalOpen}
+                      onClose={handleCloseModal}
+                    />
+                  )}
+                </div>
+          
         </div>
       </div>
     </div>
