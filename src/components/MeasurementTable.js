@@ -18,7 +18,8 @@ import {
   faChevronDown,
   faChevronRight,
   faCalculator,
-  faRupeeSign
+  faRupeeSign,
+  
 } from '@fortawesome/free-solid-svg-icons';
 import { API_BASE_URL } from '../config';
 const MeasurementTable = ({ 
