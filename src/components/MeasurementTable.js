@@ -955,14 +955,14 @@ const [showInput, setShowInput] = useState(true);
           {/* Clipboard Status */}
         {clipboardStatus.hasData && (
       <div className="flex items-center space-x-1 px-2 py-1 bg-blue-50 text-blue-700 rounded text-xs">
-        <FontAwesome icon={faClipboard} />
+        <FontAwesomeIcon icon={faClipboard} />
         <span>{clipboardStatus.count} copied</span>
         <button
           onClick={handleClearClipboard}
           className="ml-1 text-blue-500 hover:text-blue-700"
           title="Clear clipboard"
         >
-          <FontAwesome icon={faTimes} className="text-xs" />
+          <FontAwesomeIcon icon={faTimes} className="text-xs" />
         </button>
       </div>
     )}
