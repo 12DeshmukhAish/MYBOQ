@@ -1801,7 +1801,80 @@ const fetchItemsWithMeasurements = async (subworkId) => {
     setIsLoading(false);
   }
 };
+// Add these functions inside your SubEstimateForm component, after your existing state declarations
 
+// Function to handle measurement drop
+const onMeasurementDrop = useCallback((measurementData) => {
+  // Handle the measurement drop logic here
+  console.log('Measurement dropped:', measurementData);
+  
+  // You can add your specific logic here based on what you need to do when measurements are dropped
+  // For example, updating state, making API calls, etc.
+  
+  // Basic implementation - you can modify this based on your requirements
+  try {
+    // Update measurements data if needed
+    setMeasurementsData(prevData => {
+      // Add or update measurement data
+      return [...prevData, measurementData];
+    });
+    
+    // Show success message
+    toast.success('Measurement updated successfully');
+  } catch (error) {
+    console.error('Error handling measurement drop:', error);
+    toast.error('Failed to update measurement');
+  }
+}, []);
+
+// Function to handle quantity updates
+const onQuantityUpdate = useCallback((itemId, newQuantity) => {
+  // Handle quantity update logic here
+  console.log('Quantity updated for item:', itemId, 'New quantity:', newQuantity);
+  
+  // Basic implementation - you can modify this based on your requirements
+  try {
+    // Update item total quantities
+    setItemTotalQuantities(prevQuantities => ({
+      ...prevQuantities,
+      [itemId]: newQuantity
+    }));
+    
+    // Update items data if needed
+    setItemsData(prevItems => 
+      prevItems.map(item => 
+        item.id === itemId 
+          ? { ...item, totalQuantity: newQuantity }
+          : item
+      )
+    );
+    
+    // Auto-save functionality (if you have auto-save timeout set up)
+    if (autoSaveTimeout) {
+      clearTimeout(autoSaveTimeout);
+    }
+    
+    const newTimeout = setTimeout(() => {
+      // Add your auto-save logic here
+      console.log('Auto-saving quantity changes...');
+    }, 1000); // Save after 1 second of inactivity
+    
+    setAutoSaveTimeout(newTimeout);
+    
+  } catch (error) {
+    console.error('Error updating quantity:', error);
+    toast.error('Failed to update quantity');
+  }
+}, [autoSaveTimeout]);
+
+// Don't forget to clear the timeout when component unmounts
+useEffect(() => {
+  return () => {
+    if (autoSaveTimeout) {
+      clearTimeout(autoSaveTimeout);
+    }
+  };
+}, [autoSaveTimeout]);
 // Enhanced refresh function with better error handling and retry mechanism
 const refreshItemProperties = async (txnItemId, retryCount = 0) => {
   const maxRetries = 3;
