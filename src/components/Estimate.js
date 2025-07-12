@@ -8,6 +8,7 @@ import { FaWhatsapp } from "react-icons/fa";
 import Stepper from './Stepper';
 import toast, { Toaster } from 'react-hot-toast';
 import { API_BASE_URL} from '../config';
+import ContactModal from './Contact';
 
 const EstimateForm = () => {
   const [currentStep, setCurrentStep] = useState(1);

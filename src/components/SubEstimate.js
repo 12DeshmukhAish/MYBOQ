@@ -64,7 +64,10 @@ const [fkSsrId, setFkSsrId] = useState(0);
   const [searchQueries, setSearchQueries] = useState({}); 
   const [completedRate, setCompletedRate] = useState(0);
   const [currentSubworkForForm, setCurrentSubworkForForm] = useState(null);
-
+ const [workOrderId, setWorkOrderId] = useState(null); // Fix for workOrderId not defined
+  const [itemId, setItemId] = useState(null); // Fix for itemId not defined
+  const [itemsFromParent, setItemsFromParent] = useState([]); // Fix for itemsFromParent not defined
+  const [updatedItems, setUpdatedItems] = useState([]); 
   // State for item management
   const [items, setItems] = useState({});
   const [itemTotalQuantities, setItemTotalQuantities] = useState({});
@@ -268,7 +271,24 @@ const initialWorkOrderInfo = {
     await handleSubworkExpand(subworkId);
   }
 };
-
+ const onMeasurementDrop = (measurementData) => {
+    // Handle measurement drop logic here
+    console.log('Measurement dropped:', measurementData);
+    // Update your state or perform necessary actions
+  };
+ const onQuantityUpdate = (itemId, newQuantity) => {
+    // Handle quantity update logic here
+    console.log('Quantity updated for item:', itemId, 'New quantity:', newQuantity);
+    
+    // Update the items state or perform necessary actions
+    setItems(prevItems => ({
+      ...prevItems,
+      [itemId]: {
+        ...prevItems[itemId],
+        quantity: newQuantity
+      }
+    }));
+  };
 // Update revision status
 const updateRevisionStatus = async () => {
   try {
