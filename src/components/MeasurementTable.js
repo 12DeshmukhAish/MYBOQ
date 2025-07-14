@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { Copy } from 'lucide-react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { 
   faPlus, 
@@ -10,15 +11,28 @@ import {
   faCopy, 
   faClipboard,
   faCheckCircle,
-  faExclamationTriangle,
-  faFileText,
+  
+  
   faQuestionCircle,
   faKeyboard,
-  faMouse,
+  
   faChevronDown,
   faChevronRight,
   faCalculator,
   faRupeeSign,
+   faCheckSquare, 
+  faInfoCircle, 
+  faPaste, 
+  faHashtag, 
+  faRuler, 
+ 
+  faBuilding, 
+
+  faCog,
+  faFileText,
+  
+  faMouse,
+  faExclamationTriangle
   
 } from '@fortawesome/free-solid-svg-icons';
 
@@ -53,7 +67,7 @@ const [showInput, setShowInput] = useState(true);
   const [autoSaveTimeout, setAutoSaveTimeout] = useState(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [lastPasteTimestamp, setLastPasteTimestamp] = useState(null);
-  
+  const [showInstructions, setShowInstructions] = useState(false);
   const contextMenuRef = useRef(null);
   const tableRef = useRef(null);
   const notificationTimeoutRef = useRef(null);
@@ -921,7 +935,7 @@ const [showInput, setShowInput] = useState(true);
       )}
 
       {/* Header */}
-      <div className="flex justify-between items-center p-4 border-b border-gray-200">
+     <div className="flex justify-between items-center p-4 border-b border-gray-200">
   <div className="flex items-center space-x-4">
     <button
       onClick={() => setIsCollapsed(!isCollapsed)}
@@ -937,86 +951,166 @@ const [showInput, setShowInput] = useState(true);
     <h3 className="text-lg font-semibold text-gray-800">
       Measurements ({measurements.length})
     </h3>
+    
+    {/* Enhanced Selection Indicator */}
+    {selectedMeasurements.size > 0 && (
+      <div className="flex items-center space-x-2 px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">
+        <FontAwesomeIcon icon={faCheckSquare} />
+        <span>{selectedMeasurements.size} selected</span>
+        <div className="flex items-center space-x-1 ml-2">
+          <button
+            onClick={handleCopySelected}
+            className="text-blue-600 hover:text-blue-800 p-1 rounded"
+            title="Copy selected measurements (Ctrl+C)"
+          >
+            <FontAwesomeIcon icon={faCopy} className="text-sm" />
+          </button>
+          <button
+            onClick={handleDeleteSelected}
+            className="text-red-600 hover:text-red-800 p-1 rounded"
+            title="Delete selected measurements"
+          >
+            <FontAwesomeIcon icon={faTrash} className="text-sm" />
+          </button>
+        </div>
+      </div>
+    )}
           
           {/* Summary Stats */}
-          <div className="flex items-center space-x-6 text-sm">
-            <div className="flex items-center space-x-1 text-blue-600">
+            <div className="flex items-center space-x-6 text-sm">
       
-            </div>
-            {currentCompletedRate > 0 && (
-              <div className="flex items-center space-x-1 text-green-600">
-                
-
-              </div>
-            )}
-          </div>
-        </div>
-        
-        <div className="flex items-center space-x-2">
+    </div>
+  </div>
+  
+  <div className="flex items-center space-x-2">
           {/* Clipboard Status */}
-        {clipboardStatus.hasData && (
-      <div className="flex items-center space-x-1 px-2 py-1 bg-blue-50 text-blue-700 rounded text-xs">
+         {clipboardStatus.hasData && (
+      <div className="flex items-center space-x-2 px-3 py-1 bg-green-50 text-green-700 rounded-lg text-sm border border-green-200">
         <FontAwesomeIcon icon={faClipboard} />
-        <span>{clipboardStatus.count} copied</span>
+        <span className="font-medium">{clipboardStatus.count} ready to paste</span>
+        <button
+          onClick={handlePasteFromClipboard}
+          className="ml-2 px-2 py-1 bg-green-600 text-white rounded text-xs hover:bg-green-700"
+          title="Paste measurements (Ctrl+V)"
+        >
+          <FontAwesomeIcon icon={faPaste} className="mr-1" />
+          Paste
+        </button>
         <button
           onClick={handleClearClipboard}
-          className="ml-1 text-blue-500 hover:text-blue-700"
+          className="text-green-500 hover:text-green-700 p-1"
           title="Clear clipboard"
         >
           <FontAwesomeIcon icon={faTimes} className="text-xs" />
         </button>
       </div>
     )}
-         
+         {/* Help/Instructions Button */}
+    <button
+      onClick={() => setShowInstructions(!showInstructions)}
+      className="px-3 py-1 bg-gray-100 text-gray-600 rounded hover:bg-gray-200 text-sm"
+      title="Show copy-paste instructions"
+    >
+      <FontAwesomeIcon icon={faQuestionCircle} className="mr-1" />
+      Help
+    </button>
           
           {/* Paste Guide Toggle */}
-          {clipboardStatus.hasData && (
-            <button
-              onClick={() => setShowPasteGuide(!showPasteGuide)}
-              className="px-2 py-1 bg-gray-50 text-gray-600 rounded text-xs hover:bg-gray-100"
-              title="Show paste guide"
-            >
-              <FontAwesomeIcon icon={faQuestionCircle} className="mr-1" />
-              Guide
-            </button>
-          )}
-          
-          {/* <button
-            onClick={handleOpenInlineForm}
-            className="bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700 flex items-center space-x-1 text-sm"
-            disabled={saving}
-          >
-            <FontAwesomeIcon icon={faPlus} />
-            <span>Add</span>
-          </button> */}
-        </div>
+         {clipboardStatus.hasData && (
+      <button
+        onClick={() => setShowPasteGuide(!showPasteGuide)}
+        className="px-2 py-1 bg-blue-50 text-blue-600 rounded text-xs hover:bg-blue-100 border border-blue-200"
+        title="Show paste guide"
+      >
+        <FontAwesomeIcon icon={faInfoCircle} className="mr-1" />
+        Paste Guide
+      </button>
+    )}
+  </div>
+</div>
+{showInstructions && (
+  <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border-b border-blue-200 p-4">
+    <div className="flex items-start space-x-3">
+      <div className="bg-blue-100 p-2 rounded-full">
+        <FontAwesomeIcon icon={faInfoCircle} className="text-blue-600 text-lg" />
       </div>
-
-      {/* Paste Guide */}
-      {showPasteGuide && clipboardStatus.hasData && (
-        <div ref={pasteGuideRef} className="bg-blue-50 border-b border-blue-200 p-3">
-          <div className="flex items-start space-x-2">
-            <FontAwesomeIcon icon={faQuestionCircle} className="text-blue-600 mt-0.5" />
-            <div className="text-sm text-blue-800">
-              <p className="font-medium mb-1">Quick Paste Guide:</p>
-              <div className="space-y-1 text-xs">
-                <div className="flex items-center space-x-2">
-                  <FontAwesomeIcon icon={faKeyboard} className="text-blue-500" />
-                  <span>Press <kbd className="px-1 py-0.5 bg-white rounded border">Ctrl+V</kbd> anywhere to paste</span>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <FontAwesomeIcon icon={faMouse} className="text-blue-500" />
-                  <span>Right-click on table for context menu</span>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <FontAwesomeIcon icon={faFileText} className="text-blue-500" />
-                  <span>{clipboardStatus.count} measurements ready to paste</span>
-                </div>
+      <div className="flex-1">
+        <h4 className="font-semibold text-blue-900 mb-3">How to Copy & Paste Measurements</h4>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+          <div className="space-y-2">
+            <div className="flex items-start space-x-2">
+              <span className="bg-blue-600 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold">1</span>
+              <div>
+                <p className="font-medium text-blue-800">Select measurements to copy:</p>
+                <p className="text-blue-700">✓ Click checkboxes next to measurements</p>
+                <p className="text-blue-700">✓ Use "Select All" checkbox in header</p>
+              </div>
+            </div>
+            <div className="flex items-start space-x-2">
+              <span className="bg-blue-600 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold">2</span>
+              <div>
+                <p className="font-medium text-blue-800">Copy selected measurements:</p>
+                <p className="text-blue-700">✓ Right-click table → "Copy Selected"</p>
+                <p className="text-blue-700">✓ Use quick copy button when selected</p>
               </div>
             </div>
           </div>
+          <div className="space-y-2">
+            <div className="flex items-start space-x-2">
+              <span className="bg-green-600 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold">3</span>
+              <div>
+                <p className="font-medium text-green-800">Paste measurements:</p>
+                <p className="text-green-700">✓ Right-click table → "Paste"</p>
+                <p className="text-green-700">✓ Use green "Paste" button</p>
+                <p className="text-green-700">✓ Press Ctrl+V anywhere</p>
+              </div>
+            </div>
+            <div className="bg-yellow-50 border border-yellow-200 rounded p-2 mt-2">
+              <p className="text-yellow-800 text-xs">
+                <FontAwesomeIcon icon={faExclamationTriangle} className="mr-1" />
+                Note: Measurements adapt to current unit type when pasted
+              </p>
+            </div>
+          </div>
         </div>
-      )}
+      </div>
+      <button
+        onClick={() => setShowInstructions(false)}
+        className="text-blue-500 hover:text-blue-700 p-1"
+      >
+        <FontAwesomeIcon icon={faTimes} />
+      </button>
+    </div>
+  </div>
+)}
+
+      {/* Paste Guide */}
+      {showPasteGuide && clipboardStatus.hasData && (
+  <div ref={pasteGuideRef} className="bg-gradient-to-r from-green-50 to-blue-50 border-b border-green-200 p-4">
+    <div className="flex items-start space-x-3">
+      <div className="bg-green-100 p-2 rounded-full">
+        <FontAwesomeIcon icon={faClipboard} className="text-green-600 text-lg" />
+      </div>
+      <div className="flex-1">
+        <p className="font-semibold text-green-900 mb-2">Ready to Paste!</p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+          <div className="flex items-center space-x-2 p-2 bg-white rounded border">
+            <FontAwesomeIcon icon={faKeyboard} className="text-blue-500" />
+            <span>Press <kbd className="px-2 py-1 bg-gray-100 rounded border text-xs">Ctrl+V</kbd></span>
+          </div>
+          <div className="flex items-center space-x-2 p-2 bg-white rounded border">
+            <FontAwesomeIcon icon={faMouse} className="text-green-500" />
+            <span>Right-click → Paste</span>
+          </div>
+          <div className="flex items-center space-x-2 p-2 bg-white rounded border">
+            <FontAwesomeIcon icon={faClipboard} className="text-purple-500" />
+            <span>{clipboardStatus.count} measurements</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+)}
 
       {!isCollapsed && (
         <>
@@ -1245,44 +1339,87 @@ const [showInput, setShowInput] = useState(true);
                 <thead className="bg-gray-50">
   <tr>
     <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-      <input
-        type="checkbox"
-        onChange={handleSelectAll}
-        checked={selectedMeasurements.size === measurements.length && measurements.length > 0}
-        className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-      />
+        <div className="flex items-center space-x-2">
+          <button
+            onClick={handleSelectAll}
+            className="flex items-center space-x-1 p-1 rounded hover:bg-gray-100 transition-colors"
+            title="Select all measurements for copying"
+          >
+            <Copy size={16} className="text-gray-500" />
+            <span className="text-xs text-gray-500">
+              {selectedMeasurements.size === measurements.length && measurements.length > 0 
+                ? 'Deselect All' 
+                : 'Copy'}
+            </span>
+          </button>
+          {measurements.length > 0 && (
+            <span className="text-xs text-gray-400">
+              ({selectedMeasurements.size}/{measurements.length})
+            </span>
+          )}
+        </div>
+      </th>
+    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+      <div className="flex items-center space-x-1">
+       
+        <span>Description</span>
+      </div>
     </th>
     <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-      Description
+      <div className="flex items-center space-x-1">
+        
+        <span>No.</span>
+      </div>
     </th>
     <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-      No.
+      <div className="flex items-center space-x-1">
+        
+        <span>×</span>
+      </div>
     </th>
     <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-      ×
+      <div className="flex items-center space-x-1">
+        
+        <span>L</span>
+      </div>
     </th>
     <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-      L
+      <div className="flex items-center space-x-1">
+       
+        <span>W</span>
+      </div>
     </th>
     <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-      W
+      <div className="flex items-center space-x-1">
+        
+        <span>H</span>
+      </div>
     </th>
     <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-      H
+      <div className="flex items-center space-x-1">
+       
+        <span>Qty ({unitLabel})</span>
+      </div>
     </th>
     <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-      Qty ({unitLabel})
-    </th>
-    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-      Floor Level
+      <div className="flex items-center space-x-1">
+        
+        <span>Floor Level</span>
+      </div>
     </th>
     {currentCompletedRate > 0 && (
       <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-        Total Amount Before RA(₹)
+        <div className="flex items-center space-x-1">
+          
+          <span>Amount (₹)</span>
+        </div>
       </th>
     )}
     <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-      Actions
+      <div className="flex items-center space-x-1">
+        <FontAwesomeIcon icon={faCog} />
+        <span></span>
+      </div>
     </th>
   </tr>
 </thead>
@@ -1380,51 +1517,74 @@ const [showInput, setShowInput] = useState(true);
 
       {/* Context Menu */}
       {contextMenu.show && (
-        <div
-          ref={contextMenuRef}
-          className="fixed bg-white border border-gray-200 rounded-lg shadow-lg py-2 z-50"
-          style={{ left: contextMenu.x, top: contextMenu.y }}
-        >
-          {selectedMeasurements.size > 0 && (
-            <>
-              <button
-                onClick={handleCopySelected}
-                className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center space-x-2"
-              >
-                <FontAwesomeIcon icon={faCopy} />
-                <span>Copy Selected ({selectedMeasurements.size})</span>
-              </button>
-              <button
-                onClick={handleDeleteSelected}
-                className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center space-x-2"
-              >
-                <FontAwesomeIcon icon={faTrash} />
-                <span>Delete Selected ({selectedMeasurements.size})</span>
-              </button>
-              <div className="border-t border-gray-200 my-1"></div>
-            </>
-          )}
-          {clipboardStatus.hasData && (
-            <button
-              onClick={handlePasteFromClipboard}
-              className="w-full text-left px-4 py-2 text-sm text-blue-600 hover:bg-blue-50 flex items-center space-x-2"
-              disabled={saving}
-            >
-              <FontAwesomeIcon icon={faClipboard} />
-              <span>Paste ({clipboardStatus.count}) measurements</span>
-            </button>
-          )}
-          {clipboardStatus.hasData && (
-            <button
-              onClick={handleClearClipboard}
-              className="w-full text-left px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 flex items-center space-x-2"
-            >
-              <FontAwesomeIcon icon={faTimes} />
-              <span>Clear Clipboard</span>
-            </button>
-          )}
+  <div
+    ref={contextMenuRef}
+    className="fixed bg-white border border-gray-200 rounded-lg shadow-xl py-2 z-50 min-w-48"
+    style={{ left: contextMenu.x, top: contextMenu.y }}
+  >
+    {selectedMeasurements.size > 0 && (
+      <>
+        <div className="px-4 py-2 text-xs font-medium text-gray-500 uppercase tracking-wider border-b">
+          Selected Actions
         </div>
-      )}
+        <button
+          onClick={handleCopySelected}
+          className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700 flex items-center space-x-3"
+        >
+          <FontAwesomeIcon icon={faCopy} className="text-blue-500" />
+          <span>Copy Selected</span>
+          <span className="ml-auto bg-blue-100 text-blue-600 px-2 py-1 rounded-full text-xs">
+            {selectedMeasurements.size}
+          </span>
+        </button>
+        <button
+          onClick={handleDeleteSelected}
+          className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-red-50 hover:text-red-700 flex items-center space-x-3"
+        >
+          <FontAwesomeIcon icon={faTrash} className="text-red-500" />
+          <span>Delete Selected</span>
+          <span className="ml-auto bg-red-100 text-red-600 px-2 py-1 rounded-full text-xs">
+            {selectedMeasurements.size}
+          </span>
+        </button>
+        <div className="border-t border-gray-200 my-1"></div>
+      </>
+    )}
+    
+    {clipboardStatus.hasData && (
+      <>
+        <div className="px-4 py-2 text-xs font-medium text-gray-500 uppercase tracking-wider border-b">
+          Clipboard Actions
+        </div>
+        <button
+          onClick={handlePasteFromClipboard}
+          className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-green-50 hover:text-green-700 flex items-center space-x-3"
+          disabled={saving}
+        >
+          <FontAwesomeIcon icon={faPaste} className="text-green-500" />
+          <span>Paste Measurements</span>
+          <span className="ml-auto bg-green-100 text-green-600 px-2 py-1 rounded-full text-xs">
+            {clipboardStatus.count}
+          </span>
+        </button>
+        <button
+          onClick={handleClearClipboard}
+          className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center space-x-3"
+        >
+          <FontAwesomeIcon icon={faTimes} className="text-gray-500" />
+          <span>Clear Clipboard</span>
+        </button>
+      </>
+    )}
+    
+    {selectedMeasurements.size === 0 && !clipboardStatus.hasData && (
+      <div className="px-4 py-3 text-sm text-gray-500 text-center">
+        <FontAwesomeIcon icon={faInfoCircle} className="mr-2" />
+        Select measurements to see copy options
+      </div>
+    )}
+  </div>
+)}
     </div>
   );
 };
