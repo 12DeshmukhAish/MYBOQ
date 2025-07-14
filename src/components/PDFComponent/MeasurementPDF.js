@@ -175,14 +175,14 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontWeight: 'bold',
     color: '#000000',
-    marginRight: 6, // Increased margin to prevent overlap
+    marginRight: 10, // Increased margin to prevent overlap
     flexShrink: 0, // Prevent shrinking
   },
   netQuantityUnit: {
     textAlign: 'center',
     fontWeight: 'bold',
     color: '#000000',
-    marginLeft: 22, // Increased space between quantity and unit
+    marginLeft: 42, // Increased space between quantity and unit
     flexShrink: 0, // Prevent shrinking
   },
   spacerRow: {
@@ -216,55 +216,109 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     backgroundColor: '#ffffff',
   },
+  // Updated signature section with better space management
   signatureSection: {
-    marginTop: 30,
-    marginBottom: 20,
-    paddingTop: 15,
+    marginTop: 20, // Reduced from 30 to 20
+    marginBottom: 15, // Reduced from 20 to 15
+    paddingTop: 10, // Reduced from 15 to 10
     borderTopWidth: 1,
     borderTopColor: '#000',
     borderTopStyle: 'solid',
     position: 'relative',
     zIndex: 2, // Ensure signature section appears above watermark
+    minHeight: 50, // Minimum height to ensure proper display
   },
   signatureContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-end',
-    marginTop: 20,
+    marginTop: 10, // Reduced from 20 to 10
+    height: 50, // Fixed height to prevent overflow
   },
   signatureBox: {
     width: '45%',
     alignItems: 'center',
+    height: 50, // Fixed height
+    justifyContent: 'space-between',
   },
   signatureLine: {
     width: '100%',
-    height: 40,
+    height: 25, // Reduced from 40 to 25
     borderBottomWidth: 1,
     borderBottomColor: '#000',
     borderBottomStyle: 'solid',
-    marginBottom: 5,
+    marginBottom: 3, // Reduced from 5 to 3
     justifyContent: 'flex-end',
-    paddingBottom: 5,
+    paddingBottom: 2, // Reduced from 5 to 2
     paddingHorizontal: 5,
   },
   signatureName: {
-    fontSize: 10,
+    fontSize: 9, // Reduced from 10 to 9
     fontWeight: 'bold',
     textAlign: 'center',
     color: '#000000',
   },
   signatureLabel: {
-    fontSize: 9,
+    fontSize: 8, // Reduced from 9 to 8
     fontWeight: 'bold',
     textAlign: 'center',
     color: '#000000',
-    marginTop: 5,
+    marginTop: 2, // Reduced from 5 to 2
   },
   signatureSubLabel: {
-    fontSize: 8,
+    fontSize: 7, // Reduced from 8 to 7
     textAlign: 'center',
     color: '#000000',
-    marginTop: 2,
+    marginTop: 1, // Reduced from 2 to 1
+  },
+  // Compact signature section for when space is limited
+  compactSignatureSection: {
+    marginTop: 10,
+    marginBottom: 10,
+    paddingTop: 5,
+    borderTopWidth: 1,
+    borderTopColor: '#000',
+    borderTopStyle: 'solid',
+    position: 'relative',
+    zIndex: 2,
+    minHeight: 35,
+  },
+  compactSignatureContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+    marginTop: 5,
+    height: 35,
+  },
+  compactSignatureBox: {
+    width: '45%',
+    alignItems: 'center',
+    height: 35,
+    justifyContent: 'space-between',
+  },
+  compactSignatureLine: {
+    width: '100%',
+    height: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: '#000',
+    borderBottomStyle: 'solid',
+    marginBottom: 2,
+    justifyContent: 'flex-end',
+    paddingBottom: 1,
+    paddingHorizontal: 3,
+  },
+  compactSignatureName: {
+    fontSize: 8,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    color: '#000000',
+  },
+  compactSignatureLabel: {
+    fontSize: 7,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    color: '#000000',
+    marginTop: 1,
   },
 });
 
@@ -334,7 +388,8 @@ export const MeasurementPDF = ({
   nameOfWork, 
   items, 
   signatures = { preparedBy: '', checkedBy: '' }, 
-  showWatermark = false 
+  showWatermark = false,
+  useCompactSignature = false // New prop to control signature size
 }) => (
   <Page size="A4" style={styles.page}>
     {/* Border around the page */}
@@ -383,6 +438,7 @@ export const MeasurementPDF = ({
       {/* Table Body with Items and Measurements */}
       {items.map((item, idx) => {
         const groupedMeasurements = groupMeasurementsByFloor(item.measurements);
+        const isLastItem = idx === items.length - 1;
         
         return (
           <React.Fragment key={item.id || idx}>
@@ -515,39 +571,41 @@ export const MeasurementPDF = ({
               </View>
             </View>
             
-            {/* Spacer Row */}
-            <View style={[styles.tableRow, styles.spacerRow]}>
-              <View style={[styles.emptyCol, { width: '100%' }]}>
-                <Text> </Text>
+            {/* Spacer Row - Only add if not last item */}
+            {!isLastItem && (
+              <View style={[styles.tableRow, styles.spacerRow]}>
+                <View style={[styles.emptyCol, { width: '100%' }]}>
+                  <Text> </Text>
+                </View>
               </View>
-            </View>
+            )}
           </React.Fragment>
         );
       })}
     </View>
     
-    {/* Signature Section */}
-    <View style={styles.signatureSection}>
-      <View style={styles.signatureContainer}>
+    {/* Signature Section with better space management */}
+    <View style={useCompactSignature ? styles.compactSignatureSection : styles.signatureSection} wrap={false}>
+      <View style={useCompactSignature ? styles.compactSignatureContainer : styles.signatureContainer}>
         {/* Prepared By Signature */}
-        <View style={styles.signatureBox}>
-          <View style={styles.signatureLine}>
+        <View style={useCompactSignature ? styles.compactSignatureBox : styles.signatureBox}>
+          <View style={useCompactSignature ? styles.compactSignatureLine : styles.signatureLine}>
             {/* Empty signature line */}
           </View>
-          <Text style={styles.signatureLabel}>PREPARED BY</Text>
+          <Text style={useCompactSignature ? styles.compactSignatureLabel : styles.signatureLabel}>PREPARED BY</Text>
           {signatures.preparedBy && (
-            <Text style={styles.signatureName}>{signatures.preparedBy}</Text>
+            <Text style={useCompactSignature ? styles.compactSignatureName : styles.signatureName}>{signatures.preparedBy}</Text>
           )}
         </View>
                
         {/* Checked By Signature */}
-        <View style={styles.signatureBox}>
-          <View style={styles.signatureLine}>
+        <View style={useCompactSignature ? styles.compactSignatureBox : styles.signatureBox}>
+          <View style={useCompactSignature ? styles.compactSignatureLine : styles.signatureLine}>
             {/* Empty signature line */}
           </View>
-          <Text style={styles.signatureLabel}>CHECKED BY</Text>
+          <Text style={useCompactSignature ? styles.compactSignatureLabel : styles.signatureLabel}>CHECKED BY</Text>
           {signatures.checkedBy && (
-            <Text style={styles.signatureName}>{signatures.checkedBy}</Text>
+            <Text style={useCompactSignature ? styles.compactSignatureName : styles.signatureName}>{signatures.checkedBy}</Text>
           )}
         </View>
       </View>

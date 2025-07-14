@@ -11,9 +11,9 @@ import { toast } from 'react-toastify';
 const MenuItem = ({ icon: Icon, label, path, isActive, isCollapsed, isDisabled = false, onClick }) => {
   const itemClasses = `
     flex items-center ${isCollapsed ? 'justify-center' : 'gap-3 px-4'} py-3 cursor-pointer
-    ${isActive ? 'text-white bg-blue-600' : 
-      isDisabled ? 'text-gray-500 bg-gray-700 cursor-not-allowed' : 'text-white hover:bg-gray-700'}
-    transition-colors duration-200 rounded-md mx-2
+    ${isActive ? 'text-white bg-blue-600 shadow-md' : 
+      isDisabled ? 'text-gray-400 bg-gray-100 cursor-not-allowed' : 'text-gray-700 hover:bg-gray-200 hover:text-gray-900'}
+    transition-all duration-200 rounded-lg mx-2
   `;
 
   if (isDisabled) {
@@ -88,14 +88,14 @@ const Sidebar = () => {
     <>
       {/* Fixed Sidebar */}
       <div
-        className={`${isCollapsed ? 'w-20' : 'w-64'} h-screen bg-gray-800 text-white transition-all duration-300 ease-in-out flex flex-col fixed top-0 left-0 z-30 shadow-lg`}
+        className={`${isCollapsed ? 'w-20' : 'w-64'} h-screen bg-gray-50 border-r border-gray-200 transition-all duration-300 ease-in-out flex flex-col fixed top-0 left-0 z-30 shadow-lg`}
         onMouseEnter={() => setIsCollapsed(false)}
         onMouseLeave={() => setIsCollapsed(true)}
       >
         {/* Logo Section */}
-        <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'} p-4 mb-2 border-b border-gray-700`}>
+        <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'} p-4 mb-2 border-b border-gray-200 bg-white`}>
           <img src="/logo.png" alt="SSR Logo" className="w-12 h-12" />
-          {!isCollapsed && <span className="text-xl font-bold">myBOQ</span>}
+          {!isCollapsed && <span className="text-xl font-bold text-gray-800">myBOQ</span>}
         </div>
         
         {/* Navigation Menu - with scrollable area */}
@@ -156,12 +156,12 @@ const Sidebar = () => {
           />
           
           {/* Credit Section - shows disabled state initially */}
-          <div className={`${isCollapsed ? 'mx-2 items-center' : 'mx-2'} mt-4 py-3 rounded-md bg-gray-700 flex flex-col ${isCollapsed ? 'items-center' : 'px-4'}`}>
+          <div className={`${isCollapsed ? 'mx-2 items-center' : 'mx-2'} mt-4 py-3 rounded-lg bg-white border border-gray-200 flex flex-col ${isCollapsed ? 'items-center' : 'px-4'}`}>
             {!isCollapsed ? (
               <>
-                <div className="font-medium text-sm text-gray-400">Available Credit</div>
+                <div className="font-medium text-sm text-gray-500">Available Credit</div>
                 <button 
-                  className="w-full mt-2 bg-gray-600 text-gray-400 cursor-not-allowed py-2 px-4 rounded-md transition-colors duration-200 flex items-center justify-center gap-2"
+                  className="w-full mt-2 bg-gray-100 text-gray-400 cursor-not-allowed py-2 px-4 rounded-md transition-colors duration-200 flex items-center justify-center gap-2 border border-gray-200"
                   onClick={(e) => e.preventDefault()}
                   title="This feature is not available"
                   disabled

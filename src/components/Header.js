@@ -10,6 +10,7 @@ const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'your-api-base-url';
 
 const Header = () => {
   const [showDropdown, setShowDropdown] = useState(false);
+  const [userFullName, setUserFullName] = useState('');
   const [userName, setUserName] = useState('');
   const [userEmail, setUserEmail] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -99,14 +100,22 @@ const Header = () => {
         console.log('JWT Token exists:', !!jwtToken);
         
         if (!jwtToken) {
-          // Fallback to localStorage if no token
+          // If no token, fallback to localStorage and show warning
           const storedUserName = localStorage.getItem('userName') || localStorage.getItem('username');
           const storedUserEmail = localStorage.getItem('userEmail') || localStorage.getItem('email');
+          const storedFullName = localStorage.getItem('fullName') || localStorage.getItem('userFullName');
           
           if (storedUserName) setUserName(storedUserName);
           if (storedUserEmail) setUserEmail(storedUserEmail);
+          if (storedFullName) setUserFullName(storedFullName);
           
           setIsLoading(false);
+          
+          toast.warn('Session may have expired. Please login again for updated information.', {
+            position: "top-right",
+            autoClose: 5000,
+            theme: "colored"
+          });
           return;
         }
 
@@ -181,13 +190,15 @@ const Header = () => {
           localStorage.setItem('uid', data.id.toString());
         }
         
-        // Update state with fetched data
-        setUserName(data.username || data.fullName || 'User');
+        // Update state with fetched data - prioritize fullName over username
+        setUserFullName(data.fullName || data.name || '');
+        setUserName(data.username || '');
         setUserEmail(data.email || '');
         
-        // Update localStorage with fresh data
-        localStorage.setItem('userName', data.username || data.fullName || 'User');
-        localStorage.setItem('userEmail', data.email || '');
+        // Update localStorage with fresh data from API
+        if (data.fullName) localStorage.setItem('fullName', data.fullName);
+        if (data.username) localStorage.setItem('userName', data.username);
+        if (data.email) localStorage.setItem('userEmail', data.email);
         
         setIsLoading(false);
         
@@ -198,15 +209,23 @@ const Header = () => {
         // Use fallback data from localStorage
         const storedUserName = localStorage.getItem('userName') || localStorage.getItem('username');
         const storedUserEmail = localStorage.getItem('userEmail') || localStorage.getItem('email');
+        const storedFullName = localStorage.getItem('fullName') || localStorage.getItem('userFullName');
         
-        setUserName(storedUserName || 'User');
+        setUserName(storedUserName || '');
         setUserEmail(storedUserEmail || '');
+        setUserFullName(storedFullName || '');
         
-        // Show toast for API error but don't redirect
+        // Show toast for API error but don't redirect immediately
         if (err.message.includes('Authentication') || err.message.includes('login')) {
-          toast.error('Session expired. Please login again.', {
+          toast.error('Session expired. Please login again for updated information.', {
             position: "top-right",
             autoClose: 5000,
+            theme: "colored"
+          });
+        } else {
+          toast.error('Failed to fetch user data. Using cached information.', {
+            position: "top-right",
+            autoClose: 3000,
             theme: "colored"
           });
         }
@@ -249,6 +268,8 @@ const Header = () => {
       localStorage.removeItem('email');
       localStorage.removeItem('userData');
       localStorage.removeItem('user');
+      localStorage.removeItem('fullName');
+      localStorage.removeItem('userFullName');
       
       // Show success toast
       toast.success('Signed out successfully!', {
@@ -282,11 +303,25 @@ const Header = () => {
     setShowDropdown(false);
   };
 
+  // Function to get display name - prioritize fullName, fallback to username
+  const getDisplayName = () => {
+    if (isLoading) return 'Loading...';
+    
+    // Priority: fullName > username > 'User'
+    if (userFullName && userFullName.trim() !== '') {
+      return userFullName;
+    } else if (userName && userName.trim() !== '') {
+      return userName;
+    } else {
+      return 'User';
+    }
+  };
+
   return (
     <header className="flex items-center justify-between w-full bg-white px-4 py-2 shadow-sm">
       <div>
         <h1 className="text-xl font-medium">
-          Welcome {isLoading ? 'Loading...' : (userName || 'User')}
+          Welcome {getDisplayName()}
         </h1>
       </div>
 
@@ -319,9 +354,9 @@ const Header = () => {
           {showDropdown && (
             <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg border border-gray-200 z-10">
               <div className="py-1">
-                {userName && (
+                {(userFullName || userName) && (
                   <div className="px-4 py-2 text-sm text-gray-700 border-b border-gray-200">
-                    Signed in as <span className="font-medium">{userName}</span>
+                    Signed in as <span className="font-medium">{userFullName || userName}</span>
                   </div>
                 )}
                 <button 

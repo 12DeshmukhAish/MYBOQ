@@ -216,7 +216,7 @@ const ContactModal = ({ isOpen = false, onClose }) => {
             <div className="flex justify-between items-center p-6 border-b bg-gradient-to-r from-blue-50 to-indigo-50">
               <div>
                 <h2 className="text-xl font-semibold text-gray-800">
-                  Request a Demo/Contact us
+                  Contact us
                 </h2>
                 <p className="text-sm text-gray-600 mt-1">
                   We'd love to hear from you!
@@ -252,7 +252,7 @@ const ContactModal = ({ isOpen = false, onClose }) => {
                     </p>
                     <ul className="text-sm text-blue-700 space-y-1">
                       <li>📧 You'll receive a confirmation email shortly</li>
-                      <li>👩‍💼 Aishwarya from myBOQ will review your request</li>
+                      <li>👩‍💼  myBOQ will review your request</li>
                       <li>📞 She'll contact you within 24-48 hours</li>
                     </ul>
                   </div>
@@ -365,7 +365,7 @@ const ContactModal = ({ isOpen = false, onClose }) => {
                       🔒 Your information is secure and will only be used to respond to your inquiry.
                     </p>
                     <p className="mt-1">
-                      📧 You'll receive a confirmation email from <strong>Aishwarya</strong>
+                      📧 You'll receive a confirmation email from <strong>myBOQ</strong>
                     </p>
                   </div>
                 </div>

@@ -4078,8 +4078,38 @@ const handleItemFieldChange = (field, value, subworkId, selectedOption = null) =
     console.log('Found selected item:', selectedItem);
   }
 
-   if (selectedItem) {
-    // Auto-populate all fields when an item is selected
+  if (selectedItem) {
+    // Check for duplicates BEFORE updating the form (only for new items, not when editing)
+    if (!editingItemId) {
+      const existingItems = items[subworkId] || [];
+      const isDuplicate = existingItems.some(item =>
+        item.itemNo === selectedItem.ssrItemId?.trim()
+      );
+
+      if (isDuplicate) {
+        // Show error message immediately
+        toast.error(`Item "${selectedItem.ssrItemId}" already exists in this subwork`);
+        
+        // Set error state for the itemNo field
+        setItemFormErrors(prev => ({
+          ...prev,
+          itemNo: true
+        }));
+        
+        // Don't update the form with the duplicate item
+        // Just update the specific field that was changed but don't auto-populate
+        setItemForm(prev => ({ 
+          ...prev, 
+          [field]: value,
+          fkSubworkId: subworkId || currentSubworkId || currentSubworkForForm?.id
+        }));
+        
+        console.log('Duplicate item detected, not updating form');
+        return; // Exit early to prevent form population
+      }
+    }
+
+    // Auto-populate all fields when an item is selected (only if not duplicate)
     const updatedForm = {
       ...itemForm,
       itemNo: selectedItem.ssrItemId || '',
