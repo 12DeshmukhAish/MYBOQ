@@ -175,58 +175,106 @@ const MyWork = () => {
   }, [dateRange]);
 
   const fetchData = async () => {
-    if (!token || !uid) {
-      toast.error('Authentication required');
-      return;
+  if (!token || !uid) {
+    toast.error('Authentication required');
+    return;
+  }
+
+  setIsLoading(true);
+  
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/workorders/ByUser/${uid}`, {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      }
+    });
+
+    if (!response.ok) {
+      if (response.status === 401) {
+        toast.error('Session expired. Please login again.');
+        localStorage.clear();
+        navigate('/signin');
+        return;
+      }
+      const errorText = await response.text();
+      throw new Error(`Server error: ${response.status} - ${errorText}`);
     }
 
-    setIsLoading(true);
+    const data = await response.json();
+
+    if (!Array.isArray(data)) {
+      throw new Error('Expected array but received: ' + JSON.stringify(data));
+    }
+
+    // Filter and sort by createdDate (newest first)
+    const sorted = data
+      .filter(item => item.deletedFlag === 0)
+      .sort((a, b) => new Date(b.createdDate) - new Date(a.createdDate));
+
+    // Add an absoluteIndex property to each record (descending order)
+    const indexedRecords = sorted.map((record, index) => ({
+      ...record,
+      absoluteIndex: sorted.length - index
+    }));
+
+    // Pre-load status for all work orders
+    const recordsWithStatus = await Promise.all(
+      indexedRecords.map(async (record) => {
+        const status = await getWorkOrderStatusQuick(record.id);
+        return {
+          ...record,
+          workOrderStatus: status
+        };
+      })
+    );
+
+    setRecords(recordsWithStatus);
+  } catch (err) {
+    console.error('fetchData failed:', err.message);
+    toast.error('Failed to load work orders');
+  } finally {
+    setIsLoading(false);
+  }
+};
+  const getWorkOrderStatusQuick = async (workorderId) => {
+  if (!token) return 'started';
+  
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/api/workorder-revisions/ByWorkorderId/${workorderId}`,
+      {
+        headers: { Authorization: `Bearer ${token}` }
+      }
+    );
     
-    try {
-const response = await fetch(`${API_BASE_URL}/api/workorders/ByUser/${uid}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-  
-      if (!response.ok) {
-        if (response.status === 401) {
-          toast.error('Session expired. Please login again.');
-          localStorage.clear();
-          navigate('/signin');
-          return;
-        }
-        const errorText = await response.text();
-        throw new Error(`Server error: ${response.status} - ${errorText}`);
-      }
-  
-      const data = await response.json();
-  
-      if (!Array.isArray(data)) {
-        throw new Error('Expected array but received: ' + JSON.stringify(data));
-      }
-  
-      // Filter and sort by createdDate (newest first)
-       const sorted = data
-    .filter(item => item.deletedFlag === 0)
-    .sort((a, b) => new Date(b.createdDate) - new Date(a.createdDate));
+    if (!response.ok) return 'started';
+    
+    const revisions = await response.json();
+    const filtered = (revisions || [])
+      .filter(r =>
+        r.deletedFlag !== undefined &&
+        String(r.deletedFlag).toLowerCase() !== "yes" &&
+        !isNaN(parseFloat(r.reviseNumber))
+      );
+    
+    // Quick status logic
+    if (filtered.length === 0) return 'started';
+    
+    const allCompleted = filtered.every(revision => revision.pdfLocation);
+    if (allCompleted) return 'completed';
+    
+    const anyInProgress = filtered.some(revision => 
+      !revision.pdfLocation && (revision.revisionStage === 'in-progress' || revision.revisionStage === 'started')
+    );
+    if (anyInProgress) return 'in-progress';
+    
+    return 'started';
+  } catch (err) {
+    return 'started';
+  }
+};
 
-  // Add an absoluteIndex property to each record (descending order)
-  const indexedRecords = sorted.map((record, index) => ({
-    ...record,
-    absoluteIndex: sorted.length - index // This will give descending serial numbers
-  }));
-  
-      setRecords(indexedRecords);
-    } catch (err) {
-      console.error('fetchData failed:', err.message);
-      toast.error('Failed to load work orders');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-  
   // Handle Add New button click
   const handleAddNew = () => {
   // Clear specific edit mode data but preserve template data
@@ -2617,32 +2665,34 @@ const updateNameOfWork = async (recordId, newNameOfWork) => {
       </thead>
       <tbody>
         {paginatedRecords().map((record, index) => {
-          // Function to determine work order status based on revisions
-          const getWorkOrderStatus = (recordId) => {
-            const revisions = subRecords[recordId];
-            
-            // If no revisions loaded yet or no revisions exist
-            if (!revisions || revisions.length === 0) {
-              return 'started';
-            }
-            
-            // Check if all revisions have PDFs (completed)
-            const allRevisionsCompleted = revisions.every(revision => revision.pdfLocation);
-            if (allRevisionsCompleted) {
-              return 'completed';
-            }
-            
-            // Check if any revision is in progress (has started but no PDF)
-            const anyRevisionInProgress = revisions.some(revision => 
-              !revision.pdfLocation && (revision.revisionStage === 'in-progress' || revision.revisionStage === 'started')
-            );
-            if (anyRevisionInProgress) {
-              return 'in-progress';
-            }
-            
-            return 'started';
-          };
-
+  // Use pre-loaded status if available, otherwise calculate from loaded revisions
+  const getWorkOrderStatus = (recordId) => {
+    // If we have pre-loaded status, use it
+    if (record.workOrderStatus) {
+      return record.workOrderStatus;
+    }
+    
+    // Fallback to original logic for expanded rows
+    const revisions = subRecords[recordId];
+    
+    if (!revisions || revisions.length === 0) {
+      return 'started';
+    }
+    
+    const allRevisionsCompleted = revisions.every(revision => revision.pdfLocation);
+    if (allRevisionsCompleted) {
+      return 'completed';
+    }
+    
+    const anyRevisionInProgress = revisions.some(revision => 
+      !revision.pdfLocation && (revision.revisionStage === 'in-progress' || revision.revisionStage === 'started')
+    );
+    if (anyRevisionInProgress) {
+      return 'in-progress';
+    }
+    
+    return 'started';
+  };
           // Function to get revision status
           const getRevisionStatus = (revision) => {
             if (revision.pdfLocation) {
@@ -2657,188 +2707,186 @@ const updateNameOfWork = async (recordId, newNameOfWork) => {
             <React.Fragment key={record.id}>
               {/* Main Row */}
               <tr className="border-b border-gray-200 hover:bg-gray-50 transition-colors">
-                <td className="px-3 py-2 text-center border-r border-gray-200">
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleRow(record.id);
-                    }}
-                    className="text-blue-500 hover:text-blue-700 transition-colors"
-                  >
-                    {expandedRows[record.id] ? (
-                      <span className="font-bold text-lg">▼</span>
-                    ) : (
-                      <span className="font-bold text-lg">▶</span>
-                    )}
-                  </button>
-                </td>
-                <td className="px-3 py-2 text-center border-r border-gray-200">{records.length - index}</td>
-                <td className="px-3 py-2 text-left border-r border-gray-200">{record.workOrderID}</td>
-                <td className="px-3 py-2 text-left border-r border-gray-200">
-                  <EditableNameOfWork 
-                    record={record}
-                    onUpdate={updateNameOfWork}
-                  />
-                </td>
-                <td className="px-3 py-2 text-left border-r border-gray-200">{record.ssr}</td>
-                <td className="px-3 py-2 text-left border-r border-gray-200">
-                  <span title={record.area}>
-                    {record.area.length > 50 ? record.area.substring(0, 50) + '...' : record.area}
-                  </span>
-                </td>
-                <td className="px-3 py-2 text-left border-r border-gray-200">{record.department}</td>
-                <td className="px-3 py-2 text-center border-r border-gray-200">
-                  <span className={`px-2 py-1 rounded text-sm whitespace-nowrap ${
-                    workOrderStatus === 'completed' 
-                      ? 'bg-green-100 text-green-800' 
-                      : workOrderStatus === 'in-progress' 
-                      ? 'bg-yellow-100 text-yellow-800'
-                      : 'bg-gray-100 text-gray-800'
-                  }`}>
-                    {workOrderStatus}
-                  </span>
-                </td>
-                <td className="px-3 py-2 text-center border-r border-gray-200">
-                  {new Date(record.createdDate).toLocaleDateString()}
-                </td>
-                <td className="px-3 py-2 text-center">
-                  <div className="flex gap-2 justify-center action-buttons">
-                    <button                       
-                      onClick={(e) => handleDuplicateClick(record.id, e)}                       
-                      className="text-blue-500 hover:text-blue-700 transition-colors p-1"                       
-                      title="Duplicate"                     
-                    >                       
-                      <Copy size={16} />                     
-                    </button>
-                    <button
-                      onClick={(e) => handleDelete(record.id, e)}
-                      className="text-red-500 hover:text-red-700 transition-colors p-1"
-                      title="Delete"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                </td>
-              </tr>
+        <td className="px-3 py-2 text-center border-r border-gray-200">
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleRow(record.id);
+            }}
+            className="text-blue-500 hover:text-blue-700 transition-colors"
+          >
+            {expandedRows[record.id] ? (
+              <span className="font-bold text-lg">▼</span>
+            ) : (
+              <span className="font-bold text-lg">▶</span>
+            )}
+          </button>
+        </td>
+        <td className="px-3 py-2 text-center border-r border-gray-200">{records.length - index}</td>
+        <td className="px-3 py-2 text-left border-r border-gray-200">{record.workOrderID}</td>
+        <td className="px-3 py-2 text-left border-r border-gray-200">
+          <EditableNameOfWork 
+            record={record}
+            onUpdate={updateNameOfWork}
+          />
+        </td>
+        <td className="px-3 py-2 text-left border-r border-gray-200">{record.ssr}</td>
+        <td className="px-3 py-2 text-left border-r border-gray-200">
+          <span title={record.area}>
+            {record.area.length > 50 ? record.area.substring(0, 50) + '...' : record.area}
+          </span>
+        </td>
+        <td className="px-3 py-2 text-left border-r border-gray-200">{record.department}</td>
+        <td className="px-3 py-2 text-center border-r border-gray-200">
+          <span className={`px-2 py-1 rounded text-sm whitespace-nowrap ${
+            workOrderStatus === 'completed' 
+              ? 'bg-green-100 text-green-800' 
+              : workOrderStatus === 'in-progress' 
+              ? 'bg-yellow-100 text-yellow-800'
+              : 'bg-gray-100 text-gray-800'
+          }`}>
+            {workOrderStatus}
+          </span>
+        </td>
+        <td className="px-3 py-2 text-center border-r border-gray-200">
+          {new Date(record.createdDate).toLocaleDateString()}
+        </td>
+        <td className="px-3 py-2 text-center">
+          <div className="flex gap-2 justify-center action-buttons">
+            <button                       
+              onClick={(e) => handleDuplicateClick(record.id, e)}                       
+              className="text-blue-500 hover:text-blue-700 transition-colors p-1"                       
+              title="Duplicate"                     
+            >                       
+              <Copy size={16} />                     
+            </button>
+            <button
+              onClick={(e) => handleDelete(record.id, e)}
+              className="text-red-500 hover:text-red-700 transition-colors p-1"
+              title="Delete"
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
+        </td>
+      </tr>
 
               {/* Expanded Sub-rows for Revisions */}
               {expandedRows[record.id] && (
-                <tr>
-                  <td colSpan="10" className="p-0">
-                    <div className="bg-gray-50 border-t border-gray-200">
-                      {subRecords[record.id] === undefined ? (
-                        <div className="p-4 text-center text-gray-500">
-                          Loading revisions...
-                        </div>
-                      ) : subRecords[record.id]?.length === 0 ? (
-                        <div className="p-4 text-center text-gray-500">
-                          No revisions found for this work order.
-                        </div>
-                      ) : (
-                        <table className="w-full">
-                          <thead>
-                            <tr className="bg-gray-200">
-                              <th className="px-3 py-2 text-left border-b border-gray-300 font-medium">Revision No.</th>
-                              <th className="px-3 py-2 text-left border-b border-gray-300 font-medium">Name of Work</th>
-                              <th className="px-3 py-2 text-center border-b border-gray-300 font-medium">Created Date</th>
-                              <th className="px-3 py-2 text-center border-b border-gray-300 font-medium">Stage</th>
-                              <th className="px-3 py-2 text-center border-b border-gray-300 font-medium"></th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {subRecords[record.id]?.map((revision) => {
-                              const revisionStatus = getRevisionStatus(revision);
+        <tr>
+          <td colSpan="10" className="p-0">
+            <div className="bg-gray-50 border-t border-gray-200">
+              {subRecords[record.id] === undefined ? (
+                <div className="p-4 text-center text-gray-500">
+                  Loading revisions...
+                </div>
+              ) : subRecords[record.id]?.length === 0 ? (
+                <div className="p-4 text-center text-gray-500">
+                  No revisions found for this work order.
+                </div>
+              ) : (
+                <table className="w-full">
+                  <thead>
+                    <tr className="bg-gray-200">
+                      <th className="px-3 py-2 text-left border-b border-gray-300 font-medium">Revision No.</th>
+                      <th className="px-3 py-2 text-left border-b border-gray-300 font-medium">Name of Work</th>
+                      <th className="px-3 py-2 text-center border-b border-gray-300 font-medium">Created Date</th>
+                      <th className="px-3 py-2 text-center border-b border-gray-300 font-medium">Stage</th>
+                      <th className="px-3 py-2 text-center border-b border-gray-300 font-medium"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {subRecords[record.id]?.map((revision) => {
+                      const revisionStatus = getRevisionStatus(revision);
+                      
+                      return (
+                        <tr key={revision.id} className="border-b border-gray-200 hover:bg-gray-100">
+                          <td className="px-3 py-2 text-left border-r border-gray-200">{revision.reviseNumber}</td>
+                          <td className="px-3 py-2 text-left border-r border-gray-200">Revision Of {record.nameOfWork}</td>
+                          <td className="px-3 py-2 text-center border-r border-gray-200">
+                            {new Date(revision.createdDate).toLocaleDateString()}
+                          </td>
+                          <td className="px-3 py-2 text-center border-r border-gray-200">
+                            <span className={`px-2 py-1 rounded text-sm whitespace-nowrap ${
+                              revisionStatus === 'completed' 
+                                ? 'bg-green-100 text-green-800' 
+                                : revisionStatus === 'in-progress' 
+                                ? 'bg-yellow-100 text-yellow-800'
+                                : 'bg-blue-100 text-blue-800'
+                            }`}>
+                              {revisionStatus}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 text-center">
+                            <div className="flex gap-2 justify-center action-buttons">
+                              {revision.pdfLocation ? (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    downloadPDF(revision.pdfLocation);
+                                  }}
+                                  className="text-red-500 hover:text-red-700 transition-colors p-1"
+                                  title="Download PDF"
+                                >
+                                  <FaFilePdf size={14} />
+                                </button>
+                              ) : (
+                                <button
+                                  onClick={(e) => handleEditRevision(
+                                    record.id, 
+                                    revision.id, 
+                                    record, 
+                                    revision,
+                                    e
+                                  )}
+                                  className="text-blue-500 hover:text-blue-700 transition-colors p-1"
+                                  title="Edit Revision"
+                                >
+                                  <Edit size={14} />
+                                </button>
+                              )}
                               
-                              return (
-                                <tr key={revision.id} className="border-b border-gray-200 hover:bg-gray-100">
-                                  <td className="px-3 py-2 text-left border-r border-gray-200">{revision.reviseNumber}</td>
-                                  <td className="px-3 py-2 text-left border-r border-gray-200">Revision Of {record.nameOfWork}</td>
-                                  <td className="px-3 py-2 text-center border-r border-gray-200">
-                                    {new Date(revision.createdDate).toLocaleDateString()}
-                                  </td>
-                                  <td className="px-3 py-2 text-center border-r border-gray-200">
-                                    <span className={`px-2 py-1 rounded text-sm whitespace-nowrap ${
-                                      revisionStatus === 'completed' 
-                                        ? 'bg-green-100 text-green-800' 
-                                        : revisionStatus === 'in-progress' 
-                                        ? 'bg-yellow-100 text-yellow-800'
-                                        : 'bg-blue-100 text-blue-800'
-                                    }`}>
-                                      {revisionStatus}
-                                    </span>
-                                  </td>
-                                  <td className="px-3 py-2 text-center">
-                                    <div className="flex gap-2 justify-center action-buttons">
-                                      {/* Show Edit icon when no PDF exists, show PDF icon when PDF exists */}
-                                      {revision.pdfLocation ? (
-                                        <button
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            downloadPDF(revision.pdfLocation);
-                                          }}
-                                          className="text-red-500 hover:text-red-700 transition-colors p-1"
-                                          title="Download PDF"
-                                        >
-                                          <FaFilePdf size={14} />
-                                        </button>
-                                      ) : (
-                                        <button
-                                          onClick={(e) => handleEditRevision(
-                                            record.id, 
-                                            revision.id, 
-                                            record, 
-                                            revision,
-                                            e
-                                          )}
-                                          className="text-blue-500 hover:text-blue-700 transition-colors p-1"
-                                          title="Edit Revision"
-                                        >
-                                          <Edit size={14} />
-                                        </button>
-                                      )}
-                                      
-                                      {/* Duplicate icon - always calls duplicate function */}
-                                      <button
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          handleDuplicateRevision(
-                                            record.id, 
-                                            revision, 
-                                            record
-                                          );
-                                        }}
-                                        className="text-blue-500 hover:text-blue-700 transition-colors p-1"
-                                        title="Duplicate Revision"
-                                      >
-                                        <Copy size={14} />
-                                      </button>
-                                      
-                                      <button
-                                        onClick={(e) => handleDeleteRevision(
-                                          record.id, 
-                                          revision.id,
-                                          e
-                                        )}
-                                        className="text-red-500 hover:text-red-700 transition-colors p-1"
-                                        title="Delete Revision"
-                                      >
-                                        <Trash2 size={14} />
-                                      </button>
-                                    </div>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      )}
-                    </div>
-                  </td>
-                </tr>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDuplicateRevision(
+                                    record.id, 
+                                    revision, 
+                                    record
+                                  );
+                                }}
+                                className="text-blue-500 hover:text-blue-700 transition-colors p-1"
+                                title="Duplicate Revision"
+                              >
+                                <Copy size={14} />
+                              </button>
+                              
+                              <button
+                                onClick={(e) => handleDeleteRevision(
+                                  record.id, 
+                                  revision.id,
+                                  e
+                                )}
+                                className="text-red-500 hover:text-red-700 transition-colors p-1"
+                                title="Delete Revision"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               )}
-            </React.Fragment>
-          );
-        })}
+            </div>
+          </td>
+        </tr>
+      )}
+    </React.Fragment>
+  );
+})}
       </tbody>
     </table>
   </div>
