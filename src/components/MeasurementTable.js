@@ -46,8 +46,8 @@ const MeasurementTable = ({
   itemsFromParent = [], 
   onMeasurementDrop,
    completedRate,
-  onQuantityUpdate
-  // Add completedRate prop
+  onQuantityUpdate,
+   onCollapseChange 
 }) => {
   const [measurements, setMeasurements] = useState([]);
 const [showInput, setShowInput] = useState(true); 
@@ -101,7 +101,15 @@ const [showInput, setShowInput] = useState(true);
       setNotification({ show: false, message: '', type: 'success' });
     }, 2500);
   };
-
+ const handleCollapseToggle = () => {
+    const newCollapsedState = !isCollapsed;
+    setIsCollapsed(newCollapsedState);
+    
+    // Notify parent component about collapse state change
+    if (onCollapseChange) {
+      onCollapseChange(newCollapsedState);
+    }
+  };
   // Auto-save function with delay
   const autoSave = (data) => {
     if (autoSaveTimeout) {
@@ -937,16 +945,16 @@ const [showInput, setShowInput] = useState(true);
       {/* Header */}
      <div className="flex justify-between items-center p-4 border-b border-gray-200">
   <div className="flex items-center space-x-4">
-    <button
-      onClick={() => setIsCollapsed(!isCollapsed)}
-      className="text-gray-600 hover:text-gray-800 p-1"
-      title={isCollapsed ? "Expand measurements" : "Collapse measurements"}
-    >
-      <FontAwesomeIcon 
-        icon={isCollapsed ? faChevronRight : faChevronDown}
-        className="text-lg"
-      />
-    </button>
+     <button
+            onClick={handleCollapseToggle} // Use the new handler
+            className="text-gray-600 hover:text-gray-800 p-1"
+            title={isCollapsed ? "Expand measurements" : "Collapse measurements"}
+          >
+            <FontAwesomeIcon 
+              icon={isCollapsed ? faChevronRight : faChevronDown}
+              className="text-lg"
+            />
+          </button>
    
     <h3 className="text-lg font-semibold text-gray-800">
       Measurements ({measurements.length})
@@ -954,27 +962,27 @@ const [showInput, setShowInput] = useState(true);
     
     {/* Enhanced Selection Indicator */}
     {selectedMeasurements.size > 0 && (
-      <div className="flex items-center space-x-2 px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">
-        <FontAwesomeIcon icon={faCheckSquare} />
-        <span>{selectedMeasurements.size} selected</span>
-        <div className="flex items-center space-x-1 ml-2">
-          <button
-            onClick={handleCopySelected}
-            className="text-blue-600 hover:text-blue-800 p-1 rounded"
-            title="Copy selected measurements (Ctrl+C)"
-          >
-            <FontAwesomeIcon icon={faCopy} className="text-sm" />
-          </button>
-          <button
-            onClick={handleDeleteSelected}
-            className="text-red-600 hover:text-red-800 p-1 rounded"
-            title="Delete selected measurements"
-          >
-            <FontAwesomeIcon icon={faTrash} className="text-sm" />
-          </button>
-        </div>
-      </div>
-    )}
+            <div className="flex items-center space-x-2 px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">
+              <FontAwesomeIcon icon={faCheckSquare} />
+              <span>{selectedMeasurements.size} selected</span>
+              <div className="flex items-center space-x-1 ml-2">
+                <button
+                  onClick={handleCopySelected}
+                  className="text-blue-600 hover:text-blue-800 p-1 rounded"
+                  title="Copy selected measurements (Ctrl+C)"
+                >
+                  <FontAwesomeIcon icon={faCopy} className="text-sm" />
+                </button>
+                <button
+                  onClick={handleDeleteSelected}
+                  className="text-red-600 hover:text-red-800 p-1 rounded"
+                  title="Delete selected measurements"
+                >
+                  <FontAwesomeIcon icon={faTrash} className="text-sm" />
+                </button>
+              </div>
+            </div>
+          )}
           
           {/* Summary Stats */}
             <div className="flex items-center space-x-6 text-sm">

@@ -76,7 +76,7 @@ const [fkSsrId, setFkSsrId] = useState(0);
   const [currentSubworkId, setCurrentSubworkId] = useState(null);
   const [isItemLoading, setIsItemLoading] = useState(false);
  const [currentWorkOrderId, setCurrentWorkOrderId] = useState(null); 
- 
+  const [measurementCollapsed, setMeasurementCollapsed] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
   const [itemFormErrors, setItemFormErrors] = useState({});
   const [visibleMeasurements, setVisibleMeasurements] = useState({});
@@ -4452,7 +4452,17 @@ useEffect(() => {
     document.removeEventListener('visibilitychange', handleVisibilityChange);
   };
 }, []);
-
+const handleMeasurementCollapseChange = (itemId, isCollapsed) => {
+    setMeasurementCollapsed(isCollapsed);
+    
+    // If measurements are collapsed, automatically collapse this item's visibility
+    if (isCollapsed) {
+      setVisibleMeasurements(prev => ({
+        ...prev,
+        [itemId]: false
+      }));
+    }
+  };
 const calculateSubworkTotal = (subworkId) => {
   const subworkItems = items[subworkId] || [];
   return subworkItems.reduce((total, item) => {
@@ -4917,54 +4927,54 @@ const calculateAllSubworksTotal = () => {
           </tr>
           
           {/* Measurements row - only show if expanded */}
-          {visibleMeasurements[item.id] && (
-            <>
-              <tr>
-                <td colSpan="5">
-                  <div className="p-4 bg-gray-50 border-t">
-                    <div className="flex justify-between items-center mb-3">
-                      <h5 className="text-md font-medium text-gray-700">
-                        Measurements for: {item.itemNo}
-                      </h5>
-                      <button
-                        onClick={() => setVisibleMeasurements(prev => ({
-                          ...prev,
-                          [item.id]: false
-                        }))}
-                        className="text-gray-500 hover:text-gray-700"
-                        title="Hide Measurements"
-                      >
-                        <FontAwesomeIcon icon={faTimes} />
-                      </button>
-                    </div>
-                    
-                    <MeasurementTable 
-                      itemId={item.id} 
-                      token={jwtToken} 
-                      unitLabel={item.smallUnit || "Cu.M."} 
-                      multifloor={parseInt(workOrderInfo.multifloor) === 1}
-  fkSsrId={parseInt(workOrderInfo.fkSsrId) || 0} 
-                      itemsFromParent={(() => {
-                        const currentSubworkItems = items[subwork.id] || [];
-                        const previousItems = [];
-                        for (const subItem of currentSubworkItems) {
-                          if (subItem.id === item.id) break;
-                          previousItems.push(subItem);
-                        }
-                        return previousItems;
-                      })()}
-                      completedRate={item.completedRate || 0}
-                      onQuantityUpdate={(totalQuantity) => {
-                        setItemTotalQuantities(prev => ({
-                          ...prev,
-                          [item.id]: totalQuantity
-                        }));
-                      }}
-                    />
-                  </div>
-                </td>
-              </tr>
-              
+           {visibleMeasurements[item.id] && (
+        <>
+          <tr>
+            <td colSpan="5">
+              <div className="p-4 bg-gray-50 border-t">
+                <div className="flex justify-between items-center mb-3">
+                  <h5 className="text-md font-medium text-gray-700">
+                    Measurements for: {item.itemNo}
+                  </h5>
+                  <button
+                    onClick={() => setVisibleMeasurements(prev => ({
+                      ...prev,
+                      [item.id]: false
+                    }))}
+                    className="text-gray-500 hover:text-gray-700"
+                    title="Hide Measurements"
+                  >
+                    <FontAwesomeIcon icon={faTimes} />
+                  </button>
+                </div>
+                
+                <MeasurementTable 
+                  itemId={item.id} 
+                  token={jwtToken} 
+                  unitLabel={item.smallUnit || "Cu.M."} 
+                  multifloor={parseInt(workOrderInfo.multifloor) === 1}
+                  fkSsrId={parseInt(workOrderInfo.fkSsrId) || 0} 
+                  itemsFromParent={(() => {
+                    const currentSubworkItems = items[subwork.id] || [];
+                    const previousItems = [];
+                    for (const subItem of currentSubworkItems) {
+                      if (subItem.id === item.id) break;
+                      previousItems.push(subItem);
+                    }
+                    return previousItems;
+                  })()}
+                  completedRate={item.completedRate || 0}
+                  onQuantityUpdate={(totalQuantity) => {
+                    setItemTotalQuantities(prev => ({
+                      ...prev,
+                      [item.id]: totalQuantity
+                    }));
+                  }}
+                  onCollapseChange={(isCollapsed) => handleMeasurementCollapseChange(item.id, isCollapsed)}
+                />
+              </div>
+            </td>
+          </tr>
               <tr>
                 
               </tr>
