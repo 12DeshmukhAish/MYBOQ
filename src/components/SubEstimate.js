@@ -894,7 +894,7 @@ const copyMeasurementsForItem = async (originalItemId, newItemId) => {
   
 
   // Fetch existing subworks
- const fetchSubworks = async (reviseId, workOrderId) => {
+const fetchSubworks = async (reviseId, workOrderId) => {
   if (!reviseId || !workOrderId) {
     console.error("Missing reviseId or workOrderId for fetchSubworks", { reviseId, workOrderId });
     return;
@@ -919,11 +919,11 @@ const copyMeasurementsForItem = async (originalItemId, newItemId) => {
       console.log("Subworks loaded:", data);
       setSubworks(data);
       
-      // After getting subworks, fetch items for each subwork
-      const itemPromises = data.map(subwork => fetchItemsForSubwork(subwork.id));
+      // After getting subworks, fetch items and measurements for each subwork
+      const itemPromises = data.map(subwork => fetchItemsWithMeasurements(subwork.id));
       await Promise.all(itemPromises);
       
-      // toast.success(`Loaded ${data.length} subworks`);
+      console.log("All measurements loaded for total calculation");
     } else {
       console.error("Unexpected response format. Expected an array but got:", data);
       toast.error('Failed to load subworks data');
@@ -1444,7 +1444,7 @@ const fetchItemsWithMeasurements = async (subworkId) => {
   try {
     console.log(`Fetching items and measurements for subwork: ${subworkId}`);
 
-    // Fetch all items
+    // Fetch all items for this subwork
     const itemsResponse = await fetch(`${API_BASE_URL}/api/txn-items`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
@@ -1468,26 +1468,50 @@ const fetchItemsWithMeasurements = async (subworkId) => {
         [subworkId]: subworkItems
       }));
 
-      // For each item, fetch its properties and measurements
+      // For each item, fetch its measurements
       const measurementPromises = subworkItems.map(async (item) => {
         try {
-          // Fetch measurements for this item
-          await fetchMeasurementsForItem(item.id);
+          // Fetch measurements for this item using the correct API endpoint
+          const measurementResponse = await fetch(`${API_BASE_URL}/api/txn-items-mts/ByItemId/${item.id}`, {
+            headers: {
+              "Authorization": `Bearer ${jwtToken}`,
+              "Accept": "*/*"
+            }
+          });
+
+          if (!measurementResponse.ok) {
+            console.warn(`Failed to fetch measurements for item ${item.id}`);
+            return [];
+          }
+
+          const measurements = await measurementResponse.json();
           
-          // Fetch item properties if needed
-          await fetchItemProperties(item.id);
-          
-          return item.id;
+          if (Array.isArray(measurements)) {
+            // Calculate total quantity for this item
+            const totalQuantity = measurements.reduce((sum, measurement) => {
+              const quantity = parseFloat(measurement.quantity) || 0;
+              return sum + quantity;
+            }, 0);
+
+            // Update itemTotalQuantities state
+            setItemTotalQuantities(prev => ({
+              ...prev,
+              [item.id]: totalQuantity
+            }));
+
+            console.log(`Item ${item.id} total quantity: ${totalQuantity}`);
+            return measurements;
+          }
+
+          return [];
         } catch (error) {
-          console.error(`Error fetching data for item ${item.id}:`, error);
-          return null;
+          console.error(`Error fetching measurements for item ${item.id}:`, error);
+          return [];
         }
       });
 
       await Promise.all(measurementPromises);
-      
-      // Calculate total quantities for the subwork
-      calculateSubworkTotals(subworkId, subworkItems);
+      console.log(`Measurements loaded for all items in subwork ${subworkId}`);
     }
   } catch (error) {
     console.error(`Error fetching items for subwork ${subworkId}:`, error);
@@ -4588,18 +4612,22 @@ const calculateAllSubworksTotal = () => {
   </div>
   
   {/* Total Amount Section - Add this new section */}
-  <div className="mt-6 pt-4 border-t border-gray-200">
-    <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-      <div className="flex justify-between items-center">
-        <span className="text-base font-medium text-gray-700">
-          Total Amount Before RA (All SubEstimates):
-        </span>
-        <span className="text-2xl font-bold text-blue-600">
-          ₹{calculateAllSubworksTotal().toLocaleString('en-IN')}
-        </span>
-      </div>
+ <div className="mt-6 pt-4 border-t border-gray-200">
+  <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+    <div className="flex justify-between items-center">
+      <span className="text-base font-medium text-gray-700">
+        Total Amount Before RA (All SubEstimates):
+      </span>
+      <span className="text-2xl font-bold text-blue-600">
+        {isLoading ? (
+          <span className="text-gray-500">Loading...</span>
+        ) : (
+          `₹${calculateAllSubworksTotal().toLocaleString('en-IN')}`
+        )}
+      </span>
     </div>
   </div>
+</div>
   
   <Toaster />
 </motion.div>
@@ -4684,9 +4712,13 @@ const calculateAllSubworksTotal = () => {
       <span className="text-sm text-gray-600">
         {(items[subwork.id] || []).length} items
       </span>
-       <span className="text-sm font-medium text-blue-600">
-              Total Amount Before RA: ₹{calculateSubworkTotal(subwork.id).toLocaleString('en-IN')}
-            </span>
+        <span className="text-sm font-medium text-blue-600">
+    {isLoading ? (
+      "Loading total..."
+    ) : (
+      `Total Amount Before RA: ₹${calculateSubworkTotal(subwork.id).toLocaleString('en-IN')}`
+    )}
+  </span>
     </div>
   </div>
   <button
