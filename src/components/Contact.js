@@ -136,7 +136,7 @@ const ContactModal = ({ isOpen = false, onClose }) => {
 
       console.log('Admin email sent successfully:', adminResponse);
 
-      // 2. Send auto-reply email to the user - FIXED PARAMETERS
+      // 2. Send auto-reply email to the user - UPDATED FORMAT
       const autoReplyTemplateParams = {
         to_name: formData.name,
         to_email: formData.email,
@@ -147,34 +147,21 @@ const ContactModal = ({ isOpen = false, onClose }) => {
         ticket_id: newTicketId,
         submission_date: currentDate,
         support_email: 'support@myboq.in',
-        from_name: 'myBOQ Support Team',
-        // FIXED: Use welcome@myboq.in to match your EmailJS template configuration
+        from_name: 'myBOQ',
         reply_to: 'welcome@myboq.in',
-        subject: `Thank you for contacting myBOQ - Your ticket ID: ${newTicketId}`,
-        message: `Dear ${formData.name},
+        subject: `Thank you for contacting myBOQ! [Ticket: ${newTicketId}]`,
+        message: `Hello ${formData.name},
 
-Thank you for contacting myBOQ! We have received your inquiry and our support team will review it shortly.
+Thank you for reaching out to myBOQ! We're thrilled to receive your inquiry and appreciate your interest. Our team is reviewing your message and will get back to you within 24–48 hours.
 
-Your Request Details:
-- Ticket ID: ${newTicketId}
-- Submitted: ${currentDate}
-- Email: ${formData.email}
-- Mobile: ${formData.mobile}
+In the meantime, feel free to explore our platform and learn how we simplify and streamline BOQ estimations for civil engineering projects.
 
-Your Message:
-"${formData.comments}"
+For any follow-up, please use your ticket number: [Ticket: ${newTicketId}].
 
-What happens next:
-• Our support team will review your request
-• We'll respond within 24-48 hours
-• You can reply directly to this email for any follow-up questions
-• For urgent matters, contact us directly at support@myboq.in
-
-Thank you for choosing myBOQ for your construction estimation needs!
+Note: Please do not reply directly to this email. For support, contact us at support@myboq.in.
 
 Best regards,
-myBOQ Support Team
-support@myboq.in`
+myBOQ Team`
       };
 
       console.log('Sending auto-reply email...');
@@ -254,9 +241,9 @@ support@myboq.in`
       {/* Modal Overlay */}
       {modalIsOpen && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 animate-fadeIn">
-          <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto transform transition-all duration-300 animate-slideUp">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg h-auto max-h-[95vh] flex flex-col transform transition-all duration-300 animate-slideUp">
             {/* Modal Header */}
-            <div className="relative bg-gradient-to-r from-blue-600 to-blue-700 text-white p-6 rounded-t-xl">
+            <div className="relative bg-gradient-to-r from-blue-600 to-blue-700 text-white p-6 rounded-t-xl flex-shrink-0">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-3">
                   <div className="bg-white bg-opacity-20 p-2 rounded-lg">
@@ -276,8 +263,8 @@ support@myboq.in`
               </div>
             </div>
 
-            {/* Modal Body */}
-            <div className="p-6">
+            {/* Modal Body - Scrollable Content */}
+            <div className="flex-1 overflow-y-auto p-6">
               {submitStatus === 'success' ? (
                 <div className="text-center py-8 animate-fadeIn">
                   <div className="mx-auto w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4">
@@ -368,16 +355,6 @@ support@myboq.in`
                 </div>
               ) : (
                 <div className="space-y-5">
-                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                    <div className="flex items-center text-blue-800 mb-2">
-                      <Mail size={16} className="mr-2" />
-                      <span className="font-medium">Direct Contact: support@myboq.in</span>
-                    </div>
-                    <p className="text-sm text-blue-700">
-                      Fill out the form below and we'll send you a confirmation email along with our response within 24-48 hours
-                    </p>
-                  </div>
-
                   {/* Form Fields */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
@@ -456,47 +433,48 @@ support@myboq.in`
                       </div>
                     </div>
                   )}
-
-                  {/* Submit Button */}
-                  <button
-                    type="button"
-                    onClick={handleSubmit}
-                    disabled={isSubmitting}
-                    className="w-full bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 disabled:from-blue-400 disabled:to-blue-500 text-white font-semibold py-4 px-6 rounded-lg transition-all duration-200 flex items-center justify-center shadow-lg hover:shadow-xl transform hover:scale-105 disabled:transform-none disabled:shadow-none"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-3"></div>
-                        Sending Emails...
-                      </>
-                    ) : (
-                      <>
-                        <Send size={18} className="mr-2" />
-                        Send to Support Team
-                      </>
-                    )}
-                  </button>
-
-                  {/* Footer */}
-                  <div className="text-center pt-4 border-t border-gray-200">
-                    <div className="text-xs text-gray-600 space-y-1">
-                      <p className="flex items-center justify-center">
-                        <span className="mr-2">🔒</span>
-                        Your information is secure and confidential
-                      </p>
-                      <p className="flex items-center justify-center">
-                        <span className="mr-2">📧</span>
-                        You'll receive a confirmation email instantly
-                      </p>
-                      <p className="flex items-center justify-center">
-                        <span className="mr-2">⏰</span>
-                        Response time: 24-48 hours
-                      </p>
-                    </div>
-                  </div>
                 </div>
               )}
             </div>
+
+            {/* Modal Footer - Fixed at bottom */}
+            {submitStatus !== 'success' && submitStatus !== 'partial_success' && (
+              <div className="flex-shrink-0 p-6 pt-0">
+                {/* Submit Button */}
+                <button
+                  type="button"
+                  onClick={handleSubmit}
+                  disabled={isSubmitting}
+                  className="w-full bg-gradient-to-r from-orange-600 to-orange-700 hover:from-orange-700 hover:to-orange-800 disabled:from-orange-400 disabled:to-orange-500 text-white font-semibold py-4 px-6 rounded-lg transition-all duration-200 flex items-center justify-center shadow-lg hover:shadow-xl transform hover:scale-105 disabled:transform-none disabled:shadow-none"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-3"></div>
+                      Sending Emails...
+                    </>
+                  ) : (
+                    <>
+                      <Send size={18} className="mr-2" />
+                      Send to Support Team
+                    </>
+                  )}
+                </button>
+
+                {/* Footer */}
+                <div className="text-center pt-4 border-t border-gray-200 mt-4">
+                  <div className="text-xs text-gray-600 space-y-1">
+                    <p className="flex items-center justify-center">
+                      <span className="mr-2">🔒</span>
+                      Your information is secure and confidential
+                    </p>
+                    <p className="flex items-center justify-center">
+                      <span className="mr-2">📧</span>
+                      You'll receive a confirmation email instantly
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -525,6 +503,25 @@ support@myboq.in`
 
         .animate-slideUp {
           animation: slideUp 0.4s ease-out;
+        }
+
+        /* Custom scrollbar for modal body */
+        .overflow-y-auto::-webkit-scrollbar {
+          width: 6px;
+        }
+
+        .overflow-y-auto::-webkit-scrollbar-track {
+          background: #f1f1f1;
+          border-radius: 10px;
+        }
+
+        .overflow-y-auto::-webkit-scrollbar-thumb {
+          background: #c1c1c1;
+          border-radius: 10px;
+        }
+
+        .overflow-y-auto::-webkit-scrollbar-thumb:hover {
+          background: #a8a8a8;
         }
       `}</style>
     </div>

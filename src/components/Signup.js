@@ -940,18 +940,20 @@ const handleContinue = async () => {
 
   return (
     <div>
-      <header className="w-full bg-white shadow-sm border-b border-gray-100">
-        <div className="max-w-7xl mx-auto px-6 py-4">
-          <div className="flex items-center">
-            <img 
-              src="/logo.png" 
-              alt="myBOQ Logo" 
-              className="h-10 w-auto mr-3"
-            />
-            <span className="text-2xl font-bold text-gray-800">myBOQ</span>
-          </div>
-        </div>
-      </header>
+     
+ <header className="w-full bg-white shadow-sm border-b border-gray-100">
+  <div className="w-full px-4 py-4">
+    <div className="flex items-center justify-start">
+      <img
+        src="/logo.png"
+        alt="myBOQ Logo"
+        className="h-10 w-auto mr-4 ml-0"
+      />
+      <span className="text-2xl font-bold text-gray-800">myBOQ</span>
+    </div>
+  </div>
+</header>
+
       
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-gray-100 p-6">
         <ToastContainer />
@@ -1651,13 +1653,13 @@ const handleContinue = async () => {
         
        
       </div>
-     <footer className="w-full bg-gray-100 border-t border-gray-200">
+     {/* <footer className="w-full bg-gray-100 border-t border-gray-200">
       <div className="max-w-7xl mx-auto px-6 py-4">
         <div className="text-center text-gray-600 text-sm">
           © {currentYear} SiliconMount Tech Services Pvt. Ltd. All rights reserved.
         </div>
       </div>
-    </footer>
+    </footer> */}
     </div>
   );
 };

@@ -817,13 +817,13 @@ const handleUsernameContinue = async (e) => {
       </div>
       
       {/* Footer */}
-     <footer className="w-full bg-gray-100 border-t border-gray-200">
+     {/* <footer className="w-full bg-gray-100 border-t border-gray-200">
       <div className="max-w-7xl mx-auto px-6 py-4">
         <div className="text-center text-gray-600 text-sm">
           © {currentYear} SiliconMount Tech Services Pvt. Ltd. All rights reserved.
         </div>
       </div>
-    </footer>
+    </footer> */}
     </div>
   );
 };
