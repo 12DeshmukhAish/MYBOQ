@@ -3,17 +3,24 @@ import { useNavigate } from 'react-router-dom';
 import { Menu } from 'lucide-react';
 import { VscBellDot } from "react-icons/vsc";
 import { HiMiniUserCircle } from "react-icons/hi2";
-import { FaBell, FaWallet } from "react-icons/fa";
+import { FaBell, FaWallet, FaSpinner } from "react-icons/fa";
 import { toast } from 'react-toastify';
 
 const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'your-api-base-url';
 
 const Header = () => {
   const [showDropdown, setShowDropdown] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [userFullName, setUserFullName] = useState('');
   const [userName, setUserName] = useState('');
   const [userEmail, setUserEmail] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [notifications, setNotifications] = useState([]);
+  const [notificationCount, setNotificationCount] = useState(0);
+  const [isLoadingNotifications, setIsLoadingNotifications] = useState(false);
+  
   const dropdownRef = useRef(null);
+  const notificationRef = useRef(null);
   const navigate = useNavigate();
 
   // Function to get current user ID from localStorage or JWT token
@@ -81,6 +88,172 @@ const Header = () => {
     }
   };
 
+  // Get work order status function
+  const getWorkOrderStatusQuick = async (workorderId, token) => {
+    if (!token) return 'started';
+
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/workorder-revisions/ByWorkorderId/${workorderId}`,
+        {
+          headers: { Authorization: `Bearer ${token}` }
+        }
+      );
+
+      if (!response.ok) return 'started';
+
+      const revisions = await response.json();
+      const filtered = (revisions || [])
+        .filter(r =>
+          r.deletedFlag !== undefined &&
+          String(r.deletedFlag).toLowerCase() !== "yes" &&
+          !isNaN(parseFloat(r.reviseNumber))
+        );
+
+      // Quick status logic
+      if (filtered.length === 0) return 'started';
+
+      const allCompleted = filtered.every(revision => revision.pdfLocation);
+      if (allCompleted) return 'completed';
+
+      const anyInProgress = filtered.some(revision =>
+        !revision.pdfLocation && (revision.revisionStage === 'in-progress' || revision.revisionStage === 'started')
+      );
+      if (anyInProgress) return 'in-progress';
+
+      return 'started';
+    } catch (err) {
+      return 'started';
+    }
+  };
+
+  // Fetch notifications (work orders)
+  const fetchNotifications = async () => {
+    setIsLoadingNotifications(true);
+    try {
+      const uid = getCurrentUserId();
+      const token = localStorage.getItem('authToken') || localStorage.getItem('token');
+      
+      if (!uid || !token) {
+        setNotifications([]);
+        setNotificationCount(0);
+        return;
+      }
+
+      const response = await fetch(`${API_BASE_URL}/api/workorders/ByUser/${uid}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          toast.error('Session expired. Please login again.');
+          localStorage.clear();
+          navigate('/signin');
+          return;
+        }
+        throw new Error(`Server error: ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      if (!Array.isArray(data)) {
+        throw new Error('Expected array but received: ' + JSON.stringify(data));
+      }
+
+      // Filter and sort by createdDate (newest first)
+      const sorted = data
+        .filter(item => item.deletedFlag === 0)
+        .sort((a, b) => new Date(b.createdDate) - new Date(a.createdDate));
+
+      // Get status for work orders and create notifications
+      const notificationPromises = sorted.slice(0, 5).map(async (record) => {
+        const status = await getWorkOrderStatusQuick(record.id, token);
+        return {
+          id: record.id,
+          title: record.workOrderTitle || `Work Order #${record.id}`,
+          status: status,
+          createdDate: record.createdDate,
+          customerName: record.customerName || 'Unknown Customer',
+          message: getNotificationMessage(status, record.workOrderTitle || `Work Order #${record.id}`)
+        };
+      });
+
+      const notificationData = await Promise.all(notificationPromises);
+      
+      // Count pending notifications (not completed)
+      const pendingCount = notificationData.filter(n => n.status !== 'completed').length;
+      
+      setNotifications(notificationData);
+      setNotificationCount(pendingCount);
+
+    } catch (err) {
+      console.error('Failed to fetch notifications:', err);
+      toast.error('Failed to load notifications');
+    } finally {
+      setIsLoadingNotifications(false);
+    }
+  };
+
+  // Generate notification message based on status
+  const getNotificationMessage = (status, title) => {
+    switch (status) {
+      case 'started':
+        return `${title} - Ready to begin estimate`;
+      case 'in-progress':
+        return `${title} - In progress, complete your estimate`;
+      case 'completed':
+        return `${title} - Estimate completed`;
+      default:
+        return `${title} - Status update available`;
+    }
+  };
+
+  // Get status color
+  const getStatusColor = (status) => {
+    switch (status) {
+      case 'started':
+        return 'text-blue-600 bg-blue-50';
+      case 'in-progress':
+        return 'text-orange-600 bg-orange-50';
+      case 'completed':
+        return 'text-green-600 bg-green-50';
+      default:
+        return 'text-gray-600 bg-gray-50';
+    }
+  };
+
+  // Get status display text
+  const getStatusText = (status) => {
+    switch (status) {
+      case 'started':
+        return 'Not Started';
+      case 'in-progress':
+        return 'In Progress';
+      case 'completed':
+        return 'Completed';
+      default:
+        return 'Unknown';
+    }
+  };
+
+  // Handle notification click
+  const handleNotificationClick = (notification) => {
+    // Navigate to work order detail or estimation page
+    navigate(`/workorder/${notification.id}`);
+    setShowNotifications(false);
+  };
+
+  // Toggle notifications dropdown
+  const toggleNotifications = () => {
+    setShowNotifications(!showNotifications);
+    if (!showNotifications) {
+      fetchNotifications();
+    }
+  };
+
   // Fetch user data from API
   useEffect(() => {
     const fetchUserData = async () => {
@@ -99,14 +272,22 @@ const Header = () => {
         console.log('JWT Token exists:', !!jwtToken);
         
         if (!jwtToken) {
-          // Fallback to localStorage if no token
+          // If no token, fallback to localStorage and show warning
           const storedUserName = localStorage.getItem('userName') || localStorage.getItem('username');
           const storedUserEmail = localStorage.getItem('userEmail') || localStorage.getItem('email');
+          const storedFullName = localStorage.getItem('fullName') || localStorage.getItem('userFullName');
           
           if (storedUserName) setUserName(storedUserName);
           if (storedUserEmail) setUserEmail(storedUserEmail);
+          if (storedFullName) setUserFullName(storedFullName);
           
           setIsLoading(false);
+          
+          toast.warn('Session may have expired. Please login again for updated information.', {
+            position: "top-right",
+            autoClose: 5000,
+            theme: "colored"
+          });
           return;
         }
 
@@ -181,13 +362,15 @@ const Header = () => {
           localStorage.setItem('uid', data.id.toString());
         }
         
-        // Update state with fetched data
-        setUserName(data.username || data.fullName || 'User');
+        // Update state with fetched data - prioritize fullName over username
+        setUserFullName(data.fullName || data.name || '');
+        setUserName(data.username || '');
         setUserEmail(data.email || '');
         
-        // Update localStorage with fresh data
-        localStorage.setItem('userName', data.username || data.fullName || 'User');
-        localStorage.setItem('userEmail', data.email || '');
+        // Update localStorage with fresh data from API
+        if (data.fullName) localStorage.setItem('fullName', data.fullName);
+        if (data.username) localStorage.setItem('userName', data.username);
+        if (data.email) localStorage.setItem('userEmail', data.email);
         
         setIsLoading(false);
         
@@ -198,15 +381,23 @@ const Header = () => {
         // Use fallback data from localStorage
         const storedUserName = localStorage.getItem('userName') || localStorage.getItem('username');
         const storedUserEmail = localStorage.getItem('userEmail') || localStorage.getItem('email');
+        const storedFullName = localStorage.getItem('fullName') || localStorage.getItem('userFullName');
         
-        setUserName(storedUserName || 'User');
+        setUserName(storedUserName || '');
         setUserEmail(storedUserEmail || '');
+        setUserFullName(storedFullName || '');
         
-        // Show toast for API error but don't redirect
+        // Show toast for API error but don't redirect immediately
         if (err.message.includes('Authentication') || err.message.includes('login')) {
-          toast.error('Session expired. Please login again.', {
+          toast.error('Session expired. Please login again for updated information.', {
             position: "top-right",
             autoClose: 5000,
+            theme: "colored"
+          });
+        } else {
+          toast.error('Failed to fetch user data. Using cached information.', {
+            position: "top-right",
+            autoClose: 3000,
             theme: "colored"
           });
         }
@@ -216,11 +407,14 @@ const Header = () => {
     fetchUserData();
   }, []);
 
-  // Close dropdown when clicking outside
+  // Close dropdowns when clicking outside
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setShowDropdown(false);
+      }
+      if (notificationRef.current && !notificationRef.current.contains(event.target)) {
+        setShowNotifications(false);
       }
     };
 
@@ -228,6 +422,18 @@ const Header = () => {
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
+  }, []);
+
+  // Fetch notifications on component mount
+  useEffect(() => {
+    fetchNotifications();
+    
+    // Set up interval to refresh notifications every 5 minutes
+    const interval = setInterval(() => {
+      fetchNotifications();
+    }, 300000); // 5 minutes
+
+    return () => clearInterval(interval);
   }, []);
 
   const toggleDropdown = () => {
@@ -249,6 +455,8 @@ const Header = () => {
       localStorage.removeItem('email');
       localStorage.removeItem('userData');
       localStorage.removeItem('user');
+      localStorage.removeItem('fullName');
+      localStorage.removeItem('userFullName');
       
       // Show success toast
       toast.success('Signed out successfully!', {
@@ -282,11 +490,25 @@ const Header = () => {
     setShowDropdown(false);
   };
 
+  // Function to get display name - prioritize fullName, fallback to username
+  const getDisplayName = () => {
+    if (isLoading) return 'Loading...';
+    
+    // Priority: fullName > username > 'User'
+    if (userFullName && userFullName.trim() !== '') {
+      return userFullName;
+    } else if (userName && userName.trim() !== '') {
+      return userName;
+    } else {
+      return 'User';
+    }
+  };
+
   return (
-    <header className="flex items-center justify-between w-full bg-white px-4 py-2 shadow-sm">
+    <header className="flex items-center justify-between w-full bg-white px-4 py-4 shadow-sm border-b border-gray-200 h-20">
       <div>
         <h1 className="text-xl font-medium">
-          Welcome {isLoading ? 'Loading...' : (userName || 'User')}
+          Welcome {getDisplayName()}
         </h1>
       </div>
 
@@ -297,13 +519,75 @@ const Header = () => {
             <FaWallet className="w-6 h-6 text-gray-800" />
             {/* <span className="font-medium">₹11,225</span> */}
           </div>
-          <div className="mr-2">
-            <div className="relative">
+          
+          {/* Notification Bell */}
+          <div className="mr-2 relative" ref={notificationRef}>
+            <button
+              onClick={toggleNotifications}
+              className="relative p-1 hover:bg-gray-100 rounded-full transition-colors"
+            >
               <FaBell className="w-6 h-6 text-gray-800"/>
-              <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
-                3
-              </span>
-            </div>
+              {notificationCount > 0 && (
+                <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
+                  {notificationCount > 9 ? '9+' : notificationCount}
+                </span>
+              )}
+            </button>
+
+            {/* Notifications Dropdown */}
+            {showNotifications && (
+              <div className="absolute right-0 mt-2 w-80 bg-white rounded-md shadow-lg border border-gray-200 z-20 max-h-96 overflow-y-auto">
+                <div className="p-3 border-b border-gray-200">
+                  <h3 className="font-medium text-gray-900">Notifications</h3>
+                </div>
+                
+                {isLoadingNotifications ? (
+                  <div className="p-4 text-center">
+                    <FaSpinner className="animate-spin mx-auto mb-2 text-gray-500" />
+                    <p className="text-gray-500">Loading notifications...</p>
+                  </div>
+                ) : notifications.length === 0 ? (
+                  <div className="p-4 text-center text-gray-500">
+                    No notifications available
+                  </div>
+                ) : (
+                  <div className="max-h-72 overflow-y-auto">
+                    {notifications.map((notification) => (
+                      <div
+                        key={notification.id}
+                        onClick={() => handleNotificationClick(notification)}
+                        className="p-3 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0"
+                      >
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1">
+                            <p className="text-sm font-medium text-gray-900 truncate">
+                              {notification.title}
+                            </p>
+                            <p className="text-xs text-gray-600 mt-1">
+                              {notification.message}
+                            </p>
+                            <div className="flex items-center justify-between mt-2">
+                              <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(notification.status)}`}>
+                                {getStatusText(notification.status)}
+                              </span>
+                              <span className="text-xs text-gray-500">
+                                {new Date(notification.createdDate).toLocaleDateString()}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                
+                {notifications.length > 0 && (
+                  <div className="p-3 border-t border-gray-200">
+                    
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
         
@@ -319,9 +603,9 @@ const Header = () => {
           {showDropdown && (
             <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg border border-gray-200 z-10">
               <div className="py-1">
-                {userName && (
+                {(userFullName || userName) && (
                   <div className="px-4 py-2 text-sm text-gray-700 border-b border-gray-200">
-                    Signed in as <span className="font-medium">{userName}</span>
+                    Signed in as <span className="font-medium">{userFullName || userName}</span>
                   </div>
                 )}
                 <button 

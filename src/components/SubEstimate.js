@@ -76,7 +76,7 @@ const [fkSsrId, setFkSsrId] = useState(0);
   const [currentSubworkId, setCurrentSubworkId] = useState(null);
   const [isItemLoading, setIsItemLoading] = useState(false);
  const [currentWorkOrderId, setCurrentWorkOrderId] = useState(null); 
- 
+  const [measurementCollapsed, setMeasurementCollapsed] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
   const [itemFormErrors, setItemFormErrors] = useState({});
   const [visibleMeasurements, setVisibleMeasurements] = useState({});
@@ -894,7 +894,7 @@ const copyMeasurementsForItem = async (originalItemId, newItemId) => {
   
 
   // Fetch existing subworks
- const fetchSubworks = async (reviseId, workOrderId) => {
+const fetchSubworks = async (reviseId, workOrderId) => {
   if (!reviseId || !workOrderId) {
     console.error("Missing reviseId or workOrderId for fetchSubworks", { reviseId, workOrderId });
     return;
@@ -919,11 +919,11 @@ const copyMeasurementsForItem = async (originalItemId, newItemId) => {
       console.log("Subworks loaded:", data);
       setSubworks(data);
       
-      // After getting subworks, fetch items for each subwork
-      const itemPromises = data.map(subwork => fetchItemsForSubwork(subwork.id));
+      // After getting subworks, fetch items and measurements for each subwork
+      const itemPromises = data.map(subwork => fetchItemsWithMeasurements(subwork.id));
       await Promise.all(itemPromises);
       
-      // toast.success(`Loaded ${data.length} subworks`);
+      console.log("All measurements loaded for total calculation");
     } else {
       console.error("Unexpected response format. Expected an array but got:", data);
       toast.error('Failed to load subworks data');
@@ -1444,7 +1444,7 @@ const fetchItemsWithMeasurements = async (subworkId) => {
   try {
     console.log(`Fetching items and measurements for subwork: ${subworkId}`);
 
-    // Fetch all items
+    // Fetch all items for this subwork
     const itemsResponse = await fetch(`${API_BASE_URL}/api/txn-items`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
@@ -1468,26 +1468,50 @@ const fetchItemsWithMeasurements = async (subworkId) => {
         [subworkId]: subworkItems
       }));
 
-      // For each item, fetch its properties and measurements
+      // For each item, fetch its measurements
       const measurementPromises = subworkItems.map(async (item) => {
         try {
-          // Fetch measurements for this item
-          await fetchMeasurementsForItem(item.id);
+          // Fetch measurements for this item using the correct API endpoint
+          const measurementResponse = await fetch(`${API_BASE_URL}/api/txn-items-mts/ByItemId/${item.id}`, {
+            headers: {
+              "Authorization": `Bearer ${jwtToken}`,
+              "Accept": "*/*"
+            }
+          });
+
+          if (!measurementResponse.ok) {
+            console.warn(`Failed to fetch measurements for item ${item.id}`);
+            return [];
+          }
+
+          const measurements = await measurementResponse.json();
           
-          // Fetch item properties if needed
-          await fetchItemProperties(item.id);
-          
-          return item.id;
+          if (Array.isArray(measurements)) {
+            // Calculate total quantity for this item
+            const totalQuantity = measurements.reduce((sum, measurement) => {
+              const quantity = parseFloat(measurement.quantity) || 0;
+              return sum + quantity;
+            }, 0);
+
+            // Update itemTotalQuantities state
+            setItemTotalQuantities(prev => ({
+              ...prev,
+              [item.id]: totalQuantity
+            }));
+
+            console.log(`Item ${item.id} total quantity: ${totalQuantity}`);
+            return measurements;
+          }
+
+          return [];
         } catch (error) {
-          console.error(`Error fetching data for item ${item.id}:`, error);
-          return null;
+          console.error(`Error fetching measurements for item ${item.id}:`, error);
+          return [];
         }
       });
 
       await Promise.all(measurementPromises);
-      
-      // Calculate total quantities for the subwork
-      calculateSubworkTotals(subworkId, subworkItems);
+      console.log(`Measurements loaded for all items in subwork ${subworkId}`);
     }
   } catch (error) {
     console.error(`Error fetching items for subwork ${subworkId}:`, error);
@@ -4078,8 +4102,38 @@ const handleItemFieldChange = (field, value, subworkId, selectedOption = null) =
     console.log('Found selected item:', selectedItem);
   }
 
-   if (selectedItem) {
-    // Auto-populate all fields when an item is selected
+  if (selectedItem) {
+    // Check for duplicates BEFORE updating the form (only for new items, not when editing)
+    if (!editingItemId) {
+      const existingItems = items[subworkId] || [];
+      const isDuplicate = existingItems.some(item =>
+        item.itemNo === selectedItem.ssrItemId?.trim()
+      );
+
+      if (isDuplicate) {
+        // Show error message immediately
+        toast.error(`Item "${selectedItem.ssrItemId}" already exists in this subwork`);
+        
+        // Set error state for the itemNo field
+        setItemFormErrors(prev => ({
+          ...prev,
+          itemNo: true
+        }));
+        
+        // Don't update the form with the duplicate item
+        // Just update the specific field that was changed but don't auto-populate
+        setItemForm(prev => ({ 
+          ...prev, 
+          [field]: value,
+          fkSubworkId: subworkId || currentSubworkId || currentSubworkForForm?.id
+        }));
+        
+        console.log('Duplicate item detected, not updating form');
+        return; // Exit early to prevent form population
+      }
+    }
+
+    // Auto-populate all fields when an item is selected (only if not duplicate)
     const updatedForm = {
       ...itemForm,
       itemNo: selectedItem.ssrItemId || '',
@@ -4422,7 +4476,17 @@ useEffect(() => {
     document.removeEventListener('visibilitychange', handleVisibilityChange);
   };
 }, []);
-
+const handleMeasurementCollapseChange = (itemId, isCollapsed) => {
+    setMeasurementCollapsed(isCollapsed);
+    
+    // If measurements are collapsed, automatically collapse this item's visibility
+    if (isCollapsed) {
+      setVisibleMeasurements(prev => ({
+        ...prev,
+        [itemId]: false
+      }));
+    }
+  };
 const calculateSubworkTotal = (subworkId) => {
   const subworkItems = items[subworkId] || [];
   return subworkItems.reduce((total, item) => {
@@ -4548,18 +4612,22 @@ const calculateAllSubworksTotal = () => {
   </div>
   
   {/* Total Amount Section - Add this new section */}
-  <div className="mt-6 pt-4 border-t border-gray-200">
-    <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-      <div className="flex justify-between items-center">
-        <span className="text-base font-medium text-gray-700">
-          Total Amount Before RA (All SubEstimates):
-        </span>
-        <span className="text-2xl font-bold text-blue-600">
-          ₹{calculateAllSubworksTotal().toLocaleString('en-IN')}
-        </span>
-      </div>
+ <div className="mt-6 pt-4 border-t border-gray-200">
+  <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+    <div className="flex justify-between items-center">
+      <span className="text-base font-medium text-gray-700">
+        Total Amount Before RA (All SubEstimates):
+      </span>
+      <span className="text-2xl font-bold text-blue-600">
+        {isLoading ? (
+          <span className="text-gray-500">Loading...</span>
+        ) : (
+          `₹${calculateAllSubworksTotal().toLocaleString('en-IN')}`
+        )}
+      </span>
     </div>
   </div>
+</div>
   
   <Toaster />
 </motion.div>
@@ -4644,9 +4712,13 @@ const calculateAllSubworksTotal = () => {
       <span className="text-sm text-gray-600">
         {(items[subwork.id] || []).length} items
       </span>
-       <span className="text-sm font-medium text-blue-600">
-              Total Amount Before RA: ₹{calculateSubworkTotal(subwork.id).toLocaleString('en-IN')}
-            </span>
+        <span className="text-sm font-medium text-blue-600">
+    {isLoading ? (
+      "Loading total..."
+    ) : (
+      `Total Amount Before RA: ₹${calculateSubworkTotal(subwork.id).toLocaleString('en-IN')}`
+    )}
+  </span>
     </div>
   </div>
   <button
@@ -4751,7 +4823,7 @@ const calculateAllSubworksTotal = () => {
                   minSearchLength={0}
                   disabled={isItemLoading}
                   loading={isItemLoading}
-                  zIndex={1050}
+                  // zIndex={1050}
                 />
               ) : (
                 <span className="font-medium text-gray-800">{item.itemNo}</span>
@@ -4777,7 +4849,7 @@ const calculateAllSubworksTotal = () => {
                   filterUnique={true}
                   disabled={isItemLoading}
                   loading={isItemLoading}
-                  zIndex={1040}
+                  // zIndex={1040}
                 />
               ) : (
                 <span className="text-gray-700">{item.category}</span>
@@ -4803,7 +4875,7 @@ const calculateAllSubworksTotal = () => {
                   filterUnique={true}
                   disabled={isItemLoading}
                   loading={isItemLoading}
-                  zIndex={1030}
+                  // zIndex={1030}
                 />
               ) : (
                 <div className="group relative">
@@ -4887,54 +4959,54 @@ const calculateAllSubworksTotal = () => {
           </tr>
           
           {/* Measurements row - only show if expanded */}
-          {visibleMeasurements[item.id] && (
-            <>
-              <tr>
-                <td colSpan="5">
-                  <div className="p-4 bg-gray-50 border-t">
-                    <div className="flex justify-between items-center mb-3">
-                      <h5 className="text-md font-medium text-gray-700">
-                        Measurements for: {item.itemNo}
-                      </h5>
-                      <button
-                        onClick={() => setVisibleMeasurements(prev => ({
-                          ...prev,
-                          [item.id]: false
-                        }))}
-                        className="text-gray-500 hover:text-gray-700"
-                        title="Hide Measurements"
-                      >
-                        <FontAwesomeIcon icon={faTimes} />
-                      </button>
-                    </div>
-                    
-                    <MeasurementTable 
-                      itemId={item.id} 
-                      token={jwtToken} 
-                      unitLabel={item.smallUnit || "Cu.M."} 
-                      multifloor={parseInt(workOrderInfo.multifloor) === 1}
-  fkSsrId={parseInt(workOrderInfo.fkSsrId) || 0} 
-                      itemsFromParent={(() => {
-                        const currentSubworkItems = items[subwork.id] || [];
-                        const previousItems = [];
-                        for (const subItem of currentSubworkItems) {
-                          if (subItem.id === item.id) break;
-                          previousItems.push(subItem);
-                        }
-                        return previousItems;
-                      })()}
-                      completedRate={item.completedRate || 0}
-                      onQuantityUpdate={(totalQuantity) => {
-                        setItemTotalQuantities(prev => ({
-                          ...prev,
-                          [item.id]: totalQuantity
-                        }));
-                      }}
-                    />
-                  </div>
-                </td>
-              </tr>
-              
+           {visibleMeasurements[item.id] && (
+        <>
+          <tr>
+            <td colSpan="5">
+              <div className="p-4 bg-gray-50 border-t">
+                <div className="flex justify-between items-center mb-3">
+                  <h5 className="text-md font-medium text-gray-700">
+                    Measurements for: {item.itemNo}
+                  </h5>
+                  <button
+                    onClick={() => setVisibleMeasurements(prev => ({
+                      ...prev,
+                      [item.id]: false
+                    }))}
+                    className="text-gray-500 hover:text-gray-700"
+                    title="Hide Measurements"
+                  >
+                    <FontAwesomeIcon icon={faTimes} />
+                  </button>
+                </div>
+                
+                <MeasurementTable 
+                  itemId={item.id} 
+                  token={jwtToken} 
+                  unitLabel={item.smallUnit || "Cu.M."} 
+                  multifloor={parseInt(workOrderInfo.multifloor) === 1}
+                  fkSsrId={parseInt(workOrderInfo.fkSsrId) || 0} 
+                  itemsFromParent={(() => {
+                    const currentSubworkItems = items[subwork.id] || [];
+                    const previousItems = [];
+                    for (const subItem of currentSubworkItems) {
+                      if (subItem.id === item.id) break;
+                      previousItems.push(subItem);
+                    }
+                    return previousItems;
+                  })()}
+                  completedRate={item.completedRate || 0}
+                  onQuantityUpdate={(totalQuantity) => {
+                    setItemTotalQuantities(prev => ({
+                      ...prev,
+                      [item.id]: totalQuantity
+                    }));
+                  }}
+                  onCollapseChange={(isCollapsed) => handleMeasurementCollapseChange(item.id, isCollapsed)}
+                />
+              </div>
+            </td>
+          </tr>
               <tr>
                 
               </tr>

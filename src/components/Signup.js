@@ -297,110 +297,204 @@ const SignupPage = () => {
   };
   
  // Handle continue button click
-  const handleContinue = async () => {
-    if (!validateStep()) return;
+// Handle continue button click
+const handleContinue = async () => {
+  if (!validateStep()) return;
 
-    if (step === 1) {
-      const userName = contactMethod === 'email' ? formData.email : formData.mobile;
-      setLoading(true);
+  if (step === 1) {
+    const userName = contactMethod === 'email' ? formData.email : formData.mobile;
+    setLoading(true);
 
-      try {
-        // Use GET request with query parameter
-        const response = await apiClient.get(`/api/auth/isValidUser?userName=${encodeURIComponent(userName)}`);
+    try {
+      // Use GET request with query parameter
+      const response = await apiClient.get(`/api/auth/isValidUser?userName=${encodeURIComponent(userName)}`);
+      
+      console.log('User validation API Response:', response.data);
+      
+      // Check response data value - handle both number and object responses
+      if (response.data === 1 || 
+          (response.data?.message && response.data.message.toLowerCase().includes('already registered'))) {
+        // User already exists - this is a definitive block
+        const contactType = contactMethod === 'email' ? 'email' : 'mobile number';
+        const errorMsg = `This ${contactType} is already registered.`;
         
-        console.log('User validation API Response:', response.data);
+        setErrors({ [contactMethod]: errorMsg });
         
-        // Check response data value
-        if (response.data === 1) {
-          // User already exists - this is a definitive block
-          const errorMsg = 'This email or mobile is already registered.';
-          setErrors({ [contactMethod]: errorMsg });
-          toast.error('This account already exists. Please try signing in instead.', {
+        // Show toast with redirect option
+        toast.error(
+          `This ${contactType} is already registered. Redirecting to sign-in page...`, 
+          {
+            position: "top-right",
+            autoClose: 3000,
+            style: { background: "#EF4444", color: "#fff" }
+          }
+        );
+        
+        // Redirect to sign-in page after 3 seconds
+        setTimeout(() => {
+          navigate('/signin', { 
+            state: { 
+              prefillData: {
+                userName: userName,
+                contactMethod: contactMethod
+              }
+            }
+          });
+        }, 3000);
+        
+        setUserValidationBypass(false);
+        return; // Exit early to prevent further processing
+        
+      } else if (response.data === 0 || 
+                 (response.data?.message && response.data.message.toLowerCase().includes('user not found'))) {
+        // User does not exist, proceed to next step
+        setStep(step + 1);
+        setErrors({});
+        setUserValidationBypass(false);
+      } else {
+        // Unexpected response - don't proceed, show error
+        console.log('Unexpected response:', response.data);
+        const contactType = contactMethod === 'email' ? 'email' : 'mobile number';
+        setErrors({ [contactMethod]: `Unable to verify ${contactType}. Please try again.` });
+        
+        toast.error(`Unable to verify ${contactType}. Please try again.`, {
+          position: "top-right",
+          autoClose: 4000,
+          style: { background: "#EF4444", color: "#fff" }
+        });
+        
+        setUserValidationBypass(false);
+        return; // Don't proceed to next step
+      }
+      
+    } catch (err) {
+      console.log('User validation API Error:', err.response?.status, err.response?.data);
+      
+      // Handle different error scenarios more conservatively
+      if (err.response?.status === 400) {
+        const errorMessage = err.response?.data?.message || err.response?.data || '';
+        
+        // Check if error message indicates user already exists
+        if (errorMessage.toLowerCase().includes('already exists') || 
+            errorMessage.toLowerCase().includes('already registered') ||
+            errorMessage.toLowerCase().includes('user exists')) {
+          
+          const contactType = contactMethod === 'email' ? 'email' : 'mobile number';
+          setErrors({ [contactMethod]: `This ${contactType} is already registered.` });
+          
+          toast.error(
+            `This ${contactType} is already registered. Redirecting to sign-in page...`, 
+            {
+              position: "top-right",
+              autoClose: 3000,
+              style: { background: "#EF4444", color: "#fff" }
+            }
+          );
+          
+          // Redirect to sign-in page after 3 seconds
+          setTimeout(() => {
+            navigate('/signin', { 
+              state: { 
+                prefillData: {
+                  userName: userName,
+                  contactMethod: contactMethod
+                }
+              }
+            });
+          }, 3000);
+          
+          setUserValidationBypass(false);
+          return; // Exit early
+        }
+        
+        if (errorMessage.toLowerCase().includes('username is not present') || 
+            errorMessage.toLowerCase().includes('not present') ||
+            errorMessage.toLowerCase().includes('user not found') ||
+            errorMessage.toLowerCase().includes('not found')) {
+          // Username not present means user doesn't exist
+          console.log('Username not present, proceeding to next step');
+          setStep(step + 1);
+          setErrors({});
+          setUserValidationBypass(false);
+        } else {
+          // Other 400 error - show error but allow bypass after delay
+          setErrors({ [contactMethod]: errorMessage || 'Error validating user' });
+          toast.error(errorMessage || 'Error checking user availability. You can still proceed.', {
             position: "top-right",
             autoClose: 4000,
             style: { background: "#EF4444", color: "#fff" }
           });
-          setUserValidationBypass(false);
-        } else if (response.data === 0) {
-          // User does not exist, proceed to next step
-          setStep(step + 1);
-          setErrors({});
-          setUserValidationBypass(false);
-        } else {
-          // Unexpected response, proceed with caution
-          console.log('Unexpected response, proceeding to next step');
-          setStep(step + 1);
-          setErrors({});
-          setUserValidationBypass(true); // Mark that we bypassed normal validation
-        }
-        
-      } catch (err) {
-        console.log('User validation API Error:', err.response?.status, err.response?.data);
-        
-        // Handle different error scenarios more conservatively
-        if (err.response?.status === 400) {
-          const errorMessage = err.response?.data?.message || err.response?.data || '';
-          
-          if (errorMessage.toLowerCase().includes('username is not present') || 
-              errorMessage.toLowerCase().includes('not present') ||
-              errorMessage.toLowerCase().includes('user not found') ||
-              errorMessage.toLowerCase().includes('not found')) {
-            // Username not present means user doesn't exist
-            console.log('Username not present, proceeding to next step');
-            setStep(step + 1);
-            setErrors({});
-            setUserValidationBypass(false);
-          } else {
-            // Other 400 error - show error but allow bypass after delay
-            setErrors({ [contactMethod]: errorMessage || 'Error validating user' });
-            toast.error(errorMessage || 'Error checking user availability. You can still proceed.', {
-              position: "top-right",
-              autoClose: 4000,
-              style: { background: "#EF4444", color: "#fff" }
-            });
-            // Allow bypass after showing error
-            setTimeout(() => {
-              if (errors[contactMethod]) {
-                setStep(step + 1);
-                setErrors({});
-                setUserValidationBypass(true);
-              }
-            }, 3000);
-          }
-        } else if (err.response?.status === 404) {
-          // 404 means user not found
-          console.log('User not found (404), proceeding to next step');
-          setStep(step + 1);
-          setErrors({});
-          setUserValidationBypass(false);
-        } else {
-          // For network errors or other issues, allow to proceed after showing warning
-          const errorType = err.code === 'ECONNABORTED' || err.message.includes('timeout') ? 'timeout' : 'network';
-          const errorMsg = errorType === 'timeout' ? 
-            'Request timeout. Please check your connection.' : 
-            'Network error. Please check your connection.';
-          
-          toast.warning(`${errorMsg} Proceeding with signup...`, {
-            position: "top-right",
-            autoClose: 4000,
-            style: { background: "#F59E0B", color: "#fff" }
-          });
-          
-          // Proceed after brief delay
+          // Allow bypass after showing error
           setTimeout(() => {
-            setStep(step + 1);
-            setErrors({});
-            setUserValidationBypass(true);
-          }, 2000);
+            if (errors[contactMethod]) {
+              setStep(step + 1);
+              setErrors({});
+              setUserValidationBypass(true);
+            }
+          }, 3000);
         }
-      } finally {
-        setLoading(false);
+      } else if (err.response?.status === 404) {
+        // 404 means user not found
+        console.log('User not found (404), proceeding to next step');
+        setStep(step + 1);
+        setErrors({});
+        setUserValidationBypass(false);
+      } else if (err.response?.status === 409) {
+        // 409 typically means conflict/user already exists
+        const contactType = contactMethod === 'email' ? 'email' : 'mobile number';
+        setErrors({ [contactMethod]: `This ${contactType} is already registered.` });
+        
+        toast.error(
+          `This ${contactType} is already registered. Redirecting to sign-in page...`, 
+          {
+            position: "top-right",
+            autoClose: 3000,
+            style: { background: "#EF4444", color: "#fff" }
+          }
+        );
+        
+        // Redirect to sign-in page after 3 seconds
+        setTimeout(() => {
+          navigate('/signin', { 
+            state: { 
+              prefillData: {
+                userName: userName,
+                contactMethod: contactMethod
+              }
+            }
+          });
+        }, 3000);
+        
+        setUserValidationBypass(false);
+        return; // Exit early
+      } else {
+        // For network errors or other issues, allow to proceed after showing warning
+        const errorType = err.code === 'ECONNABORTED' || err.message.includes('timeout') ? 'timeout' : 'network';
+        const errorMsg = errorType === 'timeout' ? 
+          'Request timeout. Please check your connection.' : 
+          'Network error. Please check your connection.';
+        
+        toast.warning(`${errorMsg} Proceeding with signup...`, {
+          position: "top-right",
+          autoClose: 4000,
+          style: { background: "#F59E0B", color: "#fff" }
+        });
+        
+        // Proceed after brief delay
+        setTimeout(() => {
+          setStep(step + 1);
+          setErrors({});
+          setUserValidationBypass(true);
+        }, 2000);
       }
-    } else {
-      // For other steps, just proceed
-      setStep(step + 1);
+    } finally {
+      setLoading(false);
     }
-  };
+  } else {
+    // For other steps, just proceed
+    setStep(step + 1);
+  }
+};
   
   
   
@@ -846,18 +940,20 @@ const SignupPage = () => {
 
   return (
     <div>
-      <header className="w-full bg-white shadow-sm border-b border-gray-100">
-        <div className="max-w-7xl mx-auto px-6 py-4">
-          <div className="flex items-center">
-            <img 
-              src="/logo.png" 
-              alt="myBOQ Logo" 
-              className="h-10 w-auto mr-3"
-            />
-            <span className="text-2xl font-bold text-gray-800">myBOQ</span>
-          </div>
-        </div>
-      </header>
+     
+ <header className="w-full bg-white shadow-sm border-b border-gray-100">
+  <div className="w-full px-4 py-4">
+    <div className="flex items-center justify-start">
+      <img
+        src="/logo.png"
+        alt="myBOQ Logo"
+        className="h-10 w-auto mr-4 ml-0"
+      />
+      <span className="text-2xl font-bold text-gray-800">myBOQ</span>
+    </div>
+  </div>
+</header>
+
       
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-gray-100 p-6">
         <ToastContainer />
@@ -1557,13 +1653,13 @@ const SignupPage = () => {
         
        
       </div>
-     <footer className="w-full bg-gray-100 border-t border-gray-200">
+     {/* <footer className="w-full bg-gray-100 border-t border-gray-200">
       <div className="max-w-7xl mx-auto px-6 py-4">
         <div className="text-center text-gray-600 text-sm">
           © {currentYear} SiliconMount Tech Services Pvt. Ltd. All rights reserved.
         </div>
       </div>
-    </footer>
+    </footer> */}
     </div>
   );
 };

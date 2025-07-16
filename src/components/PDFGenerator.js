@@ -578,6 +578,115 @@ const generateAbstractPDF = () => {
     toast.error(`Failed to generate PDF: ${err.message}`);
   }
 };
+const safeLocalStorageSet = (key, value) => {
+  try {
+    const stringValue = JSON.stringify(value);
+    
+    // Check if the value is too large (roughly 4MB limit to be safe)
+    if (stringValue.length > 4 * 1024 * 1024) {
+      console.warn(`Data for key '${key}' is too large for localStorage (${stringValue.length} bytes)`);
+      
+      // If it's coverPageData, try to compress by removing/reducing the logo
+      if (key === 'coverPageData' && value.companyLogo) {
+        const compressedValue = {
+          ...value,
+          companyLogo: null // Remove logo to save space
+        };
+        const compressedString = JSON.stringify(compressedValue);
+        
+        if (compressedString.length <= 4 * 1024 * 1024) {
+          localStorage.setItem(key, compressedString);
+          console.log(`Stored compressed data for key '${key}' (logo removed)`);
+          return true;
+        }
+      }
+      
+      // If still too large, store only essential data
+      if (key === 'constructionEstimate') {
+        const essentialData = {
+          grandTotal: value.grandTotal || 0,
+          workOrderId: value.workOrderId,
+          workName: value.workName,
+          area: value.area,
+          ssr: value.ssr,
+          items: value.items,
+          revisionNumber: value.revisionNumber
+        };
+        localStorage.setItem(key, JSON.stringify(essentialData));
+        console.log(`Stored essential data for key '${key}'`);
+        return true;
+      }
+      
+      return false;
+    }
+    
+    localStorage.setItem(key, stringValue);
+    return true;
+  } catch (error) {
+    if (error.name === 'QuotaExceededError') {
+      console.warn(`localStorage quota exceeded for key '${key}'. Attempting cleanup...`);
+      
+      // Try to free up space by removing old or less important data
+      const keysToClean = ['tempData', 'cache', 'logs', 'oldMeasurements'];
+      keysToClean.forEach(cleanKey => {
+        if (localStorage.getItem(cleanKey)) {
+          localStorage.removeItem(cleanKey);
+          console.log(`Removed ${cleanKey} from localStorage`);
+        }
+      });
+      
+      // Try storing again with essential data only
+      try {
+        if (typeof value === 'object' && value !== null) {
+          const essentialValue = extractEssentialData(key, value);
+          localStorage.setItem(key, JSON.stringify(essentialValue));
+          console.log(`Stored essential data for key '${key}' after cleanup`);
+          return true;
+        }
+      } catch (retryError) {
+        console.error(`Failed to store even essential data for key '${key}':`, retryError);
+        return false;
+      }
+    } else {
+      console.error(`Error storing data for key '${key}':`, error);
+      return false;
+    }
+  }
+};
+const extractEssentialData = (key, value) => {
+  switch (key) {
+    case 'constructionEstimate':
+      return {
+        grandTotal: value.grandTotal || 0,
+        workOrderId: value.workOrderId,
+        workName: value.workName,
+        area: value.area,
+        ssr: value.ssr,
+        items: value.items,
+        revisionNumber: value.revisionNumber
+      };
+    case 'coverPageData':
+      return {
+        workName: value.workName,
+        estimateCost: value.estimateCost,
+        year: value.year,
+        // Remove logo and other large data
+        companyLogo: null
+      };
+    default:
+      return value;
+  }
+};
+const safeLocalStorageGet = (key, defaultValue = null) => {
+  try {
+    const item = localStorage.getItem(key);
+    if (item === null) return defaultValue;
+    return JSON.parse(item);
+  } catch (error) {
+    console.error(`Error parsing localStorage data for key '${key}':`, error);
+    return defaultValue;
+  }
+};
 const uploadPDFToServer = async (pdfBlob, fileName) => {
   try {
     setIsUploading(true);
@@ -734,6 +843,7 @@ const triggerDownload = (blob, fileName) => {
   }
 };
 // Fixed generateAbstractPDFBlob function with correct formatting and centering
+// Fixed generateAbstractPDFBlob function with proper signature management and page numbers
 const generateAbstractPDFBlob = async () => {
   try {
     // Load auxiliary works and GST from localStorage
@@ -796,6 +906,19 @@ const generateAbstractPDFBlob = async () => {
     const AbstractDocument = () => (
       <Document>
         <Page size="A4" style={{ padding: 30, fontSize: 10, fontFamily: 'Helvetica' }}>
+          {/* Page Number - Bottom Center */}
+          <Text style={{ 
+            position: 'absolute', 
+            bottom: 30, 
+            left: 0,
+            right: 0,
+            textAlign: 'center',
+            fontSize: 9, 
+            color: '#666' 
+          }} 
+          render={({ pageNumber }) => `${pageNumber}`} 
+          fixed />
+          
           <View style={{ textAlign: 'center', marginBottom: 20 }}>
             <Text style={{ fontSize: 18, fontWeight: 'bold' }}>ABSTRACT </Text>
             {nameOfWork && (
@@ -806,12 +929,10 @@ const generateAbstractPDFBlob = async () => {
           </View>
           
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 15 }}>
-            {/* <Text>Work Order ID: {workOrderId || 'N/A'}</Text> */}
-            {/* <Text>Revision: {revisionNumber || '1.0'}</Text> */}
             <Text>Date: {new Date().toLocaleDateString('en-IN')}</Text>
           </View>
           
-          <View style={{ border: '1pt solid #000' }}>
+          <View style={{ border: '1pt solid #000', marginBottom: 30 }}>
             {/* Table Header */}
             <View style={{ 
               flexDirection: 'row', 
@@ -1042,12 +1163,17 @@ const generateAbstractPDFBlob = async () => {
             </View>
           </View>
           
-          {/* Fixed signature section with proper centering */}
+          {/* Signature section with better spacing management */}
           <View style={{ 
             flexDirection: 'row', 
             justifyContent: 'space-between', 
-            marginTop: 50,
-            paddingHorizontal: 40
+            marginTop: 25,
+            paddingHorizontal: 40,
+            position: 'absolute',
+            bottom: 60, // Positioned above page number
+            left: 30,
+            right: 30,
+            width: '100%'
           }}>
             <View style={{ 
               alignItems: 'center',
@@ -1055,9 +1181,9 @@ const generateAbstractPDFBlob = async () => {
             }}>
               <View style={{ 
                 borderBottom: '1pt solid #000', 
-                height: 50, 
+                height: 40, // Reduced from 50 to 40
                 width: 150,
-                marginBottom: 8 
+                marginBottom: 6 // Reduced from 8 to 6
               }}></View>
               <Text style={{ 
                 fontWeight: 'bold', 
@@ -1068,7 +1194,7 @@ const generateAbstractPDFBlob = async () => {
                 <Text style={{ 
                   fontSize: 9,
                   textAlign: 'center',
-                  marginTop: 3
+                  marginTop: 2 // Reduced from 3 to 2
                 }}>{signatures.preparedBy}</Text>
               )}
             </View>
@@ -1079,9 +1205,9 @@ const generateAbstractPDFBlob = async () => {
             }}>
               <View style={{ 
                 borderBottom: '1pt solid #000', 
-                height: 50, 
+                height: 40, // Reduced from 50 to 40
                 width: 150,
-                marginBottom: 8 
+                marginBottom: 6 // Reduced from 8 to 6
               }}></View>
               <Text style={{ 
                 fontWeight: 'bold', 
@@ -1092,7 +1218,7 @@ const generateAbstractPDFBlob = async () => {
                 <Text style={{ 
                   fontSize: 9,
                   textAlign: 'center',
-                  marginTop: 3
+                  marginTop: 2 // Reduced from 3 to 2
                 }}>{signatures.checkedBy}</Text>
               )}
             </View>
@@ -1403,54 +1529,58 @@ const refreshAllData = async () => {
     const latestGrandTotal = fetchLatestGrandTotal();
     console.log("Latest grand total fetched:", latestGrandTotal);
     
-    const savedCoverPageData = localStorage.getItem('coverPageData');
+    const savedCoverPageData = safeLocalStorageGet('coverPageData');
     if (savedCoverPageData) {
-      const coverPageData = JSON.parse(savedCoverPageData);
-      
-      if (coverPageData.estimateCost && coverPageData.workName) {
-        console.log("Using saved cover page data:", coverPageData);
+      if (savedCoverPageData.estimateCost && savedCoverPageData.workName) {
+        console.log("Using saved cover page data:", savedCoverPageData);
         
-        // Handle company logo if it's base64
-        let processedLogo = coverPageData.companyLogo;
+        // Handle company logo if it exists (but don't store it if it's too large)
+        let processedLogo = savedCoverPageData.companyLogo;
         if (processedLogo && typeof processedLogo === 'string' && processedLogo.startsWith('data:')) {
-          try {
-            // Keep as base64 string for React PDF
-            processedLogo = coverPageData.companyLogo;
-          } catch (logoError) {
-            console.warn('Error processing logo:', logoError);
+          // Check if logo is reasonable size (under 1MB)
+          if (processedLogo.length > 1024 * 1024) {
+            console.warn('Company logo is too large, removing from storage');
             processedLogo = null;
           }
         }
         
         const constructionEstimateData = {
-          grandTotal: latestGrandTotal || parseFloat(coverPageData.estimateCost) || 0,
+          grandTotal: latestGrandTotal || parseFloat(savedCoverPageData.estimateCost) || 0,
           workOrderId: workInfo.workOrderId,
-          workName: coverPageData.workName,
+          workName: savedCoverPageData.workName,
           area: workInfo.area || '900',
-          ssr: coverPageData.year || workInfo.ssr || '',
+          ssr: savedCoverPageData.year || workInfo.ssr || '',
           items: items.length,
           revisionNumber: workInfo.revisionNumber,
           coverPageData: {
-            ...coverPageData,
+            ...savedCoverPageData,
             companyLogo: processedLogo,
-            estimateCost: latestGrandTotal || parseFloat(coverPageData.estimateCost) || 0
+            estimateCost: latestGrandTotal || parseFloat(savedCoverPageData.estimateCost) || 0
           }
         };
         
         setConstructionEstimate(constructionEstimateData);
-        localStorage.setItem("constructionEstimate", JSON.stringify(constructionEstimateData));
         
-        // Update the coverPageData with latest grand total
+        // Use safe storage method
+        const storedSuccessfully = safeLocalStorageSet("constructionEstimate", constructionEstimateData);
+        if (!storedSuccessfully) {
+          console.warn("Failed to store construction estimate data, but continuing with in-memory data");
+        }
+        
+        // Update the coverPageData with latest grand total (without logo if too large)
         const updatedCoverPageData = {
-          ...coverPageData,
-          estimateCost: latestGrandTotal || parseFloat(coverPageData.estimateCost) || 0
+          ...savedCoverPageData,
+          companyLogo: processedLogo,
+          estimateCost: latestGrandTotal || parseFloat(savedCoverPageData.estimateCost) || 0
         };
-        localStorage.setItem('coverPageData', JSON.stringify(updatedCoverPageData));
         
-        localStorage.setItem("abstractWorkName", coverPageData.workName);
-        localStorage.setItem("abstractWorkOrderId", workInfo.workOrderId);
-        localStorage.setItem("abstractArea", workInfo.area || "900");
-        localStorage.setItem("abstractSSR", coverPageData.year || workInfo.ssr || "");
+        safeLocalStorageSet('coverPageData', updatedCoverPageData);
+        
+        // Store minimal required data
+        safeLocalStorageSet("abstractWorkName", savedCoverPageData.workName);
+        safeLocalStorageSet("abstractWorkOrderId", workInfo.workOrderId);
+        safeLocalStorageSet("abstractArea", workInfo.area || "900");
+        safeLocalStorageSet("abstractSSR", savedCoverPageData.year || workInfo.ssr || "");
         
         return constructionEstimateData;
       }
@@ -1464,7 +1594,7 @@ const refreshAllData = async () => {
           grandTotal: latestGrandTotal
         };
         setConstructionEstimate(updatedEstimate);
-        localStorage.setItem("constructionEstimate", JSON.stringify(updatedEstimate));
+        safeLocalStorageSet("constructionEstimate", updatedEstimate);
         return updatedEstimate;
       }
       return constructionEstimate;
@@ -1495,20 +1625,40 @@ const refreshAllData = async () => {
     };
     
     setConstructionEstimate(newConstructionEstimate);
-    localStorage.setItem("constructionEstimate", JSON.stringify(newConstructionEstimate));
+    safeLocalStorageSet("constructionEstimate", newConstructionEstimate);
     
-    localStorage.setItem("abstractWorkName", workInfo.nameOfWork);
-    localStorage.setItem("abstractWorkOrderId", workInfo.workOrderId);
-    localStorage.setItem("abstractArea", workInfo.area || "900");
-    localStorage.setItem("abstractSSR", workInfo.ssr || "");
+    // Store minimal required data
+    safeLocalStorageSet("abstractWorkName", workInfo.nameOfWork);
+    safeLocalStorageSet("abstractWorkOrderId", workInfo.workOrderId);
+    safeLocalStorageSet("abstractArea", workInfo.area || "900");
+    safeLocalStorageSet("abstractSSR", workInfo.ssr || "");
     
     return newConstructionEstimate;
   } catch (error) {
     console.error("Error ensuring cover page data:", error);
+    
+    // If localStorage is completely full, try to work with in-memory data only
+    if (error.name === 'QuotaExceededError') {
+      console.warn("localStorage quota exceeded, working with in-memory data only");
+      
+      const latestGrandTotal = fetchLatestGrandTotal();
+      const inMemoryEstimate = {
+        grandTotal: latestGrandTotal || 0,
+        workOrderId: workInfo.workOrderId,
+        workName: workInfo.nameOfWork,
+        area: workInfo.area || '900',
+        ssr: workInfo.ssr || '',
+        items: items.length,
+        revisionNumber: workInfo.revisionNumber
+      };
+      
+      setConstructionEstimate(inMemoryEstimate);
+      return inMemoryEstimate;
+    }
+    
     throw new Error(`Failed to prepare cover page data: ${error.message}`);
   }
-};
-const generateCombinedPDF = async () => {
+};const generateCombinedPDF = async () => {
   let loadingToast;
   
   try {
@@ -1520,7 +1670,26 @@ const generateCombinedPDF = async () => {
     
     // IMPORTANT: Ensure cover page data is updated with latest grand total
     console.log('Ensuring cover page data is updated...');
-    await ensureCoverPageData();
+    
+    let coverPageData;
+    try {
+      coverPageData = await ensureCoverPageData();
+    } catch (coverError) {
+      console.warn('Cover page data preparation failed, using fallback:', coverError);
+      
+      // Fallback: use minimal data from workInfo
+      const latestGrandTotal = fetchLatestGrandTotal();
+      coverPageData = {
+        grandTotal: latestGrandTotal || 0,
+        workOrderId: workInfo.workOrderId,
+        workName: workInfo.nameOfWork,
+        area: workInfo.area || '900',
+        ssr: workInfo.ssr || '',
+        items: items.length,
+        revisionNumber: workInfo.revisionNumber
+      };
+      setConstructionEstimate(coverPageData);
+    }
     
     // Wait for state updates to complete
     await new Promise(resolve => setTimeout(resolve, 300));
@@ -1633,13 +1802,60 @@ const generateCombinedPDF = async () => {
     }
     console.error("Error in generateCombinedPDF:", error);
     
-    if (error.message.includes('Buffer.isBuffer')) {
+    if (error.name === 'QuotaExceededError') {
+      toast.error('Storage quota exceeded. Please clear your browser cache and try again.');
+    } else if (error.message.includes('Buffer.isBuffer')) {
       toast.error('PDF generation failed due to browser compatibility. Please try refreshing the page.');
     } else if (error.message.includes('network') || error.message.includes('fetch')) {
       toast.error('Network error during PDF upload. Please check your connection.');
     } else {
       toast.error(`PDF generation failed: ${error.message}`);
     }
+  }
+};
+const clearLocalStorageIfNeeded = () => {
+  try {
+    // Calculate approximate localStorage usage
+    let totalSize = 0;
+    for (let key in localStorage) {
+      if (localStorage.hasOwnProperty(key)) {
+        totalSize += localStorage[key].length;
+      }
+    }
+    
+    // If usage is > 4MB, clear non-essential data
+    if (totalSize > 4 * 1024 * 1024) {
+      console.log('localStorage usage high, clearing non-essential data...');
+      
+      const nonEssentialKeys = ['tempData', 'cache', 'logs', 'oldMeasurements', 'backup'];
+      nonEssentialKeys.forEach(key => {
+        if (localStorage.getItem(key)) {
+          localStorage.removeItem(key);
+          console.log(`Removed ${key} from localStorage`);
+        }
+      });
+      
+      toast.info('Cleared cache to free up storage space');
+    }
+  } catch (error) {
+    console.error('Error checking localStorage usage:', error);
+  }
+};
+const prepareForPDFGeneration = async () => {
+  try {
+    // Clear localStorage if needed
+    clearLocalStorageIfNeeded();
+    
+    // Refresh data
+    await refreshAllData();
+    
+    // Ensure cover page data is ready
+    await ensureCoverPageData();
+    
+    return true;
+  } catch (error) {
+    console.error('Error preparing for PDF generation:', error);
+    return false;
   }
 };
 const generateSimpleCoverPageBlob = async () => {
@@ -1739,26 +1955,62 @@ const fetchLatestGrandTotal = () => {
     return 0;
   }
 };
+
 // 8. Helper function to generate cover page blob
 const generateCoverPageBlob = async () => {
   try {
-    // Get the absolute latest grand total at the moment of generation
-    const currentGrandTotal = fetchLatestGrandTotal();
-    console.log('Current grand total for cover page:', currentGrandTotal);
-    
+    // Check if cover page data has been properly generated/saved
     const savedCoverPageData = localStorage.getItem('coverPageData');
     let coverPageData = {};
+    let hasGeneratedData = false;
     
     if (savedCoverPageData) {
       try {
         coverPageData = JSON.parse(savedCoverPageData);
-        // Update the estimate cost with current grand total
-        coverPageData.estimateCost = currentGrandTotal;
+        // Check if the cover page has actual user-generated content
+        hasGeneratedData = !!(
+          coverPageData.companyName && 
+          coverPageData.companyName !== 'Company Name Not Set' &&
+          coverPageData.clientName && 
+          coverPageData.clientName !== 'Client Name Not Set' &&
+          coverPageData.workName && 
+          coverPageData.workName !== 'Work Name Not Set'
+        );
       } catch (parseError) {
         console.error("Error parsing cover page data:", parseError);
         coverPageData = {};
+        hasGeneratedData = false;
       }
     }
+
+    // If cover page is selected but not generated, return a blank page
+    if (!hasGeneratedData) {
+      console.log('Cover page selected but not generated - creating blank page');
+      
+      const { Document, Page, pdf } = require('@react-pdf/renderer');
+      const React = require('react');
+      
+      const BlankCoverPageDocument = () => {
+        return React.createElement(Document, null,
+          React.createElement(Page, { 
+            size: "A4", 
+            style: { padding: 40, fontSize: 12, fontFamily: 'Helvetica' } 
+          },
+            // Completely blank page - no content
+            React.createElement('div', { style: { height: '100%', width: '100%' } })
+          )
+        );
+      };
+      
+      return await pdf(React.createElement(BlankCoverPageDocument)).toBlob();
+    }
+
+    // Get the absolute latest grand total at the moment of generation
+    const currentGrandTotal = fetchLatestGrandTotal();
+    console.log('Current grand total for cover page:', currentGrandTotal);
+    
+    // Update the estimate cost with current grand total
+    coverPageData.estimateCost = currentGrandTotal;
 
     // Use the current grand total as the primary estimate cost
     let estimateCost = currentGrandTotal;
@@ -2010,47 +2262,26 @@ const generateCoverPageBlob = async () => {
   } catch (error) {
     console.error("Error generating cover page:", error);
     
-    // Ultimate fallback - create a very basic cover page without any complex components
+    // Ultimate fallback - create a blank page
     try {
-      const estimateCost = fetchLatestGrandTotal();
-      const { Document, Page, Text, View, pdf } = require('@react-pdf/renderer');
+      const { Document, Page, pdf } = require('@react-pdf/renderer');
       const React = require('react');
       
-      const BasicCoverPageDocument = () => {
+      const BlankFallbackDocument = () => {
         return React.createElement(Document, null,
           React.createElement(Page, { 
             size: "A4", 
             style: { padding: 40, fontSize: 12, fontFamily: 'Helvetica' } 
           },
-            React.createElement(View, { 
-              style: { alignItems: 'center', marginTop: 100 } 
-            },
-              React.createElement(Text, { 
-                style: { fontSize: 24, fontWeight: 'bold', marginBottom: 30 } 
-              }, "ESTIMATE COVER PAGE"),
-              React.createElement(Text, { 
-                style: { fontSize: 16, marginBottom: 20 } 
-              }, `Work: ${workInfo.nameOfWork || 'Work Name Not Set'}`),
-              React.createElement(Text, { 
-                style: { fontSize: 16, marginBottom: 20 } 
-              }, `Work Order ID: ${workInfo.workOrderId || 'WO-001'}`),
-              React.createElement(Text, { 
-                style: { fontSize: 16, marginBottom: 20 } 
-              }, `Revision: ${workInfo.revisionNumber || '1'}`),
-              React.createElement(Text, { 
-                style: { fontSize: 16, marginBottom: 20 } 
-              }, `Estimate Cost: ₹${estimateCost.toLocaleString('en-IN')}`),
-              React.createElement(Text, { 
-                style: { fontSize: 14 } 
-              }, `Date: ${new Date().toLocaleDateString('en-IN')}`)
-            )
+            // Completely blank page - no content
+            React.createElement('div', { style: { height: '100%', width: '100%' } })
           )
         );
       };
       
-      return await pdf(React.createElement(BasicCoverPageDocument)).toBlob();
+      return await pdf(React.createElement(BlankFallbackDocument)).toBlob();
     } catch (fallbackError) {
-      console.error("Fallback cover page generation also failed:", fallbackError);
+      console.error("Blank page generation also failed:", fallbackError);
       throw new Error(`Cover page generation failed: ${fallbackError.message}`);
     }
   }

@@ -1497,7 +1497,7 @@ const PreviewModal = () => {
             </tr>
             
             {/* Add Auxiliary Work Button Row */}
-            <tr>
+            {/* <tr>
               <td colSpan="7" className="border border-gray-300 p-2">
                 <div className="flex justify-start">
                   <button
@@ -1509,10 +1509,10 @@ const PreviewModal = () => {
                   </button>
                 </div>
               </td>
-            </tr>
+            </tr> */}
             
             {/* Auxiliary Works Input Fields */}
-            {auxiliaryWorks.map((aux, index) => (
+              {auxiliaryWorks.map((aux, index) => (
   <tr key={`aux-input-${index}`}>
     <td colSpan="7" className="border border-gray-300 p-2">
       <div className="bg-gray-50 p-3 rounded">
@@ -1584,7 +1584,7 @@ const PreviewModal = () => {
           </button>
         </div>
         
-        {aux.description === 'Other' && (
+         {aux.description === 'Other' && (
           <input
             type="text"
             placeholder="Enter custom description"
@@ -1660,6 +1660,19 @@ const PreviewModal = () => {
     </td>
   </tr>
 ))}
+<tr>
+              <td colSpan="7" className="border border-gray-300 p-2">
+                <div className="flex justify-start">
+                  <button
+                    onClick={addAuxiliaryWork}
+                    className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 rounded text-sm"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Add Auxiliary Work(B)
+                  </button>
+                </div>
+              </td>
+            </tr>
             {/* GST Row */}
             <tr>
               <td colSpan="6" className="border border-gray-300 p-2 text-right">
