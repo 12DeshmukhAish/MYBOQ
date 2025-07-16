@@ -4823,7 +4823,7 @@ const calculateAllSubworksTotal = () => {
                   minSearchLength={0}
                   disabled={isItemLoading}
                   loading={isItemLoading}
-                  zIndex={1050}
+                  // zIndex={1050}
                 />
               ) : (
                 <span className="font-medium text-gray-800">{item.itemNo}</span>
@@ -4849,7 +4849,7 @@ const calculateAllSubworksTotal = () => {
                   filterUnique={true}
                   disabled={isItemLoading}
                   loading={isItemLoading}
-                  zIndex={1040}
+                  // zIndex={1040}
                 />
               ) : (
                 <span className="text-gray-700">{item.category}</span>
@@ -4875,7 +4875,7 @@ const calculateAllSubworksTotal = () => {
                   filterUnique={true}
                   disabled={isItemLoading}
                   loading={isItemLoading}
-                  zIndex={1030}
+                  // zIndex={1030}
                 />
               ) : (
                 <div className="group relative">
