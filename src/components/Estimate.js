@@ -17,8 +17,14 @@ const EstimateForm = () => {
   const [selectedDept, setSelectedDept] = useState('');
   const [selectedSSR, setSelectedSSR] = useState('');
   const [selectedChapter, setSelectedChapter] = useState('');
-  const [selectedArea, setSelectedArea] = useState('General Area');
+const [selectedArea, setSelectedArea] = useState('');
   const [areaPercentage, setAreaPercentage] = useState('0');
+  const [areas, setAreas] = useState([
+    { value: "", label: "Select Area", percentage: "0" }
+  ]);
+const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
   const [workOrderId, setWorkOrderId] = useState('');
    const [isContactModalOpen, setIsContactModalOpen] = useState(false);
   const [preparedBySignature, setPreparedBySignature] = useState("");
@@ -64,32 +70,78 @@ const userId = localStorage.getItem("Id") ;
     { value: "SSR 2022-23", label: "SSR 2022-23" }
   ];
 
-  const areas = [
-    { value: "", label: "Select Area", percentage: "0" },
-    { value: "Corporation Area", label: "Corporation Area", percentage: "0" },
-    { value: "Muncipal Council Area", label: "Muncipal Council Area", percentage: "0" },
-    { value: "For Mumbai/Brahan Mumbai", label: "For Mumbai/Brahan Mumbai", percentage: "0" },
-    { value: "Sugarcane Factory Area (Within 10 KM radius)", label: "Sugarcane Factory Area (Within 10 KM radius)", percentage: "5" },
-    { value: "Notified Tribal Areas", label: "Notified Tribal Areas", percentage: "0" },
-    { value: "Hilly Areas", label: "Hilly Areas", percentage: "0" },
-    { value: "Inaccessible Areas", label: "Inaccessible Areas", percentage: "0" },
-    { value: "Inside Premises of Central Jail", label: "Inside Premises of Central Jail", percentage: "0" },
-    { value: "Mental Hospital", label: "Mental Hospital", percentage: "0" },
-    { value: "Raj Bhawan", label: "Raj Bhawan", percentage: "0" },
-    { value: "Yerawada Printing Presses", label: "Yerawada Printing Presses", percentage: "15" },
-    { value: "Tiger Project Area in Maleghat", label: "Tiger Project Area in Maleghat", percentage: "20" },
-    { value: "Coal / Lime Mining Area", label: "Coal / Lime Mining Area", percentage: "0" },
-    { value: "Naxelite Affected Area", label: "Naxelite Affected Area", percentage: "10" },
-    { value: "Metropolitan areas notified by UDD excluding Municipal Corporation and Council areas", label: "Metropolitan areas notified by UDD excluding Municipal Corporation and Council areas", percentage: "0" },
-    { value: "General Area", label: "General Area", percentage: "0" },
-    { value: "abcs", label: "abcs", percentage: "5" }
-  ];
+  
 
   useEffect(() => {
     if (selectedState) {
       generateCustomID();
     }
   }, [selectedState]);
+    useEffect(() => {
+    const fetchAreas = async () => {
+      try {
+        setLoading(true);
+        const fkSsrId = 1; // You can make this dynamic based on your needs
+        
+        const response = await fetch(`${API_BASE_URL}/api/geo-specific-areas/BySsrId/${fkSsrId}`, {
+          method: 'GET',
+          headers: {
+            "Authorization": `Bearer ${jwtToken}`,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          }
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const data = await response.json();
+        
+        // Transform API data to match the expected format
+        const transformedAreas = [
+          { value: "", label: "Select Area", percentage: "0" },
+          ...data.map(item => ({
+            value: item.areaDescription,
+            label: item.areaDescription,
+            percentage: item.percentageRate.toString(),
+            areaId: item.areaId,
+            ssrId: item.ssrId
+          }))
+        ];
+
+        setAreas(transformedAreas);
+        setError(null);
+      } catch (err) {
+        console.error('Error fetching areas:', err);
+        setError('Failed to load areas. Please try again.');
+        // Fallback to empty state with just the default option
+        setAreas([{ value: "", label: "Select Area", percentage: "0" }]);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchAreas();
+  }, []);
+  useEffect(() => {
+    const savedArea = localStorage.getItem("form_selectedArea");
+    if (savedArea && areas.length > 1) {
+      setSelectedArea(savedArea);
+      const areaObj = areas.find(area => area.value === savedArea);
+      setAreaPercentage(areaObj ? areaObj.percentage : '0');
+    }
+  }, [areas]);
+
+  const handleAreaChange = (e) => {
+    const selectedValue = e.target.value;
+    setSelectedArea(selectedValue);
+    localStorage.setItem("form_selectedArea", selectedValue);
+    
+    const areaObj = areas.find(area => area.value === selectedValue);
+    setAreaPercentage(areaObj ? areaObj.percentage : '0');
+  };
+
 
   useEffect(() => {
     const isEditMode = localStorage.getItem("editMode") === "true";
@@ -173,13 +225,13 @@ useEffect(() => {
   setCheckedBySuggestions(savedCheckedBy);
 }, []);
   // Handle area change
-  const handleAreaChange = (e) => {
-    const selectedAreaValue = e.target.value;
-    setSelectedArea(selectedAreaValue);
-    const areaObj = areas.find(area => area.value === selectedAreaValue);
-    setAreaPercentage(areaObj ? areaObj.percentage : '0');
-    toast.success(`Area percentage set to ${areaObj ? areaObj.percentage : '0'}%`);
-  };
+  // const handleAreaChange = (e) => {
+  //   const selectedAreaValue = e.target.value;
+  //   setSelectedArea(selectedAreaValue);
+  //   const areaObj = areas.find(area => area.value === selectedAreaValue);
+  //   setAreaPercentage(areaObj ? areaObj.percentage : '0');
+  //   toast.success(`Area percentage set to ${areaObj ? areaObj.percentage : '0'}%`);
+  // };
   
   // Fetch chapters on component mount
   useEffect(() => {
@@ -902,33 +954,50 @@ const addWork = async () => {
 </div>
 
                   
-                  <div>
-                    <label htmlFor="area" className="block mb-1 font-medium">Specified Area</label>
-                    <select 
-                      id="area" 
-                      className="w-full p-2 border border-gray-300 rounded-md"
-                      value={selectedArea}
-                      onChange={(e) => {
-                        setSelectedArea(e.target.value);
-                        localStorage.setItem("form_selectedArea", e.target.value);
-                        const areaObj = areas.find(area => area.value === e.target.value);
-                        setAreaPercentage(areaObj ? areaObj.percentage : '0');
-                      }}
-                      
-                    >
-                      {areas.map((area) => (
-                        <option 
-                          key={area.value} 
-                          value={area.value}
-                        >
-                          {area.label}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="mt-2 font-bold">
-                      Selected Area Percentage: <span>{areaPercentage}%</span>
-                    </p>
-                  </div>
+                   <div>
+      <label htmlFor="area" className="block mb-1 font-medium">
+        Specified Area
+      </label>
+      
+      {loading ? (
+        <div className="w-full p-2 border border-gray-300 rounded-md bg-gray-100">
+          Loading areas...
+        </div>
+      ) : error ? (
+        <div>
+          <select
+            id="area"
+            className="w-full p-2 border border-red-300 rounded-md"
+            value={selectedArea}
+            onChange={handleAreaChange}
+            disabled
+          >
+            <option value="">Error loading areas</option>
+          </select>
+          <p className="mt-1 text-red-500 text-sm">{error}</p>
+        </div>
+      ) : (
+        <select
+          id="area"
+          className="w-full p-2 border border-gray-300 rounded-md"
+          value={selectedArea}
+          onChange={handleAreaChange}
+        >
+          {areas.map((area, index) => (
+            <option
+              key={area.areaId || index}
+              value={area.value}
+            >
+              {area.label}
+            </option>
+          ))}
+        </select>
+      )}
+      
+      <p className="mt-2 font-bold">
+        Selected Area Percentage: <span>{areaPercentage}%</span>
+      </p>
+    </div>
                 </div>
                 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">

@@ -70,6 +70,13 @@ const styles = StyleSheet.create({
     color: '#000',
     lineHeight: 1.4,
     maxWidth: '80%',
+    marginBottom: 8,
+  },
+  contactNo: {
+    fontSize: 14,
+    textAlign: 'center',
+    color: '#000',
+    marginBottom: 10,
   },
   // Estimate title section
   estimateTitle: {
@@ -141,6 +148,36 @@ const styles = StyleSheet.create({
     color: '#000',
     letterSpacing: 2,
   },
+  // Additional fields section
+  additionalDetailsContainer: {
+    marginTop: 15,
+    alignItems: 'center',
+    width: '100%',
+  },
+  detailRow: {
+    fontSize: 14,
+    textAlign: 'center',
+    color: '#000',
+    marginBottom: 5,
+    lineHeight: 1.4,
+  },
+  detailLabel: {
+    fontWeight: 'bold',
+  },
+  // Footer section
+  footerContainer: {
+    position: 'absolute',
+    bottom: 70,
+    left: 50,
+    right: 50,
+    alignItems: 'center',
+  },
+  footerText: {
+    fontSize: 12,
+    textAlign: 'center',
+    color: '#666',
+    lineHeight: 1.4,
+  },
 });
 
 // Format Indian currency with lakhs format
@@ -185,11 +222,18 @@ export const CoverPagePDF = ({
   companyLogo,
   companyName,
   companyAddress,
+  contactNo,
   workName,
+  workOrderId,
+  revisionNumber,
+  area,
+  ssr,
   clientName,
   propertyNo,
   propertyAddress,
-  estimateCost, // This should be passed from the parent, not fetched inside render
+  estimateCost,
+  sorYear,
+  preparedBy,
 }) => {
   // Use the passed estimateCost directly - don't fetch during render
   const latestEstimateCost = estimateCost || 0;
@@ -221,6 +265,13 @@ export const CoverPagePDF = ({
             {!isEmpty(companyAddress) && (
               <Text style={styles.companyAddress}>
                 {companyAddress}
+              </Text>
+            )}
+            
+            {/* Contact Number - Only show if exists */}
+            {!isEmpty(contactNo) && (
+              <Text style={styles.contactNo}>
+                Contact: {contactNo}
               </Text>
             )}
           </View>
@@ -264,9 +315,9 @@ export const CoverPagePDF = ({
         {/* Property Details - Only show if propertyNo or propertyAddress exists */}
         {(!isEmpty(propertyNo) || !isEmpty(propertyAddress)) && (
           <Text style={styles.propertyDetails}>
-            {!isEmpty(propertyNo) && `Property no ${propertyNo}`}
+            {!isEmpty(propertyNo) && `PROPERTY NO ${propertyNo}`}
             {!isEmpty(propertyNo) && !isEmpty(propertyAddress) && ', '}
-            {!isEmpty(propertyAddress) && `At ${propertyAddress}`}
+            {!isEmpty(propertyAddress) && `AT ${propertyAddress}`}
           </Text>
         )}
 
@@ -274,10 +325,67 @@ export const CoverPagePDF = ({
         {!isEmpty(latestEstimateCost) && formatIndianCurrency(latestEstimateCost) && (
           <View style={styles.estimateCostContainer}>
             <Text style={styles.estimateCostText}>
-              ESTIMATE COST :- {formatIndianCurrency(latestEstimateCost)} LAKHS
+              ESTIMATE COST : Rs. ₹{formatIndianCurrency(latestEstimateCost)}
             </Text>
           </View>
         )}
+
+        {/* Additional Details Section */}
+        <View style={styles.additionalDetailsContainer}>
+          {/* Work Order ID */}
+          {!isEmpty(workOrderId) && (
+            <Text style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Work Order ID:</Text> {workOrderId}
+            </Text>
+          )}
+          
+          {/* Revision Number */}
+          {!isEmpty(revisionNumber) && (
+            <Text style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Revision Number:</Text> {revisionNumber}
+            </Text>
+          )}
+          
+          {/* Area */}
+          {!isEmpty(area) && (
+            <Text style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Area:</Text> {area} sq ft
+            </Text>
+          )}
+          
+          {/* SSR */}
+          {!isEmpty(ssr) && (
+            <Text style={styles.detailRow}>
+              <Text style={styles.detailLabel}>SSR:</Text> {ssr}
+            </Text>
+          )}
+          
+          {/* SOR Year */}
+          {!isEmpty(sorYear) && (
+            <Text style={styles.detailRow}>
+              <Text style={styles.detailLabel}>SOR Year:</Text> {sorYear}
+            </Text>
+          )}
+          
+          {/* Date */}
+          <Text style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Date:</Text> {new Date().toLocaleDateString('en-GB')}
+          </Text>
+          
+          {/* Prepared By */}
+          {!isEmpty(preparedBy) && (
+            <Text style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Prepared By:</Text> {preparedBy}
+            </Text>
+          )}
+        </View>
+      </View>
+
+      {/* Footer */}
+      <View style={styles.footerContainer}>
+        <Text style={styles.footerText}>
+          This estimate is prepared based on current market rates and is subject to change.
+        </Text>
       </View>
     </Page>
   );

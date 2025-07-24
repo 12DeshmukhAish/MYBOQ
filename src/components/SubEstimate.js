@@ -1254,9 +1254,29 @@ const fetchWorkOrderDetails = async () => {
       [subworkId]: query.toLowerCase(),
     }));
   };
+  const storePageNumberForItem = (itemNo, pageNo) => {
+  try {
+    const pageNumbers = JSON.parse(localStorage.getItem('itemPageNumbers')) || {};
+    pageNumbers[itemNo] = pageNo;
+    localStorage.setItem('itemPageNumbers', JSON.stringify(pageNumbers));
+    console.log(`Stored page number ${pageNo} for item ${itemNo}`);
+  } catch (error) {
+    console.warn("Error storing page number:", error);
+  }
+};
+
+// Helper function to get page number from localStorage
+const getPageNumberForItem = (itemNo) => {
+  try {
+    const pageNumbers = JSON.parse(localStorage.getItem('itemPageNumbers')) || {};
+    return pageNumbers[itemNo] || null;
+  } catch (error) {
+    console.warn("Error retrieving page number:", error);
+    return null;
+  }
+};
   // Fetch item options for dropdown
-  // Improved fetchItemOptions function with caching and error handling
-const fetchItemOptions = async (forceRefresh = false) => {
+ const fetchItemOptions = async (forceRefresh = false) => {
   // Use cached options if available and not forcing refresh
   if (!forceRefresh && itemOptions.length > 0) {
     console.log("Using cached item options:", itemOptions.length);
@@ -1284,6 +1304,20 @@ const fetchItemOptions = async (forceRefresh = false) => {
     if (Array.isArray(data) && data.length > 0) {
       setItemOptions(data);
       console.log("Item options loaded successfully:", data.length);
+      
+      // Store page numbers for all items in localStorage
+      try {
+        const pageNumbers = {};
+        data.forEach(item => {
+          if (item.ssrItemId && item.pageNo) {
+            pageNumbers[item.ssrItemId] = item.pageNo;
+          }
+        });
+        localStorage.setItem('itemPageNumbers', JSON.stringify(pageNumbers));
+        console.log(`Stored page numbers for ${Object.keys(pageNumbers).length} items`);
+      } catch (e) {
+        console.warn("Could not store page numbers:", e);
+      }
       
       // Cache the data in sessionStorage for faster subsequent loads
       try {
@@ -1314,6 +1348,19 @@ const fetchItemOptions = async (forceRefresh = false) => {
           setItemOptions(parsedOptions);
           console.log("Loaded item options from cache:", parsedOptions.length);
           toast.info('Loaded options from cache');
+          
+          // Also restore page numbers from cache
+          try {
+            const pageNumbers = {};
+            parsedOptions.forEach(item => {
+              if (item.ssrItemId && item.pageNo) {
+                pageNumbers[item.ssrItemId] = item.pageNo;
+              }
+            });
+            localStorage.setItem('itemPageNumbers', JSON.stringify(pageNumbers));
+          } catch (e) {
+            console.warn("Could not restore page numbers from cache:", e);
+          }
           return;
         }
       }
@@ -1517,7 +1564,8 @@ const fetchItemsWithMeasurements = async (subworkId) => {
     console.error(`Error fetching items for subwork ${subworkId}:`, error);
     throw error;
   }
-};const viewItemDetails = async (item) => {
+};
+const viewItemDetails = async (item) => {
   try {
     // Show loading state immediately
     setIsLoading(true);
@@ -1548,6 +1596,11 @@ const fetchItemsWithMeasurements = async (subworkId) => {
       if (detailedItem) {
         console.log("Found detailed master item:", detailedItem);
         detailedItemId = detailedItem.detailedItemId;
+        
+        // Store page number in localStorage when found
+        if (detailedItem.pageNo) {
+          storePageNumberForItem(item.itemNo, detailedItem.pageNo);
+        }
         
         // Merge detailed item information
         combinedDetails = {
@@ -1586,13 +1639,14 @@ const fetchItemsWithMeasurements = async (subworkId) => {
     
     // 3. Add existing transaction item properties API call
     apiCalls.push(
-  fetch(`${API_BASE_URL}/api/txn-item-properties/serchByTxnItemId/${item.id}`, {
-    headers: {
-      "Authorization": `Bearer ${jwtToken}`,
-      "Accept": "application/json"
-    }
-  }).then(response => ({ type: 'properties', response }))
-);
+      fetch(`${API_BASE_URL}/api/txn-item-properties/serchByTxnItemId/${item.id}`, {
+        headers: {
+          "Authorization": `Bearer ${jwtToken}`,
+          "Accept": "application/json"
+        }
+      }).then(response => ({ type: 'properties', response }))
+    );
+    
     // Execute all API calls in parallel
     const results = await Promise.allSettled(apiCalls);
     
