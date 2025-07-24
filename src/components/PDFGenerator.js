@@ -2819,49 +2819,49 @@ useEffect(() => {
 
     return (
       <div className="space-y-8">
-        {/* Component Selection Cards */}
-   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+   {/* Component Selection Cards */}
+   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Cover Page Card */}
           <div 
-            className={`group relative overflow-visible rounded-xl border-2 transition-all duration-300 cursor-pointer ${
+            className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
               selectedComponents.coverPage 
                 ? 'border-orange-500 bg-blue-50 shadow-lg' 
                 : 'border-gray-200 bg-white hover:border-orange-300 hover:shadow-md'
             }`}
             onClick={() => handleComponentToggle('coverPage')}
           >
-            <div className="p-6 relative">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center space-x-3">
-                  <div className={`p-3 rounded-lg ${selectedComponents.coverPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
-                    <FileCheck className={`${selectedComponents.coverPage ? 'text-white' : 'text-gray-600'}`} size={24} />
+            <div className="p-4 relative">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <div className={`p-2 rounded-md ${selectedComponents.coverPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                    <FileCheck className={`${selectedComponents.coverPage ? 'text-white' : 'text-gray-600'}`} size={18} />
                   </div>
                   <div>
-                    <h3 className="text-lg font-semibold text-gray-900">Cover Page</h3>
+                    <h3 className="text-sm font-semibold text-gray-900">Cover Page</h3>
                   </div>
                 </div>
-                <div className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors ${
+                <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
                   selectedComponents.coverPage ? 'bg-orange-500' : 'bg-gray-300'
                 }`}>
-                  {selectedComponents.coverPage && <Check size={16} className="text-white" />}
+                  {selectedComponents.coverPage && <Check size={14} className="text-white" />}
                 </div>
               </div>
             </div>
             
             {/* Tooltip */}
             <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
-              <div className="bg-gray-800 text-white text-sm rounded-lg px-4 py-3 shadow-xl min-w-max">
-                <div className="space-y-2">
+              <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
+                <div className="space-y-1">
                   <div className="flex items-center space-x-2">
-                    <div className="w-2 h-2 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
                     <span>Company information</span>
                   </div>
                   <div className="flex items-center space-x-2">
-                    <div className="w-2 h-2 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
                     <span>Project details</span>
                   </div>
                   <div className="flex items-center space-x-2">
-                    <div className="w-2 h-2 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
                     <span>Cost estimate</span>
                   </div>
                 </div>
@@ -2873,8 +2873,8 @@ useEffect(() => {
             </div>
             
             {selectedComponents.coverPage && (
-              <div className="absolute top-2 right-2">
-                <div className="bg-orange-500 text-white text-xs px-2 py-1 rounded-full">
+              <div className="absolute top-1 right-1">
+                <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
                   Selected
                 </div>
               </div>
@@ -2883,45 +2883,45 @@ useEffect(() => {
 
           {/* Abstract Card */}
           <div 
-            className={`group relative overflow-visible rounded-xl border-2 transition-all duration-300 cursor-pointer ${
+            className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
               selectedComponents.abstract 
                 ? 'border-orange-500 bg-purple-50 shadow-lg' 
                 : 'border-gray-200 bg-white hover:border-orange-300 hover:shadow-md'
             }`}
             onClick={() => handleComponentToggle('abstract')}
           >
-            <div className="p-6 relative">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center space-x-3">
-                  <div className={`p-3 rounded-lg ${selectedComponents.abstract ? 'bg-orange-500' : 'bg-gray-100'}`}>
-                    <FileText className={`${selectedComponents.abstract ? 'text-white' : 'text-gray-600'}`} size={24} />
+            <div className="p-4 relative">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <div className={`p-2 rounded-md ${selectedComponents.abstract ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                    <FileText className={`${selectedComponents.abstract ? 'text-white' : 'text-gray-600'}`} size={18} />
                   </div>
                   <div>
-                    <h3 className="text-lg font-semibold text-gray-900">Abstract</h3>
+                    <h3 className="text-sm font-semibold text-gray-900">Abstract</h3>
                   </div>
                 </div>
-                <div className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors ${
+                <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
                   selectedComponents.abstract ? 'bg-orange-500' : 'bg-gray-300'
                 }`}>
-                  {selectedComponents.abstract && <Check size={16} className="text-white" />}
+                  {selectedComponents.abstract && <Check size={14} className="text-white" />}
                 </div>
               </div>
             </div>
             
             {/* Tooltip */}
             <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
-              <div className="bg-gray-800 text-white text-sm rounded-lg px-4 py-3 shadow-xl min-w-max">
-                <div className="space-y-2">
+              <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
+                <div className="space-y-1">
                   <div className="flex items-center space-x-2">
-                    <div className="w-2 h-2 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
                     <span>Item-wise costs</span>
                   </div>
                   <div className="flex items-center space-x-2">
-                    <div className="w-2 h-2 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
                     <span>Quantity analysis</span>
                   </div>
                   <div className="flex items-center space-x-2">
-                    <div className="w-2 h-2 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
                     <span>Total estimation</span>
                   </div>
                 </div>
@@ -2933,8 +2933,8 @@ useEffect(() => {
             </div>
             
             {selectedComponents.abstract && (
-              <div className="absolute top-2 right-2">
-                <div className="bg-orange-500 text-white text-xs px-2 py-1 rounded-full">
+              <div className="absolute top-1 right-1">
+                <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
                   Selected
                 </div>
               </div>
@@ -2943,45 +2943,45 @@ useEffect(() => {
 
           {/* Component Page Card */}
           <div 
-            className={`group relative overflow-visible rounded-xl border-2 transition-all duration-300 cursor-pointer ${
+            className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
               selectedComponents.componentPage 
                 ? 'border-orange-500 bg-green-50 shadow-lg' 
                 : 'border-gray-200 bg-white hover:border-orange-300 hover:shadow-md'
             }`}
             onClick={() => handleComponentToggle('componentPage')}
           >
-            <div className="p-6 relative">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center space-x-3">
-                  <div className={`p-3 rounded-lg ${selectedComponents.componentPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
-                    <FileCheck className={`${selectedComponents.componentPage ? 'text-white' : 'text-gray-600'}`} size={24} />
+            <div className="p-4 relative">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <div className={`p-2 rounded-md ${selectedComponents.componentPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                    <FileCheck className={`${selectedComponents.componentPage ? 'text-white' : 'text-gray-600'}`} size={18} />
                   </div>
                   <div>
-                    <h3 className="text-lg font-semibold text-gray-900">Material Component Page</h3>
+                    <h3 className="text-sm font-semibold text-gray-900">Material Component Page</h3>
                   </div>
                 </div>
-                <div className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors ${
+                <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
                   selectedComponents.componentPage ? 'bg-orange-500' : 'bg-gray-300'
                 }`}>
-                  {selectedComponents.componentPage && <Check size={16} className="text-white" />}
+                  {selectedComponents.componentPage && <Check size={14} className="text-white" />}
                 </div>
               </div>
             </div>
             
             {/* Tooltip */}
             <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
-              <div className="bg-gray-800 text-white text-sm rounded-lg px-4 py-3 shadow-xl min-w-max">
-                <div className="space-y-2">
+              <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
+                <div className="space-y-1">
                   <div className="flex items-center space-x-2">
-                    <div className="w-2 h-2 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
                     <span>Measurement details</span>
                   </div>
                   <div className="flex items-center space-x-2">
-                    <div className="w-2 h-2 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
                     <span>Component breakdown</span>
                   </div>
                   <div className="flex items-center space-x-2">
-                    <div className="w-2 h-2 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
                     <span>Technical specifications</span>
                   </div>
                 </div>
@@ -2993,8 +2993,8 @@ useEffect(() => {
             </div>
             
             {selectedComponents.componentPage && (
-              <div className="absolute top-2 right-2">
-                <div className="bg-orange-500 text-white text-xs px-2 py-1 rounded-full">
+              <div className="absolute top-1 right-1">
+                <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
                   Selected
                 </div>
               </div>
@@ -3015,6 +3015,19 @@ useEffect(() => {
               </div>
               <div className="p-6">
                 <CoverPageGenerator />
+              </div>
+            </div>
+          )}
+          {selectedComponents.abstract && (
+            <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-xl border border-purple-200 overflow-hidden">
+              <div className="bg-white border-b border-purple-200 p-4">
+                <div className="flex items-center space-x-2">
+                  <Eye className="text-blue-600" size={20} />
+                  <h3 className="font-semibold text-gray-800">Abstract Preview</h3>
+                </div>
+              </div>
+              <div className="p-6">
+                <ConstructionEstimateComponent />
               </div>
             </div>
           )}
@@ -3044,19 +3057,7 @@ useEffect(() => {
               </div>
             </div>
           )}
-          {selectedComponents.abstract && (
-            <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-xl border border-purple-200 overflow-hidden">
-              <div className="bg-white border-b border-purple-200 p-4">
-                <div className="flex items-center space-x-2">
-                  <Eye className="text-blue-600" size={20} />
-                  <h3 className="font-semibold text-gray-800">Abstract Preview</h3>
-                </div>
-              </div>
-              <div className="p-6">
-                <ConstructionEstimateComponent />
-              </div>
-            </div>
-          )}
+          
         </div>
 
         {/* Action Button */}

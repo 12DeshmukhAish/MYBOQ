@@ -2623,7 +2623,7 @@ const saveItem = async (isManualSave = false) => {
     return false;
   }
 
-    // Validate required fields
+  // Validate required fields
   const requiredFields = {
     itemNo: itemForm.itemNo?.trim(),
     category: itemForm.category?.trim(),
@@ -2647,7 +2647,7 @@ const saveItem = async (isManualSave = false) => {
   }
 
   // Ensure we have a valid subwork ID
-   const subworkId = currentSubworkId || currentSubworkForForm?.id;
+  const subworkId = currentSubworkId || currentSubworkForForm?.id;
   if (!subworkId) {
     if (isManualSave) {
       toast.error('No subwork selected. Please select a subwork first.');
@@ -2655,9 +2655,11 @@ const saveItem = async (isManualSave = false) => {
     return false;
   }
 
+  // Check if this is a new item
+  const isNewItem = !editingItemId;
 
   // Check for duplicates (only for new items)
-   if (!editingItemId) {
+  if (isNewItem) {
     const existingItems = items[subworkId] || [];
     const isDuplicate = existingItems.some(item =>
       item.itemNo === itemForm.itemNo.trim()
@@ -2672,13 +2674,12 @@ const saveItem = async (isManualSave = false) => {
   }
 
   // Clear any pending auto-save timeout to prevent conflicts
-   if (autoSaveTimeout) {
+  if (autoSaveTimeout) {
     clearTimeout(autoSaveTimeout);
     setAutoSaveTimeout(null);
   }
 
-
-   setIsItemLoading(true);
+  setIsItemLoading(true);
   const loadingToast = isManualSave ? toast.loading(editingItemId ? 'Updating item...' : 'Adding item...') : null;
 
   try {
@@ -2688,7 +2689,6 @@ const saveItem = async (isManualSave = false) => {
       : `${API_BASE_URL}/api/txn-items`;
 
     // Prepare the item data with proper validation and type conversion
-     
     const itemData = {
       // Only include id for PUT requests
       ...(editingItemId && { id: parseInt(editingItemId) }),
@@ -2714,7 +2714,7 @@ const saveItem = async (isManualSave = false) => {
 
     console.log('Sending item data:', itemData);
 
-     const response = await fetch(url, {
+    const response = await fetch(url, {
       method,
       headers: {
         "Content-Type": "application/json",
@@ -2747,9 +2747,12 @@ const saveItem = async (isManualSave = false) => {
       responseData = responseText;
     }
 
+    let savedItemId = null;
+
     // Update local state only once with the server response
     if (responseData && typeof responseData === 'object') {
       const savedItem = responseData.data || responseData;
+      savedItemId = savedItem.id;
       
       if (editingItemId) {
         // Update existing item in the state
@@ -2785,8 +2788,16 @@ const saveItem = async (isManualSave = false) => {
       }
     }
 
-    // Reset the form after successful save
-   // Clear editing state first
+    // *** AUTO-EXPAND MEASUREMENTS FOR NEW ITEMS ***
+    if (isNewItem && savedItemId) {
+      console.log('Auto-expanding measurements for new item:', savedItemId);
+      setVisibleMeasurements(prev => ({
+        ...prev,
+        [savedItemId]: true
+      }));
+    }
+
+    // Clear editing state first
     setEditingItemId(null);
     
     // Reset the form after successful save (with a small delay to ensure state updates)
@@ -2800,16 +2811,15 @@ const saveItem = async (isManualSave = false) => {
       toast.dismiss(loadingToast);
     }
     
-     if (isManualSave) {
+    if (isManualSave) {
       toast.success(`Item ${editingItemId ? "updated" : "added"} successfully!`, {
         icon: '✅'
       });
     }
 
-     return true; // Success
- localStorage.setItem('abstractItems', JSON.stringify(updatedItems));
+    return true; // Success
     
-    // *** ADD THIS LINE ***
+    // *** TRIGGER DATA UPDATE ***
     triggerDataUpdate();
   } catch (error) {
     console.error("Error saving item:", error);
@@ -2998,7 +3008,7 @@ const autoSaveItem = async (subworkId) => {
 
   // Check if item already exists
   const existingItems = items[subworkId] || [];
-  const existingItem = existingItems.find(item => 
+  const existingItem = existingItems.find(item =>
     item.itemNo === itemForm.itemNo.trim() && item.id !== itemForm.id
   );
 
@@ -3009,7 +3019,7 @@ const autoSaveItem = async (subworkId) => {
 
   console.log('Auto-saving item...');
   const success = await saveItem(false); // Pass false to indicate this is not a manual save
-  
+   
   if (success) {
     // Reset form after successful auto-save
     setTimeout(() => {
@@ -4531,16 +4541,12 @@ useEffect(() => {
   };
 }, []);
 const handleMeasurementCollapseChange = (itemId, isCollapsed) => {
-    setMeasurementCollapsed(isCollapsed);
-    
-    // If measurements are collapsed, automatically collapse this item's visibility
-    if (isCollapsed) {
-      setVisibleMeasurements(prev => ({
-        ...prev,
-        [itemId]: false
-      }));
-    }
-  };
+  setVisibleMeasurements(prev => ({
+    ...prev,
+    [itemId]: !isCollapsed
+  }));
+};
+
 const calculateSubworkTotal = (subworkId) => {
   const subworkItems = items[subworkId] || [];
   return subworkItems.reduce((total, item) => {
@@ -4548,6 +4554,13 @@ const calculateSubworkTotal = (subworkId) => {
     const rate = item.completedRate || 0;
     return total + (quantity * rate);
   }, 0);
+};
+const handleNewItemAdded = (newItemId, subworkId) => {
+  // Auto-expand measurements section for newly added item
+  setVisibleMeasurements(prev => ({
+    ...prev,
+    [newItemId]: true
+  }));
 };
   const navigateToPdfPreview = async () => {
     const allSubworkIds = Object.keys(items);
@@ -5057,6 +5070,15 @@ const calculateAllSubworksTotal = () => {
                     }));
                   }}
                   onCollapseChange={(isCollapsed) => handleMeasurementCollapseChange(item.id, isCollapsed)}
+                  // *** NEW PROP: Callback for when measurement is added and auto-saved ***
+                  onMeasurementAdded={(itemId) => {
+                    console.log('Measurement added for item:', itemId, '- Auto-collapsing...');
+                    // Auto-collapse measurements section when measurement is added
+                    setVisibleMeasurements(prev => ({
+                      ...prev,
+                      [itemId]: false
+                    }));
+                  }}
                 />
               </div>
             </td>
@@ -5068,6 +5090,7 @@ const calculateAllSubworksTotal = () => {
           )}
         </React.Fragment>
       ))}
+
     
     {/* Add new item row - only show when not editing existing item */}
     {!editingItemId && (
