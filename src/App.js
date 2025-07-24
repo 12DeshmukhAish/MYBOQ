@@ -17,7 +17,7 @@ import PDFPage from "./components/PDFPage";
 import DuplicateEstimate from "./components/DuplicateModal";
 import EditEstimatePage from "./components/EditEstimate";
 import EditSubEstimateForm from "./components/EditSubEstimate";
-import WorkorderManagement from "./components/Trash";
+// import WorkorderManagement from "./components/Trash";
 import CoverPageCreator from "./components/Cover";
 import CoverPageGenerator from "./components/Cover";
 import ConstructionEstimateComponent from "./components/ConstructionEstimate";
@@ -174,14 +174,14 @@ function App() {
               </Layout>
             }
           />
-          <Route
+          {/* <Route
             path="/trash"
             element={
               <Layout>
                 <WorkorderManagement />
               </Layout>
             }
-          />
+          /> */}
           <Route
             path="/editestimate"
             element={
