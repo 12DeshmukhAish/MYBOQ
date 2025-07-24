@@ -1,5 +1,5 @@
 import React from 'react';
-import { Page, Text, View, StyleSheet, Image } from '@react-pdf/renderer';
+import { Document,Page, Text, View, StyleSheet, Image ,PDFDownloadLink} from '@react-pdf/renderer';
 
 // Define styles for the PDF document
 const styles = StyleSheet.create({
