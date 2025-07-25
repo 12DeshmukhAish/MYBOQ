@@ -25,6 +25,7 @@ import TermsAndConditions from "./components/TermandCondition";
 import PrivacyPolicy from "./components/Privacy";
 import ResetPasswordPage from "./components/ResetPassword";
 import ContactModal from './components/Contact';
+import PaymentPage from "./components/PaymentPage";
 
 // Footer Component
 function Footer() {
@@ -262,7 +263,15 @@ function App() {
               </SimpleLayout>
             }
           />
+          <Route
+            path="/payments"
+            element={<SimpleLayout>
+              <PaymentPage/>
+            </SimpleLayout>
+            }
+          />
         </Routes>
+        
 
         {/* Floating Contact Button - appears on all pages */}
         <FloatingContactButton onClick={handleContactClick} />
