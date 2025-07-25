@@ -21,7 +21,7 @@ const CoverPageGenerator = () => {
   const coverPageRef = useRef(null);
   const [originalEstimateCost, setOriginalEstimateCost] = useState('');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
-const [grandTotal, setGrandTotal] = useState(0);
+const [grandTotal, setGrandTotal] = useState(0); 
 const [validationErrors, setValidationErrors] = useState({});
 const [lastUpdated, setLastUpdated] = useState(null);
 const [isGrandTotalLoading, setIsGrandTotalLoading] = useState(false);
@@ -166,10 +166,11 @@ const fetchGrandTotalFromStorage = () => {
     const storedGrandTotal = localStorage.getItem('grandTotal');
     if (storedGrandTotal) {
       const grandTotalData = JSON.parse(storedGrandTotal);
-      setGrandTotal(grandTotalData.amount || 0);
+      const amount = grandTotalData.amount || 0;
+      setGrandTotal(amount);
       setLastUpdated(grandTotalData.timestamp || null);
-      console.log('Grand total fetched from localStorage:', grandTotalData.amount);
-      return grandTotalData.amount;
+      console.log('Grand total fetched from localStorage:', amount);
+      return amount;
     } else {
       setGrandTotal(0);
       setLastUpdated(null);
@@ -183,6 +184,7 @@ const fetchGrandTotalFromStorage = () => {
     return 0;
   }
 };
+
 const checkGrandTotalUpdate = () => {
   try {
     const storedGrandTotal = localStorage.getItem('grandTotal');
@@ -542,34 +544,47 @@ useEffect(() => {
   };
 
   // Format the estimate cost with commas for Indian number format
-  const formatIndianCurrency = (amount) => {
-    if (!amount) return '';
+ const formatIndianCurrency = (amount) => {
+  // Handle undefined, null, or empty values
+  if (!amount || amount === undefined || amount === null) return '';
+  
+  const [wholePart, decimalPart = ''] = amount.toString().split('.');
+  
+  let formattedWholePart = '';
+  let count = 0;
+  
+  for (let i = wholePart.length - 1; i >= 0; i--) {
+    count++;
+    formattedWholePart = wholePart[i] + formattedWholePart;
     
-    const [wholePart, decimalPart = ''] = amount.toString().split('.');
-    
-    let formattedWholePart = '';
-    let count = 0;
-    
-    for (let i = wholePart.length - 1; i >= 0; i--) {
-      count++;
-      formattedWholePart = wholePart[i] + formattedWholePart;
-      
-      if (i !== 0 && count === 3) {
-        formattedWholePart = ',' + formattedWholePart;
-      } else if (i !== 0 && count > 3 && (count - 3) % 2 === 0) {
-        formattedWholePart = ',' + formattedWholePart;
-      }
+    if (i !== 0 && count === 3) {
+      formattedWholePart = ',' + formattedWholePart;
+    } else if (i !== 0 && count > 3 && (count - 3) % 2 === 0) {
+      formattedWholePart = ',' + formattedWholePart;
     }
-    
-    return decimalPart ? `${formattedWholePart}.${decimalPart}` : formattedWholePart;
-  };
+  }
+  
+  return decimalPart ? `${formattedWholePart}.${decimalPart}` : formattedWholePart;
+};
+
 const formatGrandTotal = (amount) => {
-  if (amount === 0) return '₹0.00';
-  return `₹${amount.toLocaleString('en-IN', { 
+  // Handle undefined, null, or empty values
+  if (amount === undefined || amount === null || amount === '') return '₹0.00';
+  
+  // Convert to number if it's a string
+  const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
+  
+  // Handle NaN or invalid numbers
+  if (isNaN(numAmount)) return '₹0.00';
+  
+  if (numAmount === 0) return '₹0.00';
+  
+  return `₹${numAmount.toLocaleString('en-IN', { 
     minimumFractionDigits: 2, 
     maximumFractionDigits: 2 
   })}`;
 };
+
 
 // Get relative time for last updated
 const getRelativeTime = (timestamp) => {
@@ -707,11 +722,11 @@ const GrandTotalDisplay = () => (
                     </p>
                     
                     <div className="mb-8 md:mb-12 text-center">
-                      <p className="text-lg md:text-2xl font-bold inline-flex items-center">
-                        <span>ESTIMATE COST : </span>
-                        <span className="mx-2">Rs. {formatGrandTotal(grandTotal)}</span>
-                      </p>
-                    </div>
+  <p className="text-lg md:text-2xl font-bold inline-flex items-center">
+    <span>ESTIMATE COST : </span>
+    <span className="mx-2">Rs. {grandTotal ? formatGrandTotal(grandTotal) : '₹0.00'}</span>
+  </p>
+</div>
                     
                     <p className="text-lg md:text-xl text-gray-700">
                       ADOPTED SOR OF {formData.year.toUpperCase()}
@@ -871,23 +886,23 @@ const GrandTotalDisplay = () => (
                 
                 {/* Cost & Year */}
                 <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-sm text-gray-700 mb-1">Estimate Cost *</label>
-                    <div className="flex items-center">
-                      <span className="text-sm text-gray-600 mr-1">Rs.</span>
-                      <input 
-                       type="text" 
-                        name="estimateCost" 
-                        value= {formatGrandTotal(grandTotal)}
-        
-                        onChange={handleInputChange}
-                        className="w-full border border-gray-300 rounded-md p-1.5 text-sm"
-                        placeholder="e.g. 1234567.89"
-                        required
-                      />
-                    </div>
-                    <p className="text-xs text-gray-500 mt-1">Auto-populated from estimate</p>
-                  </div>
+<div>
+  <label className="block text-sm text-gray-700 mb-1">Estimate Cost *</label>
+  <div className="flex items-center">
+    <span className="text-sm text-gray-600 mr-1">Rs.</span>
+    <input 
+      type="text" 
+      name="estimateCost" 
+      value={grandTotal ? formatGrandTotal(grandTotal) : '₹0.00'}
+      onChange={handleInputChange}
+      className="w-full border border-gray-300 rounded-md p-1.5 text-sm"
+      placeholder="e.g. 1234567.89"
+      required
+      readOnly // Make it read-only since it's auto-populated
+    />
+  </div>
+  <p className="text-xs text-gray-500 mt-1">Auto-populated from estimate</p>
+</div>
                   <div>
                     <label className="block text-sm text-gray-700 mb-1">SOR Year *</label>
                     <input 
