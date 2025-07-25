@@ -854,6 +854,112 @@ const generateAbstractPDF = () => {
     toast.error(`Failed to generate PDF: ${err.message}`);
   }
 };
+// Add these function definitions to your component
+
+const createPropertiesFromConsumption = async (item) => {
+  try {
+    if (!jwtToken) {
+      console.error('No auth token available for consumption fetch');
+      return { itemProperties: [] };
+    }
+
+    // Try to fetch consumption materials for the item
+    const consumptionResponse = await fetch(
+      `${API_BASE_URL}/api/consumption-materials/item/${item.id}`,
+      {
+        headers: {
+          "Authorization": `Bearer ${jwtToken}`,
+          "Accept": "application/json"
+        }
+      }
+    );
+
+    if (consumptionResponse.ok) {
+      const consumptionData = await consumptionResponse.json();
+      
+      // Convert consumption data to properties format
+      const properties = Array.isArray(consumptionData) 
+        ? consumptionData.map(material => ({
+            material: material.materialName || material.name,
+            materialConstant: material.constant || material.quantity || 0,
+            materialUnit: material.unit || 'Unit'
+          }))
+        : [];
+
+      return { itemProperties: properties };
+    } else {
+      console.warn(`No consumption data found for item ${item.id}`);
+      return { itemProperties: [] };
+    }
+  } catch (error) {
+    console.error(`Error creating properties from consumption for item ${item.id}:`, error);
+    return { itemProperties: [] };
+  }
+};
+
+const extractEssentialData = (key, value) => {
+  if (!value || typeof value !== 'object') {
+    return value;
+  }
+
+  switch (key) {
+    case 'constructionEstimate':
+      return {
+        grandTotal: value.grandTotal || 0,
+        workOrderId: value.workOrderId,
+        workName: value.workName,
+        area: value.area,
+        ssr: value.ssr,
+        items: value.items ? value.items.slice(0, 50) : [], // Limit items
+        revisionNumber: value.revisionNumber,
+        auxiliaryWorks: value.auxiliaryWorks ? value.auxiliaryWorks.slice(0, 10) : [],
+        gstPercentage: value.gstPercentage || 0
+      };
+    
+    case 'coverPageData':
+      return {
+        workName: value.workName,
+        workOrderId: value.workOrderId,
+        revisionNumber: value.revisionNumber,
+        area: value.area,
+        ssr: value.ssr,
+        // Remove large data like company logo
+        companyLogo: null,
+        companyName: value.companyName,
+        department: value.department,
+        state: value.state
+      };
+    
+    case 'measurementData':
+      return {
+        items: value.items ? value.items.slice(0, 100) : [], // Limit items
+        allMaterials: value.allMaterials ? value.allMaterials.slice(0, 50) : [],
+        materialTotals: value.materialTotals || {},
+        // Skip heavy materialData object
+        materialData: {}
+      };
+    
+    case 'abstractItems':
+      return Array.isArray(value) ? value.slice(0, 50) : value; // Limit array size
+    
+    default:
+      // For unknown keys, try to reduce the data size
+      if (Array.isArray(value)) {
+        return value.slice(0, 20); // Limit arrays to 20 items
+      }
+      
+      // For objects, keep only essential string/number properties
+      const essential = {};
+      Object.keys(value).forEach(prop => {
+        const propValue = value[prop];
+        if (typeof propValue === 'string' || typeof propValue === 'number' || typeof propValue === 'boolean') {
+          essential[prop] = propValue;
+        }
+      });
+      
+      return essential;
+  }
+};
 const safeLocalStorageSet = (key, value) => {
   try {
     const stringValue = JSON.stringify(value);
