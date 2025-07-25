@@ -25,6 +25,10 @@ import TermsAndConditions from "./components/TermandCondition";
 import PrivacyPolicy from "./components/Privacy";
 import ResetPasswordPage from "./components/ResetPassword";
 import ContactModal from './components/Contact';
+import MeasurementComponent from "./components/MeasurementComponent";
+import MaterialSummaryComponent from "./components/MaterialSummary";
+import SSLCertificateInstallation from "./components/SSL_Certificate";
+import PaymentPage from "./components/PaymentPage";
 
 // Footer Component
 function Footer() {
@@ -111,6 +115,14 @@ function App() {
             element={
               <SimpleLayout>
                 <SignInPage />
+              </SimpleLayout>
+            } 
+          />
+          <Route 
+            path="/ssl" 
+            element={
+              <SimpleLayout>
+                <SSLCertificateInstallation />
               </SimpleLayout>
             } 
           />
@@ -212,6 +224,22 @@ function App() {
               </Layout>
             }
           />
+            <Route
+            path="/measurementcomponent"
+            element={
+              <Layout>
+                <MeasurementComponent />
+              </Layout>
+            }
+          />
+           <Route
+            path="/matsum"
+            element={
+              <Layout>
+                <MaterialSummaryComponent />
+              </Layout>
+            }
+          />
           <Route
             path="/subestimate"
             element={
@@ -262,7 +290,15 @@ function App() {
               </SimpleLayout>
             }
           />
+          <Route
+            path="/payments"
+            element={<SimpleLayout>
+              <PaymentPage/>
+            </SimpleLayout>
+            }
+          />
         </Routes>
+        
 
         {/* Floating Contact Button - appears on all pages */}
         <FloatingContactButton onClick={handleContactClick} />
