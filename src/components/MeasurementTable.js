@@ -173,11 +173,11 @@ const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: fal
 
       // *** AUTO-COLLAPSE MEASUREMENTS AFTER SUCCESSFUL SAVE ***
       // Call the parent component's callback to collapse measurements (if provided)
-      if (typeof onMeasurementAdded === 'function') {
-        setTimeout(() => {
-          onMeasurementAdded(itemId);
-        }, 1000); // Delay collapse by 1 second to show saved status
-      }
+      // if (typeof onMeasurementAdded === 'function') {
+      //   setTimeout(() => {
+      //     onMeasurementAdded(itemId);
+      //   }, 1000); // Delay collapse by 1 second to show saved status
+      // }
       
       // Hide saved status after 2 seconds
       setTimeout(() => {
