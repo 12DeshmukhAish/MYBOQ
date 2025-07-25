@@ -113,8 +113,8 @@ const [ssrYear, setSsrYear] = useState('');
     }
   };
 
-  // Fetch item details including properties/materials
-// Fetch item details including properties/materials and page number
+  
+// Updated fetchItemDetails function
 const fetchItemDetails = async (item) => {
   if (!jwtToken) {
     console.error('No auth token available');
@@ -123,85 +123,14 @@ const fetchItemDetails = async (item) => {
 
   try {
     let pageNo = 'N/A';
-    let detailedItemId = null;
     
-    // First, try to get detailed item information from localStorage itemOptions
-    const itemOptions = JSON.parse(localStorage.getItem('itemOptions') || '[]');
-    const detailedItem = itemOptions.find(opt => opt.ssrItemId === item.itemNo);
-    
-    if (detailedItem && detailedItem.detailedItemId) {
-      console.log("Found detailed master item for", item.itemNo, ":", detailedItem);
-      detailedItemId = detailedItem.detailedItemId;
-      
-      // Fetch the complete details using the specific API endpoint
-      try {
-        const masterItemResponse = await fetch(
-          `${API_BASE_URL}/api/master/detailedItems/${detailedItemId}`,
-          {
-            method: 'GET',
-            headers: {
-              "Authorization": `Bearer ${jwtToken}`,
-              "Accept": "application/json",
-              "Content-Type": "application/json"
-            }
-          }
-        );
-
-        if (masterItemResponse.ok) {
-          const masterItemData = await masterItemResponse.json();
-          console.log(`API Response for detailedItemId ${detailedItemId}:`, masterItemData);
-          
-          if (masterItemData && masterItemData.pageNo) {
-            pageNo = masterItemData.pageNo;
-            console.log(`Successfully fetched page number from API for item ${item.itemNo}: ${pageNo}`);
-          } else {
-            console.warn(`API returned data but no pageNo for detailedItemId ${detailedItemId}`);
-            // Fallback to localStorage pageNo if available
-            pageNo = detailedItem.pageNo || 'N/A';
-          }
-        } else {
-          const errorText = await masterItemResponse.text();
-          console.warn(`Failed to fetch detailed item from API for detailedItemId ${detailedItemId}:`, {
-            status: masterItemResponse.status,
-            statusText: masterItemResponse.statusText,
-            error: errorText
-          });
-          // Fallback to localStorage pageNo if available
-          pageNo = detailedItem.pageNo || 'N/A';
-        }
-      } catch (apiError) {
-        console.error("Error fetching detailed item from API:", apiError);
-        // Fallback to localStorage pageNo if available
-        pageNo = detailedItem.pageNo || 'N/A';
-      }
-    } else {
-      console.warn(`No detailed item found in localStorage for itemNo: ${item.itemNo}`);
-      // Try to find detailedItemId by ssrItemId if not found in itemOptions
-      try {
-        const searchResponse = await fetch(
-          `${API_BASE_URL}/api/master/detailedItems?ssrItemId=${encodeURIComponent(item.itemNo)}`,
-          {
-            method: 'GET',
-            headers: {
-              "Authorization": `Bearer ${jwtToken}`,
-              "Accept": "application/json",
-              "Content-Type": "application/json"
-            }
-          }
-        );
-        
-        if (searchResponse.ok) {
-          const searchResults = await searchResponse.json();
-          if (Array.isArray(searchResults) && searchResults.length > 0) {
-            const foundItem = searchResults[0];
-            detailedItemId = foundItem.detailedItemId;
-            pageNo = foundItem.pageNo || 'N/A';
-            console.log(`Found item via search API for ${item.itemNo}:`, foundItem);
-          }
-        }
-      } catch (searchError) {
-        console.warn("Error searching for item by ssrItemId:", searchError);
-      }
+    // Get page number from localStorage itemPageNumbers
+    try {
+      const itemPageNumbers = JSON.parse(localStorage.getItem('itemPageNumbers') || '{}');
+      pageNo = itemPageNumbers[item.itemNo] || 'N/A';
+      console.log(`Found page number for item ${item.itemNo}: ${pageNo}`);
+    } catch (error) {
+      console.warn('Error parsing itemPageNumbers from localStorage:', error);
     }
 
     // Get existing item properties
@@ -228,7 +157,7 @@ const fetchItemDetails = async (item) => {
     } else {
       console.log(`No existing properties found for item ${item.itemNo}, will create from consumption materials`);
       // If no properties exist, try to create them from consumption materials
-      return await createPropertiesFromConsumption(item, detailedItemId, pageNo);
+      return await createPropertiesFromConsumption(item, null, pageNo);
     }
   } catch (error) {
     console.error(`Error fetching item details for ${item.id}:`, error);

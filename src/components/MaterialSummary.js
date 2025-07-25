@@ -53,7 +53,7 @@ const [totalCost, setTotalCost] = useState(0);
   };
 
   // Load items from cache
-  const loadItemsFromCache = () => {
+   const loadItemsFromCache = () => {
     try {
       const storedItems = localStorage.getItem("subRecordCache");
       if (!storedItems) return [];
@@ -66,10 +66,10 @@ const [totalCost, setTotalCost] = useState(0);
         srNo: index + 1,
         itemNo: item.itemNo || item.itemNumber || 'N/A',
         description: item.descriptionOfItem || item.description || 'No description',
-        quantity: 0,
+        quantity: 0, // Will be updated from MTS data
         unit: item.smallUnit || item.fullUnit || item.unit || 'Nos',
         rate: parseFloat(item.completedRate) || 0,
-        amount: 0,
+        amount: 0, // Will be calculated after quantity is fetched
         rawItem: item,
         materials: []
       }));
@@ -80,90 +80,77 @@ const [totalCost, setTotalCost] = useState(0);
   };
 
   // Calculate total quantity from MTS data
-  const calculateTotalQuantity = (measurements) => {
-  if (!measurements || measurements.length === 0) return 0;
-  
-  const total = measurements.reduce((sum, measurement) => {
-    // Handle different possible quantity field names
-    const qty = measurement.quantity ||
-                measurement.totalQuantity ||
-                measurement.qty ||
-                measurement.calculatedQuantity ||
-                0;
-    return sum + (parseFloat(qty) || 0);
-  }, 0);
-  
-  return parseFloat(total.toFixed(2));
-};
-
+   const calculateTotalQuantity = (measurements) => {
+    if (!measurements || measurements.length === 0) return 0;
+    
+    const total = measurements.reduce((sum, measurement) => {
+      // Handle different possible quantity field names
+      const qty = measurement.quantity ||
+                  measurement.totalQuantity ||
+                  measurement.qty ||
+                  measurement.calculatedQuantity ||
+                  0;
+      return sum + (parseFloat(qty) || 0);
+    }, 0);
+    
+    return parseFloat(total.toFixed(2));
+  };
   // Fetch MTS data for a single item
-  const fetchMtsForItem = async (itemId, authToken) => {
-  try {
-    const response = await fetch(`${API_BASE_URL}/api/txn-items-mts/ByItemId/${itemId}`, {
-      method: "GET",
-      headers: {
-        "Authorization": `Bearer ${authToken}`,
-        "Content-Type": "application/json"
+ const fetchMtsForItem = async (itemId, authToken) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/txn-items-mts/ByItemId/${itemId}`, {
+        method: "GET",
+        headers: {
+          "Authorization": `Bearer ${authToken}`,
+          "Content-Type": "application/json"
+        }
+      });
+      
+      if (!response.ok) {
+        throw new Error(`Failed to fetch MTS for item ${itemId}: ${response.status}`);
       }
-    });
-    
-    if (!response.ok) {
-      throw new Error(`Failed to fetch MTS for item ${itemId}: ${response.status}`);
+      
+      const mtsData = await response.json();
+      return mtsData;
+      
+    } catch (error) {
+      console.error(`Error fetching MTS for item ${itemId}:`, error);
+      return [];
     }
-    
-    const mtsData = await response.json();
-    return mtsData;
-    
-  } catch (error) {
-    console.error(`Error fetching MTS for item ${itemId}:`, error);
-    return [];
-  }
-};
+  };
 
 
   // Fetch material details with royalty information
   const fetchMaterialDetails = async (materialId) => {
-  if (!jwtToken || !materialId) {
-    return { royalty: '-' };
-  }
-
-  try {
-    const response = await fetch(`${API_BASE_URL}/api/materials/${materialId}`, {
-      method: 'GET',
-      headers: {
-        "Authorization": `Bearer ${jwtToken}`,
-        "Accept": "application/json",
-        "Content-Type": "application/json"
-      }
-    });
-
-    if (response.ok) {
-      const materialDetails = await response.json();
-      
-      // Extract only the royalty field, default to '-' if not found
-      const royalty = materialDetails?.royalty || '-';
-      
-      console.log(`Royalty for material ID ${materialId}:`, royalty);
-      return { royalty };
-      
-    } else {
-      // Handle specific HTTP errors
-      if (response.status === 500) {
-        console.warn(`Server error (500) for material ID ${materialId} - setting royalty to '-'`);
-      } else if (response.status === 404) {
-        console.warn(`Material ID ${materialId} not found - setting royalty to '-'`);
-      } else {
-        console.warn(`HTTP ${response.status} error for material ID ${materialId} - setting royalty to '-'`);
-      }
-      
+    if (!jwtToken || !materialId) {
       return { royalty: '-' };
     }
 
-  } catch (error) {
-    console.error(`Network/fetch error for material ID ${materialId}:`, error.message);
-    return { royalty: '-' };
-  }
-};
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/materials/${materialId}`, {
+        method: 'GET',
+        headers: {
+          "Authorization": `Bearer ${jwtToken}`,
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        }
+      });
+
+      if (response.ok) {
+        const materialDetails = await response.json();
+        const royalty = materialDetails?.royalty || '-';
+        console.log(`Royalty for material ID ${materialId}:`, royalty);
+        return { royalty };
+      } else {
+        console.warn(`HTTP ${response.status} error for material ID ${materialId} - setting royalty to '-'`);
+        return { royalty: '-' };
+      }
+
+    } catch (error) {
+      console.error(`Network/fetch error for material ID ${materialId}:`, error.message);
+      return { royalty: '-' };
+    }
+  };
   // Fetch item details including properties/materials
   const fetchItemDetails = async (item) => {
     if (!jwtToken) {
@@ -230,9 +217,12 @@ const [totalCost, setTotalCost] = useState(0);
   };
 
   // Calculate material totals with royalty information
-  const calculateMaterialSummary = async (items, materials) => {
+  const calculateMaterialSummary = async (itemsWithQuantities, materials) => {
   setLoadingRoyalty(true);
   const summary = [];
+  
+  console.log(`Calculating material summary for ${materials.length} materials with ${itemsWithQuantities.length} items`);
+  console.log('Items with quantities:', itemsWithQuantities);
   
   try {
     // Process materials in batches to avoid overwhelming the server
@@ -246,13 +236,41 @@ const [totalCost, setTotalCost] = useState(0);
         const materialIndex = i + batchIndex;
         
         // Calculate total quantity for this material across all items
-        const totalQuantity = items.reduce((sum, item) => {
-          const materialInfo = materialData[item.id]?.[material.name];
-          if (materialInfo) {
-            return sum + materialInfo.total;
+        let totalQuantity = 0;
+        
+        itemsWithQuantities.forEach(item => {
+          console.log(`Processing item ${item.itemNo} for material ${material.name}`);
+          console.log(`Item quantity: ${item.quantity}`);
+          console.log(`Item materials:`, item.materials);
+          
+          // Check if this item uses this material
+          if (item.materials && Array.isArray(item.materials) && item.quantity > 0) {
+            const materialMatch = item.materials.find(mat => 
+              mat.material === material.name || 
+              mat.material === material.name.toUpperCase() ||
+              mat.material === material.name.toLowerCase()
+            );
+            
+            if (materialMatch) {
+              const constant = parseFloat(materialMatch.materialConstant) || 0;
+              const itemQuantity = parseFloat(item.quantity) || 0;
+              const materialTotal = constant * itemQuantity;
+              
+              console.log(`Material match found for ${material.name}:`);
+              console.log(`- Constant: ${constant}`);
+              console.log(`- Item quantity: ${itemQuantity}`);
+              console.log(`- Material total: ${materialTotal}`);
+              
+              totalQuantity += materialTotal;
+            } else {
+              console.log(`No material match found for item ${item.itemNo}, material ${material.name}`);
+            }
+          } else {
+            console.log(`Item ${item.itemNo} has no materials or zero quantity`);
           }
-          return sum;
-        }, 0);
+        });
+
+        console.log(`Total quantity for material ${material.name}: ${totalQuantity}`);
 
         // Fetch royalty information if material has an ID
         let royalty = '-';
@@ -280,7 +298,7 @@ const [totalCost, setTotalCost] = useState(0);
           royaltyQuantity: royaltyQuantity !== '-' ? royaltyQuantity.toFixed(3) : '-',
           unit: material.unit,
           remarks: '',
-          royaltyValue: royalty // Store the actual royalty value for reference
+          royaltyValue: royalty
         };
       });
 
@@ -295,6 +313,7 @@ const [totalCost, setTotalCost] = useState(0);
     }
 
     console.log(`Processed royalty data for ${summary.length} materials`);
+    console.log('Final summary:', summary);
     
   } catch (error) {
     console.error('Error calculating material summary:', error);
@@ -302,13 +321,23 @@ const [totalCost, setTotalCost] = useState(0);
     if (summary.length === 0) {
       // Create basic summary without royalty data if everything failed
       materials.forEach((material, index) => {
-        const totalQuantity = items.reduce((sum, item) => {
-          const materialInfo = materialData[item.id]?.[material.name];
-          if (materialInfo) {
-            return sum + materialInfo.total;
+        let totalQuantity = 0;
+        
+        itemsWithQuantities.forEach(item => {
+          if (item.materials && Array.isArray(item.materials) && item.quantity > 0) {
+            const materialMatch = item.materials.find(mat => 
+              mat.material === material.name || 
+              mat.material === material.name.toUpperCase() ||
+              mat.material === material.name.toLowerCase()
+            );
+            
+            if (materialMatch) {
+              const constant = parseFloat(materialMatch.materialConstant) || 0;
+              const itemQuantity = parseFloat(item.quantity) || 0;
+              totalQuantity += constant * itemQuantity;
+            }
           }
-          return sum;
-        }, 0);
+        });
 
         summary.push({
           srNo: index + 1,
@@ -326,222 +355,206 @@ const [totalCost, setTotalCost] = useState(0);
 
   return summary;
 };
-const retryFailedRoyaltyRequests = async () => {
-  if (!materialSummary || materialSummary.length === 0) return;
-  
-  setLoadingRoyalty(true);
-  
-  try {
-    const failedMaterials = materialSummary.filter(item => 
-      item.royaltyQuantity === '-' && 
-      item.remarks !== 'Royalty data unavailable'
-    );
-    
-    if (failedMaterials.length === 0) {
-      console.log('No failed royalty requests to retry');
-      return;
-    }
-    
-    console.log(`Retrying royalty requests for ${failedMaterials.length} materials`);
-    
-    const updatedSummary = [...materialSummary];
-    
-    for (const failedItem of failedMaterials) {
-      // Find the material info
-      const materials = getAllUniqueMaterials(items);
-      const material = materials.find(m => m.name === failedItem.materialName);
-      
-      if (material?.id) {
-        const result = await fetchMaterialDetails(material.id);
-        if (result.royalty !== '-') {
-          const summaryIndex = updatedSummary.findIndex(item => 
-            item.materialName === failedItem.materialName
-          );
-          
-          if (summaryIndex !== -1) {
-            const totalQuantity = parseFloat(failedItem.totalQuantity);
-            updatedSummary[summaryIndex] = {
-              ...updatedSummary[summaryIndex],
-              royaltyQuantity: totalQuantity.toFixed(3),
-              royaltyValue: result.royalty,
-              remarks: ''
-            };
-          }
-        }
-      }
-      
-      // Small delay between requests
-      await new Promise(resolve => setTimeout(resolve, 200));
-    }
-    
-    setMaterialSummary(updatedSummary);
-    console.log('Retry completed');
-    
-  } catch (error) {
-    console.error('Error during retry:', error);
-  } finally {
-    setLoadingRoyalty(false);
-  }
-};
   // Fetch all MTS data for items
   const fetchAllMtsData = async (itemsList) => {
-  if (!jwtToken) {
-    console.error('No auth token available for MTS fetch');
-    return;
-  }
-
-  setLoadingMts(true);
-  const mtsPromises = [];
-  const newMtsData = {};
-  let newTotalAmount = 0;
-
-  // Filter items that have materials
-  const itemsWithMaterials = itemsList.filter(item => 
-    item.materials && Array.isArray(item.materials) && item.materials.length > 0
-  );
-
-  try {
-    // Create promises for all MTS data fetches (only for items with materials)
-    itemsWithMaterials.forEach(item => {
-      const itemId = item.rawItem?.id || item.id;
-      if (itemId) {
-        mtsPromises.push(
-          fetchMtsForItem(itemId, jwtToken).then(mtsDataArray => {
-            const totalQuantity = calculateTotalQuantity(mtsDataArray);
-            const amount = totalQuantity * (parseFloat(item.rate) || 0);
-            
-            newMtsData[item.id] = {
-              measurements: mtsDataArray,
-              totalQuantity: parseFloat(totalQuantity),
-              unit: item.unit || item.rawItem?.smallUnit || 'Nos',
-              amount: amount
-            };
-            
-            newTotalAmount += amount;
-            return { itemId: item.id, mtsDataArray, totalQuantity, amount };
-          })
-        );
-      }
-    });
-
-    // Wait for all MTS data to be fetched
-    await Promise.all(mtsPromises);
-    
-    // Update items with MTS quantities and amounts (only items with materials)
-    const updatedItems = itemsWithMaterials.map(item => {
-      const mtsResult = newMtsData[item.id];
-      return {
-        ...item,
-        quantity: mtsResult ? mtsResult.totalQuantity : 0,
-        unit: mtsResult ? mtsResult.unit : (item.unit || item.rawItem?.smallUnit || 'Nos'),
-        amount: mtsResult ? mtsResult.amount : 0
-      };
-    });
-    
-    setItems(updatedItems);
-    setMtsData(newMtsData);
-    setTotalCost(newTotalAmount);
-
-    // Update material totals after MTS data is loaded
-    const updatedMaterialData = { ...materialData };
-    updatedItems.forEach(item => {
-      if (updatedMaterialData[item.id]) {
-        Object.keys(updatedMaterialData[item.id]).forEach(materialName => {
-          const constant = updatedMaterialData[item.id][materialName].constant;
-          updatedMaterialData[item.id][materialName].total = constant * item.quantity;
-        });
-      }
-    });
-    
-    setMaterialData(updatedMaterialData);
-
-    console.log(`Successfully fetched MTS data for ${itemsWithMaterials.length} items with materials.`);
-    return updatedItems;
-
-  } catch (error) {
-    console.error('Error fetching all MTS data:', error);
-  } finally {
-    setLoadingMts(false);
-  }
-};
-  // Main data loading function
-  const loadData = async () => {
-  setLoading(true);
-  setError(null);
-
-  try {
-    // Load basic data
-    loadWorkName();
-    loadSignatureData();
-    
-    // Load items from cache
-    const cachedItems = loadItemsFromCache();
-    if (cachedItems.length === 0) {
-      setItems([]);
-      setMaterialSummary([]);
-      setMaterialData({});
-      setLoading(false);
-      return;
+    if (!jwtToken) {
+      console.error('No auth token available for MTS fetch');
+      return itemsList; // Return original items if no token
     }
 
-    // Fetch detailed information for each item (materials)
-    const itemDetailsPromises = cachedItems.map(async (item) => {
-      const details = await fetchItemDetails(item);
-      return details;
-    });
-    
-    const itemDetailsResults = await Promise.all(itemDetailsPromises);
-    
-    // Combine items with their detailed information
-    const itemsWithDetails = cachedItems.map((item, index) => ({
-      ...item,
-      materials: itemDetailsResults[index].itemProperties || []
-    }));
+    setLoadingMts(true);
+    const mtsPromises = [];
+    const newMtsData = {};
+    let newTotalAmount = 0;
 
-    // Filter items that have materials
-    const itemsWithMaterials = itemsWithDetails.filter(item => 
-      item.materials && Array.isArray(item.materials) && item.materials.length > 0
-    );
+    console.log(`Starting MTS fetch for ${itemsList.length} items`);
 
-    // Get all unique materials
-    const uniqueMaterials = getAllUniqueMaterials(itemsWithMaterials);
-    
-    // Calculate material data for each item
-    const materialDataMap = {};
-    itemsWithMaterials.forEach(item => {
-      materialDataMap[item.id] = {};
-      if (item.materials && Array.isArray(item.materials)) {
-        item.materials.forEach(material => {
-          if (material.material) {
-            materialDataMap[item.id][material.material] = {
-              constant: material.materialConstant || 0,
-              unit: material.materialUnit || 'Unit',
-              total: 0 // Will be updated when MTS data is loaded
-            };
-          }
-        });
+    try {
+      // Create promises for all MTS data fetches
+      itemsList.forEach(item => {
+        const itemId = item.rawItem?.id || item.id;
+        if (itemId) {
+          mtsPromises.push(
+            fetchMtsForItem(itemId, jwtToken).then(mtsDataArray => {
+              const totalQuantity = calculateTotalQuantity(mtsDataArray);
+              const amount = totalQuantity * (parseFloat(item.rate) || 0);
+              
+              newMtsData[item.id] = {
+                measurements: mtsDataArray,
+                totalQuantity: parseFloat(totalQuantity),
+                unit: item.unit || item.rawItem?.smallUnit || 'Nos',
+                amount: amount
+              };
+              
+              newTotalAmount += amount;
+              
+              console.log(`Fetched MTS for item ${item.itemNo}: quantity=${totalQuantity}, amount=${amount}`);
+              
+              return { itemId: item.id, mtsDataArray, totalQuantity, amount };
+            }).catch(error => {
+              console.error(`Failed to fetch MTS for item ${item.itemNo}:`, error);
+              // Return default values on error
+              newMtsData[item.id] = {
+                measurements: [],
+                totalQuantity: 0,
+                unit: item.unit || item.rawItem?.smallUnit || 'Nos',
+                amount: 0
+              };
+              return { itemId: item.id, mtsDataArray: [], totalQuantity: 0, amount: 0 };
+            })
+          );
+        }
+      });
+
+      // Wait for all MTS data to be fetched
+      await Promise.all(mtsPromises);
+      
+      // Update items with MTS quantities and amounts
+      const updatedItems = itemsList.map(item => {
+        const mtsResult = newMtsData[item.id];
+        return {
+          ...item,
+          quantity: mtsResult ? mtsResult.totalQuantity : 0,
+          unit: mtsResult ? mtsResult.unit : (item.unit || item.rawItem?.smallUnit || 'Nos'),
+          amount: mtsResult ? mtsResult.amount : 0
+        };
+      });
+      
+      setItems(updatedItems);
+      setMtsData(newMtsData);
+      setTotalCost(newTotalAmount);
+
+      console.log(`Successfully fetched MTS data for ${itemsList.length} items. Total cost: ${newTotalAmount}`);
+      return updatedItems;
+
+    } catch (error) {
+      console.error('Error fetching all MTS data:', error);
+      return itemsList; // Return original items on error
+    } finally {
+      setLoadingMts(false);
+    }
+  };
+
+  // Main data loading function
+  const loadData = async () => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      // Load basic data
+      loadWorkName();
+      loadSignatureData();
+      
+      // Load items from cache
+      const cachedItems = loadItemsFromCache();
+      if (cachedItems.length === 0) {
+        setItems([]);
+        setMaterialSummary([]);
+        setMaterialData({});
+        setLoading(false);
+        return;
       }
-    });
 
-    setMaterialData(materialDataMap);
-    
-    // Fetch MTS data for items with materials and update items
-    const updatedItemsWithMts = await fetchAllMtsData(itemsWithMaterials);
+      console.log(`Loaded ${cachedItems.length} items from cache`);
 
-    // Calculate material summary with royalty information using updated items
-    const summary = await calculateMaterialSummary(updatedItemsWithMts || itemsWithMaterials, uniqueMaterials);
-    setMaterialSummary(summary);
+      // Fetch detailed information for each item (materials)
+      const itemDetailsPromises = cachedItems.map(async (item) => {
+        const details = await fetchItemDetails(item);
+        return details;
+      });
+      
+      const itemDetailsResults = await Promise.all(itemDetailsPromises);
+      
+      // Combine items with their detailed information
+      const itemsWithDetails = cachedItems.map((item, index) => ({
+        ...item,
+        materials: itemDetailsResults[index].itemProperties || []
+      }));
 
-  } catch (error) {
-    console.error('Error loading data:', error);
-    setError('Failed to load material summary data');
-  } finally {
-    setLoading(false);
-  }
+      // Filter items that have materials
+      const itemsWithMaterials = itemsWithDetails.filter(item => 
+        item.materials && Array.isArray(item.materials) && item.materials.length > 0
+      );
+
+      console.log(`Found ${itemsWithMaterials.length} items with materials`);
+
+      // Get all unique materials
+      const uniqueMaterials = getAllUniqueMaterials(itemsWithMaterials);
+      console.log(`Found ${uniqueMaterials.length} unique materials:`, uniqueMaterials.map(m => m.name));
+      
+      // Calculate material data for each item (constants and units)
+      const materialDataMap = {};
+      itemsWithMaterials.forEach(item => {
+        materialDataMap[item.id] = {};
+        if (item.materials && Array.isArray(item.materials)) {
+          item.materials.forEach(material => {
+            if (material.material) {
+              materialDataMap[item.id][material.material] = {
+                constant: material.materialConstant || 0,
+                unit: material.materialUnit || 'Unit',
+                total: 0 // Will be updated after MTS data is loaded
+              };
+            }
+          });
+        }
+      });
+
+      setMaterialData(materialDataMap);
+      
+      // *** KEY CHANGE: Fetch MTS data FIRST, then calculate material summary ***
+      console.log('Fetching MTS data for all items...');
+      const itemsWithQuantities = await fetchAllMtsData(itemsWithMaterials);
+      
+      // Update material totals with the new quantities
+      console.log('Updating material totals with fetched quantities...');
+      const updatedMaterialDataMap = updateMaterialTotals(itemsWithQuantities);
+      
+      // Calculate material summary with the updated data
+      console.log('Calculating material summary with updated quantities...');
+      const summary = await calculateMaterialSummary(itemsWithQuantities, uniqueMaterials);
+      setMaterialSummary(summary);
+
+      console.log('Data loading completed successfully');
+
+    } catch (error) {
+      console.error('Error loading data:', error);
+      setError('Failed to load material summary data');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+ const updateMaterialTotals = (updatedItems) => {
+  const updatedMaterialData = { ...materialData };
+  
+  updatedItems.forEach(item => {
+    if (item.materials && Array.isArray(item.materials)) {
+      if (!updatedMaterialData[item.id]) {
+        updatedMaterialData[item.id] = {};
+      }
+      
+      item.materials.forEach(material => {
+        if (material.material) {
+          const constant = parseFloat(material.materialConstant) || 0;
+          const newTotal = constant * parseFloat(item.quantity || 0);
+          
+          updatedMaterialData[item.id][material.material] = {
+            constant: constant,
+            unit: material.materialUnit || 'Unit',
+            total: newTotal
+          };
+          
+          console.log(`Updated material total for item ${item.itemNo}, material ${material.material}: constant=${constant}, quantity=${item.quantity}, total=${newTotal}`);
+        }
+      });
+    }
+  });
+  
+  setMaterialData(updatedMaterialData);
+  return updatedMaterialData;
 };
-
   // Handle manual refresh
-  const handleRefresh = async () => {
+ const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
       await loadData();
@@ -549,7 +562,6 @@ const retryFailedRoyaltyRequests = async () => {
       setIsRefreshing(false);
     }
   };
-
   // Material Summary Preview Modal
   const MaterialSummaryPreviewModal = () => {
     if (!showPreview) return null;
@@ -624,13 +636,13 @@ const retryFailedRoyaltyRequests = async () => {
       <td className="border border-gray-300 p-3 font-medium">
         {material.materialName.toUpperCase()}
       </td>
-      <td className="border border-gray-300 p-3 text-center font-mono">
-        {loadingMts ? (
-          <Loader className="animate-spin h-4 w-4 mx-auto" />
-        ) : (
-          material.totalQuantity
-        )}
-      </td>
+         <td className="border border-gray-300 p-3 text-center font-mono" style={{backgroundColor: 'white'}}>
+                            {loadingMts ? (
+                              <Loader className="animate-spin h-4 w-4 mx-auto" />
+                            ) : (
+                              `${material.totalQuantity} ${material.unit}`
+                            )}
+                          </td>
       <td className="border border-gray-300 p-3 text-center font-mono">
         {loadingRoyalty ? (
           <Loader className="animate-spin h-4 w-4 mx-auto" />
@@ -799,13 +811,13 @@ const retryFailedRoyaltyRequests = async () => {
       <td className="border border-gray-300 p-3 font-medium">
         {material.materialName.toUpperCase()}
       </td>
-      <td className="border border-gray-300 p-3 text-center font-mono">
-        {loadingMts ? (
-          <Loader className="animate-spin h-4 w-4 mx-auto" />
-        ) : (
-          material.totalQuantity
-        )}
-      </td>
+      <td className="border border-gray-300 p-3 text-center font-mono" style={{backgroundColor: 'white'}}>
+                            {loadingMts ? (
+                              <Loader className="animate-spin h-4 w-4 mx-auto" />
+                            ) : (
+                              `${material.totalQuantity} ${material.unit}`
+                            )}
+                          </td>
       <td className="border border-gray-300 p-3 text-center font-mono">
         {loadingRoyalty ? (
           <Loader className="animate-spin h-4 w-4 mx-auto" />
