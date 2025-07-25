@@ -25,6 +25,9 @@ import StepperPage from '../components/Stepper'; // Adjust path as needed
 import { PDFDocument } from 'pdf-lib';
 import ConstructionEstimateComponent from './ConstructionEstimate';
 import { API_BASE_URL} from '../config';
+import MeasurementComponent from './MeasurementComponent';
+import { MeasurementComponentPDF } from './ComponentPDF';
+import MaterialSummaryComponent from './MaterialSummary';
 // const API_BASE_URL = 'https://24.101.103.87:8082/api';
 
 const BackEstimate = () => {
@@ -33,11 +36,22 @@ const BackEstimate = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedDocument, setSelectedDocument] = useState('bankEstimate');
-  const [selectedComponents, setSelectedComponents] = useState({
-    abstract: true,
-    coverPage: true
-  });
-  
+  // Updated selectedComponents state to include componentPage
+const [selectedComponents, setSelectedComponents] = useState({
+  abstract: true,
+  coverPage: true,
+  componentPage: true,
+  materialPage :true
+});
+
+
+  const [measurementData, setMeasurementData] = useState({
+  items: [],
+  allMaterials: [],
+  materialData: {},
+  materialTotals: {}
+});
+
   const [abstractItems, setAbstractItems] = useState([]);
   const [workName, setWorkName] = useState('');
 const [selectedState, setSelectedState] = useState('');
@@ -61,11 +75,11 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
 });
    const jwtToken = localStorage.getItem('authToken');
 
-  const documentOptions = [
-    { value: 'bankEstimate', label: 'Bank Estimate', icon: FileCheck },
-    { value: 'mts', label: 'Measurement Sheet (MTS)', icon: FileText }
-  ];
+ const documentOptions = [
+  { value: 'bankEstimate', label: 'Bank Estimate', icon: FileCheck },
+  { value: 'mts', label: 'Measurement Sheet (MTS)', icon: FileText },
 
+];
   useEffect(() => {
   const loadWorkInfo = () => {
     const nameOfWork = localStorage.getItem('pdfWorkName') || localStorage.getItem('nameOfWork') || 'Measurement Sheet';
@@ -125,6 +139,7 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
     loadConstructionEstimate();
     loadAbstractItems();
     loadSignatureData(); 
+    loadMeasurementData(); 
     fetchItems();
   }, []);
   const base64ToArrayBuffer = (base64) => {
@@ -147,6 +162,7 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
     return null;
   }
 };
+
   const handleNextStep = (step) => {
   if (currentStep === 1) {
     if (!workName.trim()) {
@@ -166,7 +182,267 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
   
   setCurrentStep(step);
 };
+const fetchItemDetails = async (item) => {
+  if (!jwtToken) {
+    console.error('No auth token available');
+    return { itemProperties: [] };
+  }
 
+  try {
+    // Get item properties
+    const propertiesResponse = await fetch(
+      `${API_BASE_URL}/api/txn-item-properties/serchByTxnItemId/${item.id}`,
+      {
+        headers: {
+          "Authorization": `Bearer ${jwtToken}`,
+          "Accept": "application/json"
+        }
+      }
+    );
+
+    if (propertiesResponse.ok) {
+      const properties = await propertiesResponse.json();
+      return { itemProperties: Array.isArray(properties) ? properties : [] };
+    } else {
+      // If no properties exist, try to create them from consumption materials
+      return await createPropertiesFromConsumption(item);
+    }
+  } catch (error) {
+    console.error(`Error fetching item details for ${item.id}:`, error);
+    return { itemProperties: [] };
+  }
+};
+// Function to fetch MTS data for all items
+const fetchAllMtsData = async (itemsList, materialDataMap) => {
+  if (!jwtToken) return itemsList;
+
+  try {
+    const mtsPromises = itemsList.map(async (item) => {
+      const itemId = item.rawItem?.id || item.id;
+      if (!itemId) return item;
+
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/txn-items-mts/ByItemId/${itemId}`, {
+          method: "GET",
+          headers: {
+            "Authorization": `Bearer ${jwtToken}`,
+            "Content-Type": "application/json"
+          }
+        });
+        
+        if (!response.ok) return item;
+        
+        const mtsData = await response.json();
+        const totalQuantity = Array.isArray(mtsData) ? mtsData.reduce((total, measurement) => {
+          return total + (parseFloat(measurement.quantity || measurement.totalQuantity || 0));
+        }, 0) : 0;
+
+        // Update material totals
+        if (materialDataMap[item.id]) {
+          Object.keys(materialDataMap[item.id]).forEach(materialName => {
+            const constant = materialDataMap[item.id][materialName].constant;
+            materialDataMap[item.id][materialName].total = constant * totalQuantity;
+          });
+        }
+
+        return {
+          ...item,
+          quantity: totalQuantity,
+          amount: totalQuantity * (parseFloat(item.rate) || 0),
+          pageNumber: item.pageNumber // Preserve page number
+        };
+      } catch (error) {
+        console.error(`Error fetching MTS for item ${itemId}:`, error);
+        return {
+          ...item,
+          pageNumber: item.pageNumber // Preserve page number even on error
+        };
+      }
+    });
+
+    const updatedItems = await Promise.all(mtsPromises);
+    return updatedItems;
+  } catch (error) {
+    console.error('Error fetching all MTS data:', error);
+    return itemsList;
+  }
+};
+const getPageNumberForItem = (itemNo) => {
+  try {
+    const pageNumbers = JSON.parse(localStorage.getItem('itemPageNumbers')) || {};
+    return pageNumbers[itemNo] || null;
+  } catch (error) {
+    console.warn("Error retrieving page number:", error);
+    return null;
+  }
+};
+// Updated loadMeasurementData function
+const loadMeasurementData = async () => {
+  try {
+    console.log('Starting to load measurement data...');
+    
+    const storedItems = localStorage.getItem("subRecordCache");
+    if (!storedItems) {
+      console.log('No stored items found in subRecordCache');
+      return;
+    }
+    
+    const itemsObject = JSON.parse(storedItems);
+    const itemsArray = Object.values(itemsObject).flat();
+    
+    console.log(`Found ${itemsArray.length} items in cache`);
+    
+    const processedItems = itemsArray.map((item, index) => ({
+      id: item.id || `local-${index}`,
+      srNo: index + 1,
+      itemNo: item.itemNo || item.itemNumber || 'N/A',
+      description: item.descriptionOfItem || item.description || 'No description',
+      quantity: 0,
+      unit: item.smallUnit || item.fullUnit || item.unit || 'Nos',
+      rate: parseFloat(item.completedRate) || 0,
+      amount: 0,
+      rawItem: item,
+      materials: [],
+      pageNumber: getPageNumberForItem(item.itemNo || item.itemNumber) // Add page number here
+    }));
+
+    console.log('Fetching detailed information for each item...');
+    
+    // Fetch detailed information for each item
+    const itemsWithDetails = await Promise.all(
+      processedItems.map(async (item) => {
+        try {
+          const itemDetails = await fetchItemDetails(item);
+          return {
+            ...item,
+            materials: itemDetails.itemProperties || [],
+            pageNumber: item.pageNumber // Preserve page number
+          };
+        } catch (error) {
+          console.error(`Error fetching details for item ${item.id}:`, error);
+          return {
+            ...item,
+            materials: [],
+            pageNumber: item.pageNumber // Preserve page number even on error
+          };
+        }
+      })
+    );
+
+    // Rest of the function remains the same...
+    console.log('Getting unique materials...');
+    
+    // Get all unique materials
+    const uniqueMaterials = getAllUniqueMaterials(itemsWithDetails);
+    
+    console.log(`Found ${uniqueMaterials.length} unique materials:`, uniqueMaterials);
+    
+    // Calculate material data
+    const materialDataMap = {};
+    itemsWithDetails.forEach(item => {
+      materialDataMap[item.id] = {};
+      if (item.materials && Array.isArray(item.materials)) {
+        item.materials.forEach(material => {
+          if (material.material) {
+            materialDataMap[item.id][material.material] = {
+              constant: material.materialConstant || 0,
+              unit: material.materialUnit || 'Unit',
+              total: 0
+            };
+          }
+        });
+      }
+    });
+
+    console.log('Fetching MTS data for all items...');
+    
+    // Fetch MTS data for all items
+    const updatedItems = await fetchAllMtsData(itemsWithDetails, materialDataMap);
+
+    console.log('Calculating material totals...');
+    
+    // Calculate material totals
+    const materialTotals = {};
+    uniqueMaterials.forEach(material => {
+      materialTotals[material] = updatedItems.reduce((sum, item) => {
+        const materialInfo = materialDataMap[item.id]?.[material];
+        if (materialInfo) {
+          return sum + materialInfo.total;
+        }
+        return sum;
+      }, 0);
+    });
+
+    console.log('Setting measurement data state...');
+    
+    setMeasurementData({
+      items: updatedItems,
+      allMaterials: uniqueMaterials,
+      materialData: materialDataMap,
+      materialTotals
+    });
+
+    console.log('Measurement data loaded successfully!');
+
+  } catch (error) {
+    console.error('Error loading measurement data:', error);
+    // Set empty state on error
+    setMeasurementData({
+      items: [],
+      allMaterials: [],
+      materialData: {},
+      materialTotals: {}
+    });
+  }
+};
+
+// Helper functions for measurement data
+const getAllUniqueMaterials = (itemsWithMaterials) => {
+  const materialsSet = new Set();
+  itemsWithMaterials.forEach(item => {
+    if (item.materials && Array.isArray(item.materials)) {
+      item.materials.forEach(material => {
+        if (material.material) {
+          materialsSet.add(material.material);
+        }
+      });
+    }
+  });
+  return Array.from(materialsSet).sort();
+};
+const generateMeasurementPDFBlob = async () => {
+  try {
+    console.log('Generating measurement PDF...');
+    
+    // Validate measurement data
+    if (!measurementData || !measurementData.items || measurementData.items.length === 0) {
+      console.warn('No measurement data available, using empty data');
+    }
+    
+    const measurementPDF = (
+      <MeasurementComponentPDF
+        workName={workName || workInfo.nameOfWork || 'Measurement Sheet'}
+        items={measurementData.items || []}
+        allMaterials={measurementData.allMaterials || []}
+        materialData={measurementData.materialData || {}}
+        materialTotals={measurementData.materialTotals || {}}
+        signatures={signatures}
+      />
+    );
+
+    const blob = await pdf(measurementPDF).toBlob();
+    console.log(`Measurement PDF generated: ${blob.size} bytes`);
+    
+    if (!blob || blob.size === 0) {
+      throw new Error('Generated measurement PDF is empty');
+    }
+    
+    return blob;
+  } catch (error) {
+    console.error('Error generating measurement PDF:', error);
+    throw new Error(`Measurement PDF generation failed: ${error.message}`);
+  }
+};
 const loadAuxiliaryWorks = () => {
   try {
     const stored = localStorage.getItem('dynamicAdditions');
@@ -651,30 +927,6 @@ const safeLocalStorageSet = (key, value) => {
       console.error(`Error storing data for key '${key}':`, error);
       return false;
     }
-  }
-};
-const extractEssentialData = (key, value) => {
-  switch (key) {
-    case 'constructionEstimate':
-      return {
-        grandTotal: value.grandTotal || 0,
-        workOrderId: value.workOrderId,
-        workName: value.workName,
-        area: value.area,
-        ssr: value.ssr,
-        items: value.items,
-        revisionNumber: value.revisionNumber
-      };
-    case 'coverPageData':
-      return {
-        workName: value.workName,
-        estimateCost: value.estimateCost,
-        year: value.year,
-        // Remove logo and other large data
-        companyLogo: null
-      };
-    default:
-      return value;
   }
 };
 const safeLocalStorageGet = (key, defaultValue = null) => {
@@ -1516,11 +1768,11 @@ const refreshAllData = async () => {
 
 
   const handleComponentToggle = (component) => {
-    setSelectedComponents(prev => ({
-      ...prev,
-      [component]: !prev[component]
-    }));
-  };
+  setSelectedComponents(prev => ({
+    ...prev,
+    [component]: !prev[component]
+  }));
+};
 
 
   const ensureCoverPageData = async () => {
@@ -1658,12 +1910,14 @@ const refreshAllData = async () => {
     
     throw new Error(`Failed to prepare cover page data: ${error.message}`);
   }
-};const generateCombinedPDF = async () => {
+};
+const generateCombinedPDF = async () => {
   let loadingToast;
   
   try {
     // First, refresh all data to ensure we have the latest items
     await refreshAllData();
+    await loadMeasurementData(); // Add this line
     
     // Wait a moment for state to update
     await new Promise(resolve => setTimeout(resolve, 500));
@@ -1695,8 +1949,8 @@ const refreshAllData = async () => {
     await new Promise(resolve => setTimeout(resolve, 300));
     
     // Validate selections
-    if (!selectedComponents.abstract && !selectedComponents.coverPage) {
-      toast.error("Please select at least one component to include in the PDF");
+     if (!selectedComponents.abstract && !selectedComponents.coverPage && !selectedComponents.componentPage) {
+    toast.error("Please select at least one component to include in the PDF");
       return;
     }
 
@@ -1712,10 +1966,12 @@ const refreshAllData = async () => {
     console.log('Starting PDF generation with refreshed data...', {
       abstract: selectedComponents.abstract,
       coverPage: selectedComponents.coverPage,
+      componentPage: selectedComponents.componentPage,
       workOrderId,
       revisionNumber,
       itemsCount: items.length,
       abstractItemsCount: abstractItems.length,
+      measurementItemsCount: measurementData.items.length,
       currentGrandTotal: fetchLatestGrandTotal()
     });
 
@@ -1756,6 +2012,24 @@ const refreshAllData = async () => {
           console.error('Abstract generation failed:', abstractError);
           toast.error(`Abstract generation failed: ${abstractError.message}`);
           throw abstractError;
+        }
+      }
+
+      // Generate measurement component if selected - FIXED
+      if (selectedComponents.componentPage) {
+        console.log('Generating measurement component PDF...');
+        try {
+          const measurementBlob = await generateMeasurementPDFBlob();
+          if (measurementBlob && measurementBlob.size > 0) {
+            pdfBlobs.push(measurementBlob);
+            console.log(`Measurement component generated (${measurementBlob.size} bytes)`);
+          } else {
+            throw new Error('Measurement component blob is empty');
+          }
+        } catch (measurementError) {
+          console.error('Measurement component generation failed:', measurementError);
+          toast.error(`Measurement component generation failed: ${measurementError.message}`);
+          throw measurementError;
         }
       }
 
@@ -1811,6 +2085,36 @@ const refreshAllData = async () => {
     } else {
       toast.error(`PDF generation failed: ${error.message}`);
     }
+  }
+};
+const downloadMeasurementComponentPDF = async () => {
+  try {
+    const loadingToast = toast.loading('Generating Measurement Component PDF...');
+    
+    // Ensure measurement data is loaded
+    await loadMeasurementData();
+    
+    // Generate the PDF
+    const measurementBlob = await generateMeasurementPDFBlob();
+    
+    // Create filename
+    const fileName = `${workInfo.workOrderId || 'measurement'}_component_${workInfo.revisionNumber || '1'}.pdf`;
+    
+    toast.dismiss(loadingToast);
+    
+    // Try to upload to server first
+    try {
+      await uploadPDFToServer(measurementBlob, fileName);
+    } catch (uploadError) {
+      console.error('Upload failed, providing download fallback:', uploadError);
+      // Fallback to direct download
+      triggerDownload(measurementBlob, fileName);
+      toast.success('Measurement Component PDF downloaded locally');
+    }
+    
+  } catch (error) {
+    console.error('Error downloading measurement component PDF:', error);
+    toast.error(`Failed to generate measurement component PDF: ${error.message}`);
   }
 };
 const clearLocalStorageIfNeeded = () => {
@@ -1957,6 +2261,7 @@ const fetchLatestGrandTotal = () => {
 };
 
 // 8. Helper function to generate cover page blob
+// Simple Centered Cover Page Generator (matching the image format)
 const generateCoverPageBlob = async () => {
   try {
     // Check if cover page data has been properly generated/saved
@@ -1996,7 +2301,6 @@ const generateCoverPageBlob = async () => {
             size: "A4", 
             style: { padding: 40, fontSize: 12, fontFamily: 'Helvetica' } 
           },
-            // Completely blank page - no content
             React.createElement('div', { style: { height: '100%', width: '100%' } })
           )
         );
@@ -2035,24 +2339,25 @@ const generateCoverPageBlob = async () => {
 
     console.log('Final estimate cost for cover page PDF:', estimateCost);
 
-    // Safely process company logo
+    // Safely process company logo with additional validation
     let processedLogo = null;
     if (coverPageData.companyLogo && typeof coverPageData.companyLogo === 'string') {
       try {
-        // Validate that it's a proper data URL
         if (coverPageData.companyLogo.startsWith('data:image/') && 
             coverPageData.companyLogo.includes('base64,')) {
-          // Additional validation - check if base64 data is valid
           const base64Data = coverPageData.companyLogo.split('base64,')[1];
-          if (base64Data && base64Data.length > 0) {
-            // Test if base64 data is valid by trying to decode it
+          if (base64Data && base64Data.length > 0 && base64Data.length < 1000000) { // Limit size
             try {
               atob(base64Data);
               processedLogo = coverPageData.companyLogo;
+              console.log('Logo processed successfully');
             } catch (base64Error) {
               console.warn("Invalid base64 image data, skipping logo");
               processedLogo = null;
             }
+          } else {
+            console.warn("Logo data too large or empty, skipping");
+            processedLogo = null;
           }
         }
       } catch (logoError) {
@@ -2061,28 +2366,45 @@ const generateCoverPageBlob = async () => {
       }
     }
 
-    // Prepare cover page props with the current grand total
-    const coverPageProps = {
-      companyLogo: processedLogo,
-      companyName: String(coverPageData.companyName || 'Company Name Not Set'),
-      companyAddress: String(coverPageData.address || coverPageData.companyAddress || 'Address Not Set'),
-      workName: String(coverPageData.workName || workInfo.nameOfWork || 'Work Name Not Set'),
-      workOrderId: String(workInfo.workOrderId || 'WO-001'),
-      revisionNumber: String(workInfo.revisionNumber || '1'),
-      clientName: String(coverPageData.clientName || 'Client Name Not Set'),
-      propertyNo: String(coverPageData.propertyNo || 'Property No Not Set'),
-      propertyAddress: String(coverPageData.propertyAddress || 'Property Address Not Set'),
-      estimateCost: estimateCost, // Use the current grand total
-      sorYear: String(coverPageData.year || coverPageData.sorYear || new Date().getFullYear()),
-      area: String(workInfo.area || coverPageData.area || '900'),
-      ssr: String(coverPageData.year || coverPageData.ssr || workInfo.ssr || '')
+    // Clean and prepare cover page props with the current grand total
+    const cleanString = (str) => {
+      if (!str) return '';
+      // Remove excessive quotes and escape characters
+      return String(str)
+        .replace(/\\+/g, '') // Remove backslashes
+        .replace(/"+/g, '') // Remove excessive quotes
+        .replace(/\s+/g, ' ') // Replace multiple spaces with single space
+        .trim();
     };
 
-    // Create a simplified cover page component to avoid image issues
+    const coverPageProps = {
+      companyLogo: processedLogo,
+      companyName: cleanString(coverPageData.companyName || 'Company Name Not Set'),
+      companyAddress: cleanString(coverPageData.address || coverPageData.companyAddress || 'Address Not Set'),
+      contactNo: cleanString(coverPageData.contactNo || 'Contact Not Set'),
+      workName: cleanString(coverPageData.workName || workInfo.nameOfWork || 'Work Name Not Set'),
+      workOrderId: cleanString(workInfo.workOrderId || 'WO-001'),
+      revisionNumber: cleanString(workInfo.revisionNumber || '1'),
+      clientName: cleanString(coverPageData.clientName || 'Client Name Not Set'),
+      propertyNo: cleanString(coverPageData.propertyNo || 'Property No Not Set'),
+      propertyAddress: cleanString(coverPageData.propertyAddress || 'Property Address Not Set'),
+      estimateCost: parseFloat(estimateCost) || 0,
+      sorYear: cleanString(coverPageData.year || coverPageData.sorYear || new Date().getFullYear()),
+      area: cleanString(workInfo.area || coverPageData.area || '900'),
+      ssr: cleanString(coverPageData.year || coverPageData.ssr || workInfo.ssr || ''),
+      preparedBy: cleanString(coverPageData.preparedBy || 'Not Set')
+    };
+
+    // Import the necessary components from react-pdf
+    const { Document, Page, View, Text, Image, pdf } = require('@react-pdf/renderer');
+    const React = require('react');
+
+    // Improved Centered Cover Page Component with proper alignment
     const SimpleCoverPagePDF = ({ 
       companyLogo,
       companyName, 
       companyAddress, 
+      contactNo,
       workName, 
       workOrderId, 
       revisionNumber, 
@@ -2092,159 +2414,216 @@ const generateCoverPageBlob = async () => {
       estimateCost, 
       sorYear, 
       area, 
-      ssr 
+      ssr,
+      preparedBy 
     }) => (
-      <Page size="A4" style={{ padding: 40, fontFamily: 'Helvetica' }}>
-        {/* Header Section */}
-        <View style={{ textAlign: 'center', marginBottom: 30 }}>
-          {/* Company Logo */}
-          {companyLogo && (
-            <Image 
-              style={{ width: 80, height: 80, marginBottom: 10 }}
-              src={companyLogo}
-            />
-          )}
-          
-          <Text style={{ fontSize: 20, fontWeight: 'bold', marginBottom: 10 }}>
-            {companyName}
-          </Text>
-          <Text style={{ fontSize: 12, marginBottom: 20 }}>
-            {companyAddress}
-          </Text>
-          <Text style={{ fontSize: 16, fontWeight: 'bold', textDecoration: 'underline' }}>
-            ESTIMATE COVER PAGE
-          </Text>
-        </View>
-
-        {/* Work Details Section */}
-        <View style={{ marginBottom: 30 }}>
-          <Text style={{ fontSize: 14, fontWeight: 'bold', marginBottom: 15 }}>
-            WORK DETAILS
-          </Text>
-          
-          <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-            <Text style={{ width: '30%', fontSize: 12, fontWeight: 'bold' }}>Work Name:</Text>
-            <Text style={{ width: '70%', fontSize: 12 }}>{workName}</Text>
-          </View>
-          
-          <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-            <Text style={{ width: '30%', fontSize: 12, fontWeight: 'bold' }}>Work Order ID:</Text>
-            <Text style={{ width: '70%', fontSize: 12 }}>{workOrderId}</Text>
-          </View>
-          
-          <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-            <Text style={{ width: '30%', fontSize: 12, fontWeight: 'bold' }}>Revision Number:</Text>
-            <Text style={{ width: '70%', fontSize: 12 }}>{revisionNumber}</Text>
-          </View>
-          
-          <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-            <Text style={{ width: '30%', fontSize: 12, fontWeight: 'bold' }}>Area:</Text>
-            <Text style={{ width: '70%', fontSize: 12 }}>{area} sq ft</Text>
-          </View>
-          
-          {ssr && (
-            <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-              <Text style={{ width: '30%', fontSize: 12, fontWeight: 'bold' }}>SSR:</Text>
-              <Text style={{ width: '70%', fontSize: 12 }}>{ssr}</Text>
-            </View>
-          )}
-        </View>
-
-        {/* Client Details Section */}
-        <View style={{ marginBottom: 30 }}>
-          <Text style={{ fontSize: 14, fontWeight: 'bold', marginBottom: 15 }}>
-            CLIENT DETAILS
-          </Text>
-          
-          <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-            <Text style={{ width: '30%', fontSize: 12, fontWeight: 'bold' }}>Client Name:</Text>
-            <Text style={{ width: '70%', fontSize: 12 }}>{clientName}</Text>
-          </View>
-          
-          <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-            <Text style={{ width: '30%', fontSize: 12, fontWeight: 'bold' }}>Property No:</Text>
-            <Text style={{ width: '70%', fontSize: 12 }}>{propertyNo}</Text>
-          </View>
-          
-          <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-            <Text style={{ width: '30%', fontSize: 12, fontWeight: 'bold' }}>Property Address:</Text>
-            <Text style={{ width: '70%', fontSize: 12 }}>{propertyAddress}</Text>
-          </View>
-        </View>
-
-        {/* Estimate Details Section */}
-        <View style={{ marginBottom: 30 }}>
-          <Text style={{ fontSize: 14, fontWeight: 'bold', marginBottom: 15 }}>
-            ESTIMATE DETAILS
-          </Text>
-          
-          <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-            <Text style={{ width: '30%', fontSize: 12, fontWeight: 'bold' }}>SOR Year:</Text>
-            <Text style={{ width: '70%', fontSize: 12 }}>{sorYear}</Text>
-          </View>
-          
-          <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-            <Text style={{ width: '30%', fontSize: 12, fontWeight: 'bold' }}>Estimate Cost:</Text>
-            <Text style={{ width: '70%', fontSize: 12, fontWeight: 'bold' }}>
-              {estimateCost.toLocaleString('en-IN', { 
-                style: 'currency', 
-                currency: 'INR', 
-                minimumFractionDigits: 2 
-              })}
-            </Text>
-          </View>
-          
-          <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-            <Text style={{ width: '30%', fontSize: 12, fontWeight: 'bold' }}>Date:</Text>
-            <Text style={{ width: '70%', fontSize: 12 }}>
-              {new Date().toLocaleDateString('en-IN')}
-            </Text>
-          </View>
-        </View>
-
-        {/* Footer */}
-        <View style={{ 
-          position: 'absolute', 
-          bottom: 40, 
-          left: 40, 
-          right: 40, 
-          textAlign: 'center' 
+      <Page size="A4" style={{ 
+        padding: 20, 
+        fontFamily: 'Helvetica'
+      }}>
+        
+        {/* Double Border - Outer */}
+        <View style={{
+          border: '2pt solid #000',
+          height: '100%',
+          padding: 5
         }}>
-          <Text style={{ fontSize: 10, color: '#666' }}>
-            This estimate is prepared based on current market rates and is subject to change.
-          </Text>
+          
+          {/* Double Border - Inner */}
+          <View style={{
+            border: '1pt solid #000',
+            height: '100%',
+            padding: 30,
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            alignItems: 'center'
+          }}>
+          
+          {/* Header Section */}
+          <View style={{ 
+            alignItems: 'center', 
+            textAlign: 'center',
+            width: '100%',
+            marginBottom: 20
+          }}>
+            {/* Company Logo - Fixed Size */}
+            {companyLogo && (
+              <View style={{ alignItems: 'center', marginBottom: 15 }}>
+                <Image 
+                  style={{ 
+                    width: 80, 
+                    height: 80,
+                    objectFit: 'contain' // Maintains aspect ratio within fixed dimensions
+                  }}
+                  src={companyLogo}
+                />
+              </View>
+            )}
+            
+            {/* Company Name */}
+            <Text style={{ 
+              fontSize: 32, 
+              fontWeight: 'bold', 
+              marginBottom: 10,
+              color: '#000',
+              textAlign: 'center',
+              letterSpacing: 1
+            }}>
+              {companyName}
+            </Text>
+            
+            {/* Company Address */}
+            <Text style={{ 
+              fontSize: 16, 
+              marginBottom: 6,
+              color: '#000',
+              textAlign: 'center'
+            }}>
+              {companyAddress}
+            </Text>
+            
+            {/* Contact */}
+            <Text style={{ 
+              fontSize: 16, 
+              marginBottom: 0,
+              color: '#000',
+              textAlign: 'center'
+            }}>
+              Contact: {contactNo}
+            </Text>
+          </View>
+
+          {/* Middle Content */}
+          <View style={{ 
+            alignItems: 'center', 
+            textAlign: 'center',
+            width: '100%',
+            flex: 1,
+            justifyContent: 'center'
+          }}>
+            {/* ESTIMATE Title in Box */}
+            <View style={{
+              border: '2pt solid #000',
+              padding: '12 40',
+              marginBottom: 40,
+              alignSelf: 'center'
+            }}>
+              <Text style={{ 
+                fontSize: 24, 
+                fontWeight: 'bold',
+                color: '#0066cc',
+                textAlign: 'center'
+              }}>
+                ESTIMATE
+              </Text>
+            </View>
+
+            {/* Work Details */}
+            <View style={{ marginBottom: 40, alignItems: 'center' }}>
+              <Text style={{ 
+                fontSize: 18, 
+                fontWeight: 'bold', 
+                marginBottom: 20,
+                color: '#cc0000',
+                textAlign: 'center'
+              }}>
+                NAME OF WORK
+              </Text>
+              
+              <Text style={{ 
+                fontSize: 18, 
+                fontWeight: 'bold', 
+                marginBottom: 12,
+                color: '#cc0000',
+                textAlign: 'center'
+              }}>
+                {workName}
+              </Text>
+              
+              <Text style={{ 
+                fontSize: 16, 
+                marginBottom: 8,
+                color: '#cc0000',
+                textAlign: 'center'
+              }}>
+                FOR
+              </Text>
+              
+              <Text style={{ 
+                fontSize: 18, 
+                fontWeight: 'bold',
+                color: '#cc0000',
+                textAlign: 'center'
+              }}>
+                {clientName}
+              </Text>
+            </View>
+
+            {/* Property Details */}
+            <View style={{ marginBottom: 40, alignItems: 'center' }}>
+              <Text style={{ 
+                fontSize: 16, 
+                fontWeight: 'bold',
+                color: '#000',
+                textAlign: 'center'
+              }}>
+                PROPERTY NO {propertyNo}, {propertyAddress}
+              </Text>
+            </View>
+
+            {/* Estimate Cost */}
+            <View style={{ marginBottom: 30, alignItems: 'center' }}>
+              <Text style={{ 
+                fontSize: 18, 
+                fontWeight: 'bold',
+                color: '#000',
+                textAlign: 'center'
+              }}>
+                ESTIMATE COST : Rs. {typeof estimateCost === 'number' ? 
+                  estimateCost.toLocaleString('en-IN', { 
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2
+                  }) : '0.00'}
+              </Text>
+            </View>
+
+            {/* SOR Details */}
+            <View style={{ marginBottom: 20, alignItems: 'center' }}>
+              <Text style={{ 
+                fontSize: 14,
+                color: '#666',
+                textAlign: 'center'
+              }}>
+                ADOPTED SOR OF {ssr || `SSR ${sorYear}`}
+              </Text>
+            </View>
+          </View>
+
+          {/* Prepared By - Bottom */}
+          <View style={{ 
+            alignItems: 'center',
+            textAlign: 'center',
+            width: '100%',
+            marginTop: 20
+          }}>
+            <Text style={{ 
+              fontSize: 14,
+              color: '#000',
+              fontWeight: 'bold',
+              textAlign: 'center'
+            }}>
+              Prepared By: {preparedBy}
+            </Text>
+          </View>
+          
+        </View>
         </View>
       </Page>
     );
 
-    // Import the necessary components from react-pdf
-    const { Document, pdf } = require('@react-pdf/renderer');
-    const React = require('react');
-
-    // Try to use the full CoverPagePDF component first, fallback to simple version
-    let CoverPageDocument;
-    
-    if (processedLogo && typeof CoverPagePDF === 'function') {
-      // If logo is valid and CoverPagePDF component exists, try to use it
-      try {
-        CoverPageDocument = () => (
-          <Document>
-            <CoverPagePDF {...coverPageProps} />
-          </Document>
-        );
-        
-        // Test render to see if it works
-        const testBlob = await pdf(<CoverPageDocument />).toBlob();
-        if (testBlob) {
-          return testBlob;
-        }
-      } catch (error) {
-        console.warn("CoverPagePDF component failed, using simple version:", error);
-      }
-    }
-    
-    // Fallback to simple cover page
-    CoverPageDocument = () => (
+    // Always use the simple centered cover page - no complex component
+    const CoverPageDocument = () => (
       <Document>
         <SimpleCoverPagePDF {...coverPageProps} />
       </Document>
@@ -2273,7 +2652,6 @@ const generateCoverPageBlob = async () => {
             size: "A4", 
             style: { padding: 40, fontSize: 12, fontFamily: 'Helvetica' } 
           },
-            // Completely blank page - no content
             React.createElement('div', { style: { height: '100%', width: '100%' } })
           )
         );
@@ -2392,7 +2770,7 @@ const handlePrevStep = (step) => {
 };
 
   // Auto-prepare data when components are selected
- useEffect(() => {
+useEffect(() => {
   if (items.length > 0) {
     if (selectedComponents.abstract) {
       prepareAbstractData().catch(console.error);
@@ -2401,8 +2779,12 @@ const handlePrevStep = (step) => {
     if (selectedComponents.coverPage && !constructionEstimate) {
       ensureCoverPageData().catch(console.error);
     }
+    
+    if (selectedComponents.componentPage) {
+      loadMeasurementData().catch(console.error);
+    }
   }
-}, [selectedComponents, items, currentStep]); 
+}, [selectedComponents, items, currentStep]);
 
   const renderBankEstimateContent = () => {
     if (loading) {
@@ -2437,50 +2819,62 @@ const handlePrevStep = (step) => {
 
     return (
       <div className="space-y-8">
-        {/* Component Selection Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+   {/* Component Selection Cards */}
+   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Cover Page Card */}
           <div 
-            className={`group relative overflow-hidden rounded-xl border-2 transition-all duration-300 cursor-pointer ${
+            className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
               selectedComponents.coverPage 
-                ? 'border-blue-500 bg-blue-50 shadow-lg' 
-                : 'border-gray-200 bg-white hover:border-blue-300 hover:shadow-md'
+                ? 'border-orange-500 bg-blue-50 shadow-lg' 
+                : 'border-gray-200 bg-white hover:border-orange-300 hover:shadow-md'
             }`}
             onClick={() => handleComponentToggle('coverPage')}
           >
-            <div className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center space-x-3">
-                  <div className={`p-3 rounded-lg ${selectedComponents.coverPage ? 'bg-blue-500' : 'bg-gray-100'}`}>
-                    <FileCheck className={`${selectedComponents.coverPage ? 'text-white' : 'text-gray-600'}`} size={24} />
+            <div className="p-4 relative">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <div className={`p-2 rounded-md ${selectedComponents.coverPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                    <FileCheck className={`${selectedComponents.coverPage ? 'text-white' : 'text-gray-600'}`} size={18} />
                   </div>
                   <div>
-                    <h3 className="text-lg font-semibold text-gray-900">Cover Page</h3>
-                    <p className="text-sm text-gray-500">Project overview & details</p>
+                    <h3 className="text-sm font-semibold text-gray-900">Cover Page</h3>
                   </div>
                 </div>
-                <div className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors ${
-                  selectedComponents.coverPage ? 'bg-blue-500' : 'bg-gray-300'
+                <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
+                  selectedComponents.coverPage ? 'bg-orange-500' : 'bg-gray-300'
                 }`}>
-                  {selectedComponents.coverPage && <Check size={16} className="text-white" />}
+                  {selectedComponents.coverPage && <Check size={14} className="text-white" />}
                 </div>
               </div>
-              <div className="text-sm text-gray-600">
-                <span className="flex items-center space-x-1">
-                  <div className="w-2 h-2 bg-blue-400 rounded-full"></div>
-                  <span>Company information</span>
-                  <span className="text-gray-400">•</span>
-                  <div className="w-2 h-2 bg-blue-400 rounded-full"></div>
-                  <span>Project details</span>
-                  <span className="text-gray-400">•</span>
-                  <div className="w-2 h-2 bg-blue-400 rounded-full"></div>
-                  <span>Cost estimate</span>
-                </span>
+            </div>
+            
+            {/* Tooltip */}
+            <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+              <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
+                <div className="space-y-1">
+                  <div className="flex items-center space-x-2">
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <span>Company information</span>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <span>Project details</span>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <span>Cost estimate</span>
+                  </div>
+                </div>
+                {/* Arrow */}
+                <div className="absolute top-full left-1/2 transform -translate-x-1/2">
+                  <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+                </div>
               </div>
             </div>
+            
             {selectedComponents.coverPage && (
-              <div className="absolute top-2 right-2">
-                <div className="bg-blue-500 text-white text-xs px-2 py-1 rounded-full">
+              <div className="absolute top-1 right-1">
+                <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
                   Selected
                 </div>
               </div>
@@ -2489,52 +2883,125 @@ const handlePrevStep = (step) => {
 
           {/* Abstract Card */}
           <div 
-            className={`group relative overflow-hidden rounded-xl border-2 transition-all duration-300 cursor-pointer ${
+            className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
               selectedComponents.abstract 
-                ? 'border-blue-500 bg-purple-50 shadow-lg' 
-                : 'border-gray-200 bg-white hover:border-purple-300 hover:shadow-md'
+                ? 'border-orange-500 bg-purple-50 shadow-lg' 
+                : 'border-gray-200 bg-white hover:border-orange-300 hover:shadow-md'
             }`}
             onClick={() => handleComponentToggle('abstract')}
           >
-            <div className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center space-x-3">
-                  <div className={`p-3 rounded-lg ${selectedComponents.abstract ? 'bg-blue-500' : 'bg-gray-100'}`}>
-                    <FileText className={`${selectedComponents.abstract ? 'text-white' : 'text-gray-600'}`} size={24} />
+            <div className="p-4 relative">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <div className={`p-2 rounded-md ${selectedComponents.abstract ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                    <FileText className={`${selectedComponents.abstract ? 'text-white' : 'text-gray-600'}`} size={18} />
                   </div>
                   <div>
-                    <h3 className="text-lg font-semibold text-gray-900">Abstract</h3>
-                    <p className="text-sm text-gray-500">Cost breakdown summary</p>
+                    <h3 className="text-sm font-semibold text-gray-900">Abstract</h3>
                   </div>
                 </div>
-                <div className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors ${
-                  selectedComponents.abstract ? 'bg-blue-500' : 'bg-gray-300'
+                <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
+                  selectedComponents.abstract ? 'bg-orange-500' : 'bg-gray-300'
                 }`}>
-                  {selectedComponents.abstract && <Check size={16} className="text-white" />}
+                  {selectedComponents.abstract && <Check size={14} className="text-white" />}
                 </div>
               </div>
-              <div className="text-sm text-gray-600">
-                <span className="flex items-center space-x-1">
-                  <div className="w-2 h-2 bg-blue-400 rounded-full"></div>
-                  <span>Item-wise costs</span>
-                  <span className="text-gray-400">•</span>
-                  <div className="w-2 h-2 bg-blue-400 rounded-full"></div>
-                  <span>Quantity analysis</span>
-                  <span className="text-gray-400">•</span>
-                  <div className="w-2 h-2 bg-blue-400 rounded-full"></div>
-                  <span>Total estimation</span>
-                </span>
+            </div>
+            
+            {/* Tooltip */}
+            <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+              <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
+                <div className="space-y-1">
+                  <div className="flex items-center space-x-2">
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <span>Item-wise costs</span>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <span>Quantity analysis</span>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <span>Total estimation</span>
+                  </div>
+                </div>
+                {/* Arrow */}
+                <div className="absolute top-full left-1/2 transform -translate-x-1/2">
+                  <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+                </div>
               </div>
             </div>
+            
             {selectedComponents.abstract && (
-              <div className="absolute top-2 right-2">
-                <div className="bg-blue-500 text-white text-xs px-2 py-1 rounded-full">
+              <div className="absolute top-1 right-1">
+                <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
+                  Selected
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Component Page Card */}
+          <div 
+            className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
+              selectedComponents.componentPage 
+                ? 'border-orange-500 bg-green-50 shadow-lg' 
+                : 'border-gray-200 bg-white hover:border-orange-300 hover:shadow-md'
+            }`}
+            onClick={() => handleComponentToggle('componentPage')}
+          >
+            <div className="p-4 relative">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <div className={`p-2 rounded-md ${selectedComponents.componentPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                    <FileCheck className={`${selectedComponents.componentPage ? 'text-white' : 'text-gray-600'}`} size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-900">Material Component Page</h3>
+                  </div>
+                </div>
+                <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
+                  selectedComponents.componentPage ? 'bg-orange-500' : 'bg-gray-300'
+                }`}>
+                  {selectedComponents.componentPage && <Check size={14} className="text-white" />}
+                </div>
+              </div>
+            </div>
+            
+            {/* Tooltip */}
+            <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+              <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
+                <div className="space-y-1">
+                  <div className="flex items-center space-x-2">
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <span>Measurement details</span>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <span>Component breakdown</span>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <span>Technical specifications</span>
+                  </div>
+                </div>
+                {/* Arrow */}
+                <div className="absolute top-full left-1/2 transform -translate-x-1/2">
+                  <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+                </div>
+              </div>
+            </div>
+            
+            {selectedComponents.componentPage && (
+              <div className="absolute top-1 right-1">
+                <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
                   Selected
                 </div>
               </div>
             )}
           </div>
         </div>
+
 
         {/* Preview Sections */}
         <div className="space-y-6">
@@ -2551,7 +3018,6 @@ const handlePrevStep = (step) => {
               </div>
             </div>
           )}
-
           {selectedComponents.abstract && (
             <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-xl border border-purple-200 overflow-hidden">
               <div className="bg-white border-b border-purple-200 p-4">
@@ -2565,19 +3031,46 @@ const handlePrevStep = (step) => {
               </div>
             </div>
           )}
+  {selectedComponents.componentPage && (
+            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-200 overflow-hidden">
+              <div className="bg-white border-b border-blue-200 p-4">
+                <div className="flex items-center space-x-2">
+                  <Eye className="text-blue-600" size={20} />
+                  <h3 className="font-semibold text-gray-800">MeasurementComponent Page Preview</h3>
+                </div>
+              </div>
+              <div className="p-6">
+                <MeasurementComponent />
+              </div>
+            </div>
+          )}
+ {selectedComponents.materialPage && (
+            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-200 overflow-hidden">
+              <div className="bg-white border-b border-blue-200 p-4">
+                <div className="flex items-center space-x-2">
+                  <Eye className="text-blue-600" size={20} />
+                  <h3 className="font-semibold text-gray-800">MeasurementComponent Page Preview</h3>
+                </div>
+              </div>
+              <div className="p-6">
+                <MaterialSummaryComponent />
+              </div>
+            </div>
+          )}
+          
         </div>
 
         {/* Action Button */}
         <div className="flex justify-center pt-6">
-       <button
-  onClick={() => setShowBankEstimateConfirmDialog(true)} // Show confirmation dialog
-  className="group relative bg-gradient-to-r from-orange-600 to-orange-600 text-white py-4 px-8 rounded-xl hover:from-orange-700 hover:to-orange-700 transition-all duration-300 flex items-center justify-center text-base shadow-lg hover:shadow-xl transform hover:-translate-y-1"
-  disabled={loading || (!selectedComponents.coverPage && !selectedComponents.abstract)}
->
-  <Download className="mr-3 group-hover:animate-bounce" size={20} />
-  <span className="font-semibold">Generate Bank Estimate PDF</span>
-  <div className="absolute inset-0 rounded-xl bg-white opacity-0 group-hover:opacity-10 transition-opacity"></div>
-</button>
+        <button 
+    onClick={() => setShowBankEstimateConfirmDialog(true)} // Show confirmation dialog
+    className="group relative bg-gradient-to-r from-orange-600 to-orange-600 text-white py-4 px-8 rounded-xl hover:from-orange-700 hover:to-orange-700 transition-all duration-300 flex items-center justify-center text-base shadow-lg hover:shadow-xl transform hover:-translate-y-1"
+    disabled={loading || (!selectedComponents.coverPage && !selectedComponents.abstract && !selectedComponents.componentPage)}
+  >
+    <Download className="mr-3 group-hover:animate-bounce" size={20} />
+    <span className="font-semibold">Generate Bank Estimate PDF</span>
+    <div className="absolute inset-0 rounded-xl bg-white opacity-0 group-hover:opacity-10 transition-opacity"></div>
+  </button>
 
 {/* Bank Estimate Confirmation Dialog */}
 {showBankEstimateConfirmDialog && (
@@ -2601,6 +3094,8 @@ const handlePrevStep = (step) => {
             setShowBankEstimateConfirmDialog(false);
             // Your existing generateCombinedPDF function code here
             await generateCombinedPDF();
+            // Redirect to mywork page after PDF generation
+            window.location.href = '/mywork';
           }}
           className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors"
         >
@@ -2719,7 +3214,7 @@ const handlePrevStep = (step) => {
   <span className="font-medium">Download MTS PDF</span>
 </button>
 {showConfirmDialog && (
-  <div className="fixed inset-0 bg-opacity-50 flex items-center justify-center z-50">
+  <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
     <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-2xl">
       <h3 className="text-lg font-semibold text-gray-800 mb-4">
         Confirm Download
@@ -2779,6 +3274,8 @@ const handlePrevStep = (step) => {
             };
             
             await generateMTSPDF();
+            // Redirect to mywork page after PDF generation
+            window.location.href = '/mywork';
           }}
           className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors"
         >

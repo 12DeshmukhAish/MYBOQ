@@ -47,7 +47,8 @@ const MeasurementTable = ({
   onMeasurementDrop,
    completedRate,
   onQuantityUpdate,
-   onCollapseChange 
+   onCollapseChange ,
+    onMeasurementAdded
 }) => {
   const [measurements, setMeasurements] = useState([]);
 const [showInput, setShowInput] = useState(true); 
@@ -66,6 +67,7 @@ const [showInput, setShowInput] = useState(true);
   const [showPasteGuide, setShowPasteGuide] = useState(false);
   const [autoSaveTimeout, setAutoSaveTimeout] = useState(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
+const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: false, error: false });
   const [lastPasteTimestamp, setLastPasteTimestamp] = useState(null);
   const [showInstructions, setShowInstructions] = useState(false);
   const contextMenuRef = useRef(null);
@@ -111,48 +113,94 @@ const [showInput, setShowInput] = useState(true);
     }
   };
   // Auto-save function with delay
-  const autoSave = (data) => {
-    if (autoSaveTimeout) {
-      clearTimeout(autoSaveTimeout);
-    }
+  const autoSave = async (data, isNewMeasurement = false) => {
+  if (autoSaveTimeout) {
+    clearTimeout(autoSaveTimeout);
+  }
 
-    const timeout = setTimeout(async () => {
-      if (editId && data.description.trim()) {
-        try {
-          const payload = {
-            id: editId,
-            description: data.description.trim(),
-            number: parseFloat(data.number) || 0,
-            multiplyNumber: parseFloat(data.multiplyNumber) || 1,
-            length: parseFloat(data.length) || 0,
-            width: parseFloat(data.width) || 0,
-            height: parseFloat(data.height) || 0,
-            quantity: parseFloat(data.quantity) || 0,
-            unit: data.unit || unitLabel,
-            fkTxnItemId: parseInt(itemId),
-            floorLiftRise: data.floorLiftRise || null
-          };
+  const timeout = setTimeout(async () => {
+    // Check if we have enough data to save
+    const quantity = parseFloat(data.quantity);
+    if (!quantity || quantity <= 0) return;
 
-          await fetch(`${API_BASE_URL}/api/txn-items-mts/${editId}`, {
-            method: 'PUT',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify(payload),
-          });
-          
-          if (!notification.show) {
-            showNotification('Auto-saved', 'success');
-          }
-        } catch (err) {
-          console.error('Auto-save failed:', err);
-        }
+    // For edit mode, we should save as long as we have an editId and valid quantity
+    // For new measurements, check if we have at least a description or some meaningful data
+    if (!editId && !isNewMeasurement && !data.description.trim()) return;
+
+    setAutoSaveStatus({ saving: true, saved: false, error: false });
+
+    try {
+      const payload = {
+        id: editId || 0,
+        description: data.description.trim() || '',
+        number: parseFloat(data.number) || 0,
+        multiplyNumber: parseFloat(data.multiplyNumber) || 1,
+        length: parseFloat(data.length) || 0,
+        width: parseFloat(data.width) || 0,
+        height: parseFloat(data.height) || 0,
+        quantity: quantity,
+        unit: data.unit || unitLabel,
+        fkTxnItemId: parseInt(itemId),
+        floorLiftRise: data.floorLiftRise || null
+      };
+
+      const method = editId ? 'PUT' : 'POST';
+      const url = `${API_BASE_URL}/api/txn-items-mts${editId ? '/' + editId : ''}`;
+
+      const response = await fetch(url, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (!response.ok) {
+        throw new Error(`API responded with status ${response.status}`);
       }
-    }, 2000);
 
-    setAutoSaveTimeout(timeout);
-  };
+      // If it was a new measurement, get the ID from response
+      if (!editId) {
+        const result = await response.json();
+        setEditId(result.id || result.measurementId); // Adjust based on your API response
+      }
+      
+      // Refresh measurements list for both new and edit cases
+      fetchMeasurements();
+
+      setAutoSaveStatus({ saving: false, saved: true, error: false });
+
+      // *** AUTO-COLLAPSE MEASUREMENTS AFTER SUCCESSFUL SAVE ***
+      // Call the parent component's callback to collapse measurements (if provided)
+      if (typeof onMeasurementAdded === 'function') {
+        setTimeout(() => {
+          onMeasurementAdded(itemId);
+        }, 1000); // Delay collapse by 1 second to show saved status
+      }
+      
+      // Hide saved status after 2 seconds
+      setTimeout(() => {
+        setAutoSaveStatus(prev => ({ ...prev, saved: false }));
+      }, 2000);
+
+    } catch (err) {
+      console.error('Auto-save failed:', err);
+      setAutoSaveStatus({ saving: false, saved: false, error: true });
+      
+      // Hide error status after 3 seconds
+      setTimeout(() => {
+        setAutoSaveStatus(prev => ({ ...prev, error: false }));
+      }, 3000);
+    }
+  }, 1500);
+
+  setAutoSaveTimeout(timeout);
+};
+
+
+
+
 
   // Enhanced clipboard status check
   const checkClipboardStatus = () => {
@@ -339,9 +387,8 @@ const [showInput, setShowInput] = useState(true);
         return number > 0 ? (number * multiplyNumber).toFixed(2) : '';
       case 'RMT':
         return (number > 0 && length > 0) ? (number * multiplyNumber * length).toFixed(2) : '';
-      case 'SQM':
-        const area = width > 0 ? width : height;
-        return (number > 0 && length > 0 && area > 0) ? (number * multiplyNumber * length * area).toFixed(2) : '';
+  case 'SQM':
+      return (number > 0 && length > 0 && width > 0) ? (number * multiplyNumber * length * width).toFixed(2) : ''; 
       case 'CUM':
       default:
         return (number > 0 && length > 0 && width > 0 && height > 0) ? 
@@ -358,8 +405,8 @@ const [showInput, setShowInput] = useState(true);
         return fieldName === 'number' || fieldName === 'multiplyNumber';
       case 'RMT':
         return ['number', 'multiplyNumber', 'length'].includes(fieldName);
-      case 'SQM':
-        return ['number', 'multiplyNumber', 'length', 'width', 'height'].includes(fieldName);
+    case 'SQM':
+      return ['number', 'multiplyNumber', 'length', 'width'].includes(fieldName);
       case 'CUM':
       default:
         return ['number', 'multiplyNumber', 'length', 'width', 'height'].includes(fieldName);
@@ -377,7 +424,7 @@ const [showInput, setShowInput] = useState(true);
       case 'RMT':
         return [...baseFields, 'length'];
       case 'SQM':
-        return [...baseFields, 'length', 'width', 'height'];
+        return [...baseFields, 'length', 'width'];
       case 'CUM':
       default:
         return [...baseFields, 'length', 'width', 'height'];
@@ -385,37 +432,89 @@ const [showInput, setShowInput] = useState(true);
   };
 
   // Form handling with auto-save
-  const handleChange = (e) => {
+ const handleChange = (e) => {
   const { name, value } = e.target;
   
   if (name === 'floorLiftRise') {
     setSelectedFloor(value);
-    // Find the selected floor name
     const selectedFloorData = floors.find(f => f.id === parseInt(value));
     const floorName = selectedFloorData ? selectedFloorData.floorLevel : '';
     
     setFormData(prev => {
       const updated = { ...prev, [name]: floorName };
-      if (editId) {
-        autoSave(updated);
+      // Trigger autosave for floor change - works for both new and edit
+      if (editId || parseFloat(updated.quantity) > 0) {
+        autoSave(updated, !editId);
       }
       return updated;
     });
   } else {
     setFormData(prev => {
       const updated = { ...prev, [name]: value };
+      
+      // Recalculate quantity if numeric fields change
       if (['number', 'multiplyNumber', 'length', 'width', 'height'].includes(name)) {
         updated.quantity = calculateQuantity(updated);
+        
+        // Trigger autosave when quantity is calculated and valid
+        const quantity = parseFloat(updated.quantity);
+        if (quantity > 0 || editId) { // Allow autosave for edit mode even with 0 quantity initially
+          autoSave(updated, !editId);
+        }
       }
       
-      if (editId) {
-        autoSave(updated);
+      // Trigger autosave on description change if we're editing or have quantity
+      if (name === 'description' && (editId || parseFloat(updated.quantity) > 0)) {
+        autoSave(updated, !editId);
       }
       
       return updated;
     });
   }
   setFormError("");
+};const handleSelectAllAndCopy = () => {
+  // First select all measurements
+  const allIds = new Set(measurements.map(m => m.id));
+  setSelectedMeasurements(allIds);
+  
+  // Then immediately copy them
+  const selectedData = measurements;
+  const currentUnitType = getUnitType(unitLabel);
+  const allowedFields = getFieldsForUnit(unitLabel);
+  
+  // Filter data to include only relevant fields for current unit type
+  const filteredData = selectedData.map(measurement => {
+    const filtered = {
+      description: measurement.description,
+      floorLiftRise: measurement.floorLiftRise
+    };
+    
+    // Only include fields that are relevant for the current unit type
+    if (allowedFields.includes('number')) filtered.number = measurement.number;
+    if (allowedFields.includes('multiplyNumber')) filtered.multiplyNumber = measurement.multiplyNumber;
+    if (allowedFields.includes('length')) filtered.length = measurement.length;
+    if (allowedFields.includes('width')) filtered.width = measurement.width;
+    if (allowedFields.includes('height')) filtered.height = measurement.height;
+    
+    return filtered;
+  });
+  
+  const clipboardData = {
+    type: 'measurement_data',
+    measurements: filteredData,
+    sourceUnit: unitLabel,
+    timestamp: Date.now()
+  };
+
+  try {
+    localStorage.setItem(CLIPBOARD_KEY, JSON.stringify(clipboardData));
+    showNotification(`Copied all ${selectedData.length} measurements (${currentUnitType} fields only)`, 'success');
+    checkClipboardStatus();
+    setContextMenu({ show: false, x: 0, y: 0 });
+  } catch (error) {
+    console.error('Copy failed:', error);
+    showNotification('Failed to copy measurements', 'error');
+  }
 };
 
   // Fetch measurements from API
@@ -502,16 +601,16 @@ const [showInput, setShowInput] = useState(true);
 
   // Validation
   const validate = () => {
-    if (!formData.description.trim()) return "Description is required.";
+    // if (!formData.description.trim()) return "Description is required.";
     
-    if (
-      measurements.some(
-        m => m.description.trim().toLowerCase() === formData.description.trim().toLowerCase() &&
-             m.id !== editId
-      )
-    ) return "Duplicate measurement description is not allowed.";
+  //   if (
+  //     measurements.some(
+  //       m => m.description.trim().toLowerCase() === formData.description.trim().toLowerCase() &&
+  //            m.id !== editId
+  //     )
+  //   ) return "Duplicate measurement description is not allowed.";
     
-    return "";
+  //   return "";
   };
 
   // Save function
@@ -525,13 +624,18 @@ const [showInput, setShowInput] = useState(true);
   setSaving(true);
   setFormError("");
   
-  // Get the floor name from selected floor ID
+  // Clear any pending autosave
+  if (autoSaveTimeout) {
+    clearTimeout(autoSaveTimeout);
+    setAutoSaveTimeout(null);
+  }
+  
   const selectedFloorData = floors.find(f => f.id === parseInt(selectedFloor));
   const floorName = selectedFloorData ? selectedFloorData.floorLevel : null;
   
   const payload = {
     id: editId || 0,
-    description: formData.description.trim(),
+    description: formData.description.trim() || '',
     number: parseFloat(formData.number) || 0,
     multiplyNumber: parseFloat(formData.multiplyNumber) || 1,
     length: parseFloat(formData.length) || 0,
@@ -540,7 +644,7 @@ const [showInput, setShowInput] = useState(true);
     quantity: parseFloat(formData.quantity) || 0,
     unit: formData.unit || unitLabel,
     fkTxnItemId: parseInt(itemId),
-    floorLiftRise: floorName // Use the floor name, not the ID
+    floorLiftRise: floorName
   };
   
   const method = editId ? 'PUT' : 'POST';
@@ -569,7 +673,7 @@ const [showInput, setShowInput] = useState(true);
     }
     
     showNotification(
-      editId ? 'Measurement updated successfully' : 'Measurement added successfully',
+      editId ? 'Measurement updated and editing finished' : 'Measurement added successfully',
       'success'
     );
   } catch (err) {
@@ -580,10 +684,12 @@ const [showInput, setShowInput] = useState(true);
     setSaving(false);
   }
 };
-  const handleEdit = (m) => {
+
+ const handleEdit = (m) => {
   setEditId(m.id);
   setIsCollapsed(false);
   setFormError("");
+  setAutoSaveStatus({ saving: false, saved: false, error: false }); // Reset autosave status properly
   
   // Find the floor ID from the floor name
   const floorData = floors.find(f => f.floorLevel === m.floorLiftRise);
@@ -601,6 +707,12 @@ const [showInput, setShowInput] = useState(true);
     unit: m.unit || unitLabel,
     floorLiftRise: m.floorLiftRise || ''
   });
+  
+  // Clear any existing autosave timeout
+  if (autoSaveTimeout) {
+    clearTimeout(autoSaveTimeout);
+    setAutoSaveTimeout(null);
+  }
 };
   const handleDelete = async (id) => {
     if (!window.confirm("Are you sure you want to delete this measurement?")) return;
@@ -627,7 +739,7 @@ const [showInput, setShowInput] = useState(true);
 
   const resetForm = () => {
   setEditId(null);
-  setSelectedFloor(''); // Add this line
+  setSelectedFloor('');
   setFormData({
     description: '',
     number: '',
@@ -640,8 +752,14 @@ const [showInput, setShowInput] = useState(true);
     floorLiftRise: ''
   });
   setFormError("");
+  setAutoSaveStatus({ saving: false, saved: false, error: false });
+  
+  // Clear any pending autosave
+  if (autoSaveTimeout) {
+    clearTimeout(autoSaveTimeout);
+    setAutoSaveTimeout(null);
+  }
 };
-
   // Helper functions for selection and context menu
   const handleSelectAll = (e) => {
     if (e.target.checked) {
@@ -869,7 +987,7 @@ const [showInput, setShowInput] = useState(true);
       multiplyNumber: 'Multiply',
       length: unitType === 'RMT' ? 'Length (m)' : unitType === 'SQM' ? 'Length (m)' : 'Length (m)',
       width: unitType === 'SQM' ? 'Width (m)' : unitType === 'CUM' ? 'Width (m)' : 'Width/Breadth (m)',
-      height: unitType === 'SQM' ? 'Height (m)' : unitType === 'CUM' ? 'Height (m)' : 'Height/Depth (m)'
+       height: unitType === 'CUM' ? 'Height (m)' : 'Height/Depth (m)'
     };
     
     return labels[field] || field;
@@ -945,16 +1063,7 @@ const [showInput, setShowInput] = useState(true);
       {/* Header */}
      <div className="flex justify-between items-center p-4 border-b border-gray-200">
   <div className="flex items-center space-x-4">
-     <button
-            onClick={handleCollapseToggle} // Use the new handler
-            className="text-gray-600 hover:text-gray-800 p-1"
-            title={isCollapsed ? "Expand measurements" : "Collapse measurements"}
-          >
-            <FontAwesomeIcon 
-              icon={isCollapsed ? faChevronRight : faChevronDown}
-              className="text-lg"
-            />
-          </button>
+    
    
     <h3 className="text-lg font-semibold text-gray-800">
       Measurements ({measurements.length})
@@ -1120,7 +1229,7 @@ const [showInput, setShowInput] = useState(true);
   </div>
 )}
 
-      {!isCollapsed && (
+      
         <>
           {/* Inline Form */}
           {showInput && (
@@ -1130,7 +1239,7 @@ const [showInput, setShowInput] = useState(true);
                   {/* Description */}
                   <div className="md:col-span-2">
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Description *
+                      Description 
                     </label>
                     <input
                       type="text"
@@ -1139,7 +1248,7 @@ const [showInput, setShowInput] = useState(true);
                       onChange={handleChange}
                       placeholder="Enter measurement description"
                       className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                      required
+                      
                       disabled={saving}
                     />
                   </div>
@@ -1311,62 +1420,104 @@ const [showInput, setShowInput] = useState(true);
                 )}
 
                 {/* Form Actions */}
-                 <div className="flex items-center space-x-3">
-          <button
-            type="submit"
-            disabled={saving}
-            className="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 disabled:opacity-50 flex items-center space-x-2"
-          >
-            <FontAwesomeIcon icon={saving ? faCheck : faSave} />
-            <span>{saving ? 'Saving...' : (editId ? 'Update' : 'Save')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={resetForm}
-            disabled={saving}
-            className="bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700 disabled:opacity-50 flex items-center space-x-2"
-          >
-            <FontAwesomeIcon icon={faTimes} />
-            <span>{editId ? 'Cancel' : 'Clear'}</span>
-          </button>
-        </div>
+                <div className="flex items-center justify-between">
+  <div className="flex items-center space-x-3">
+    <button
+      type="button"
+      onClick={resetForm}
+      className="bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700 flex items-center space-x-2"
+    >
+      <FontAwesomeIcon icon={faTimes} />
+      <span>{editId ? 'Cancel Edit' : 'Clear Form'}</span>
+    </button>
+  </div>
+  
+  {/* Autosave status display */}
+  <div className="flex items-center space-x-2">
+    {autoSaveStatus.saving && (
+      <div className="flex items-center text-blue-600 text-sm">
+        <div className="animate-spin rounded-full h-4 w-4 border-b border-blue-600 mr-2"></div>
+        <span>Auto-saving...</span>
+      </div>
+    )}
+    {autoSaveStatus.saved && (
+      <div className="flex items-center text-green-600 text-sm">
+        <FontAwesomeIcon icon={faCheckCircle} className="mr-2" />
+        <span>Auto-saved successfully</span>
+      </div>
+    )}
+    {autoSaveStatus.error && (
+      <div className="flex items-center text-red-600 text-sm">
+        <FontAwesomeIcon icon={faExclamationTriangle} className="mr-2" />
+        <span>Auto-save failed</span>
+      </div>
+    )}
+    {!autoSaveStatus.saving && !autoSaveStatus.saved && !autoSaveStatus.error && (
+      <div className="flex items-center text-gray-500 text-sm">
+        <FontAwesomeIcon icon={faInfoCircle} className="mr-2" />
+        <span>Changes auto-save when quantity is calculated</span>
+      </div>
+    )}
+  </div>
+</div>
       </form>
     </div>
           )}
 
           {/* Measurements Table */}
-          <div className="overflow-x-auto" ref={tableRef} onContextMenu={handleContextMenu}>
-            {measurements.length === 0 ? (
-              <div className="text-center py-8 text-gray-500">
-                <FontAwesomeIcon icon={faFileText} className="text-4xl mb-2" />
-                <p>No measurements added yet</p>
-                <p className="text-sm">Click "Add" button to create your first measurement</p>
-              </div>
-            ) : (
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
-  <tr>
-    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-        <div className="flex items-center space-x-2">
-          <button
-            onClick={handleSelectAll}
-            className="flex items-center space-x-1 p-1 rounded hover:bg-gray-100 transition-colors"
-            title="Select all measurements for copying"
-          >
-            <Copy size={16} className="text-gray-500" />
-            <span className="text-xs text-gray-500">
-              {selectedMeasurements.size === measurements.length && measurements.length > 0 
-                ? 'Deselect All' 
-                : 'Copy'}
-            </span>
-          </button>
-          {measurements.length > 0 && (
-            <span className="text-xs text-gray-400">
-              ({selectedMeasurements.size}/{measurements.length})
-            </span>
-          )}
-        </div>
-      </th>
+         <div className="overflow-x-auto" ref={tableRef} onContextMenu={handleContextMenu}>
+  {measurements.length === 0 ? (
+    <div className="text-center py-8 text-gray-500">
+      <FontAwesomeIcon icon={faFileText} className="text-4xl mb-2" />
+      <p>No measurements added yet</p>
+      <p className="text-sm">Click "Add" button to create your first measurement</p>
+    </div>
+  ) : (
+    <table className="min-w-full divide-y divide-gray-200">
+      <thead className="bg-gray-50">
+        <tr>
+          <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <div className="flex items-center space-x-2">
+              {selectedMeasurements.size === 0 ? (
+                <button
+                  onClick={handleSelectAllAndCopy}
+                  className="flex items-center space-x-1 p-1 rounded hover:bg-blue-100 transition-colors text-blue-600 hover:text-blue-800"
+                  title="Select all measurements and copy"
+                >
+                  <Copy size={16} />
+                  <span className="text-xs font-medium">Copy All</span>
+                </button>
+              ) : (
+                <div className="flex items-center space-x-1">
+                  <button
+                    onClick={handleSelectAll}
+                    className="flex items-center space-x-1 p-1 rounded hover:bg-gray-100 transition-colors"
+                    title={selectedMeasurements.size === measurements.length ? "Deselect all" : "Select all"}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedMeasurements.size === measurements.length && measurements.length > 0}
+                      onChange={() => {}} // Handled by onClick
+                      className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    />
+                  </button>
+                  <button
+                    onClick={handleCopySelected}
+                    className="flex items-center space-x-1 px-2 py-1 bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors text-xs"
+                    title="Copy selected measurements"
+                  >
+                    <Copy size={14} />
+                    <span>Copy ({selectedMeasurements.size})</span>
+                  </button>
+                </div>
+              )}
+              {measurements.length > 0 && selectedMeasurements.size === 0 && (
+                <span className="text-xs text-gray-400">
+                  ({measurements.length} total)
+                </span>
+              )}
+            </div>
+          </th>
     <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
       <div className="flex items-center space-x-1">
        
@@ -1478,13 +1629,37 @@ const [showInput, setShowInput] = useState(true);
         )}
         <td className="px-3 py-4 whitespace-nowrap text-sm font-medium">
           <div className="flex items-center space-x-2">
-            <button
-              onClick={() => handleEdit(m)}
-              className="text-blue-600 hover:text-blue-900"
-              title="Edit"
-            >
-              <FontAwesomeIcon icon={faEdit} />
-            </button>
+             <button
+    onClick={() => handleEdit(m)}
+    className="text-blue-600 hover:text-blue-900"
+    title="Edit"
+  >
+    <FontAwesomeIcon icon={faEdit} />
+  </button>
+  
+  {/* Show autosave status for this row if it's being edited */}
+   {editId === m.id && (
+    <div className="flex items-center space-x-1">
+      {autoSaveStatus.saving && (
+        <div className="flex items-center text-blue-600 text-xs">
+          <div className="animate-spin rounded-full h-3 w-3 border-b border-blue-600 mr-1"></div>
+          <span>Saving...</span>
+        </div>
+      )}
+      {autoSaveStatus.saved && (
+        <div className="flex items-center text-green-600 text-xs">
+          <FontAwesomeIcon icon={faCheckCircle} className="mr-1" />
+          <span>Saved</span>
+        </div>
+      )}
+      {autoSaveStatus.error && (
+        <div className="flex items-center text-red-600 text-xs">
+          <FontAwesomeIcon icon={faExclamationTriangle} className="mr-1" />
+          <span>Error</span>
+        </div>
+      )}
+    </div>
+  )}
             <button
               onClick={() => handleDelete(m.id)}
               className="text-red-600 hover:text-red-900"
@@ -1521,7 +1696,7 @@ const [showInput, setShowInput] = useState(true);
             )}
           </div>
         </>
-      )}
+      
 
       {/* Context Menu */}
       {contextMenu.show && (

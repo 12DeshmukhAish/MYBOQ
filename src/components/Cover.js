@@ -7,12 +7,14 @@ const CoverPageGenerator = () => {
     companyLogo: null,
     companyName: '',
     address: '',
+    contactNo: '',
     workName: '',
     clientName: '',
     propertyNo: '',
     propertyAddress: '',
     estimateCost: '',
-    year: ''
+    year: '',
+    preparedBy: ''
   });
   const [previewLogo, setPreviewLogo] = useState(null);
   const [pageGenerated, setPageGenerated] = useState(false);
@@ -20,6 +22,7 @@ const CoverPageGenerator = () => {
   const [originalEstimateCost, setOriginalEstimateCost] = useState('');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 const [grandTotal, setGrandTotal] = useState(0);
+const [validationErrors, setValidationErrors] = useState({});
 const [lastUpdated, setLastUpdated] = useState(null);
 const [isGrandTotalLoading, setIsGrandTotalLoading] = useState(false);
   // Load data from localStorage on component mount
@@ -55,7 +58,8 @@ const [isGrandTotalLoading, setIsGrandTotalLoading] = useState(false);
       const constructionEstimate = localStorage.getItem('constructionEstimate');
       const abstractWorkName = localStorage.getItem('abstractWorkName');
       const ssrData = localStorage.getItem('ssr'); // Get SSR data properly
-      
+      const preparedBy = localStorage.getItem('preparedBySignature') || 
+                      localStorage.getItem('preparedBy') || '';
       // Calculate estimate cost
       let grandTotal = '';
       
@@ -114,7 +118,8 @@ const [isGrandTotalLoading, setIsGrandTotalLoading] = useState(false);
         ...formData,
         workName: abstractWorkName || '',
         estimateCost: grandTotal,
-        year: ssrYear
+        year: ssrYear,
+          preparedBy: preparedBy 
       };
       
       setFormData(newFormData);
@@ -125,6 +130,37 @@ const [isGrandTotalLoading, setIsGrandTotalLoading] = useState(false);
       alert("Failed to load saved estimate data");
     }
   };
+  const validateContactNumber = (contactNo) => {
+  // Remove all non-digit characters for validation
+  const digitsOnly = contactNo.replace(/\D/g, '');
+  
+  if (!contactNo.trim()) {
+    return "Contact number is required";
+  }
+  
+  if (digitsOnly.length !== 10) {
+    return "Contact number must be exactly 10 digits";
+  }
+  
+  if (!/^[6-9]/.test(digitsOnly)) {
+    return "Contact number must start with 6, 7, 8, or 9";
+  }
+  
+  return null; // No error
+};
+const formatContactNumber = (contactNo) => {
+  if (!contactNo) return '';
+  
+  // Remove all non-digit characters and return only digits
+  const digitsOnly = contactNo.replace(/\D/g, '');
+  
+  // Return only the 10-digit number without any formatting
+  if (digitsOnly.length === 10) {
+    return digitsOnly;
+  }
+  
+  return contactNo; // Return as-is if not 10 digits
+};
 const fetchGrandTotalFromStorage = () => {
   try {
     const storedGrandTotal = localStorage.getItem('grandTotal');
@@ -229,10 +265,34 @@ useEffect(() => {
   };
 }, []);
   const handleInputChange = (e) => {
-    const { name, value } = e.target;
+  const { name, value } = e.target;
+  
+  // Special handling for contact number
+  if (name === 'contactNo') {
+    // Allow only numbers, spaces, hyphens, and + sign
+    const sanitizedValue = value.replace(/[^0-9\s\-\+]/g, '');
+    setFormData(prev => ({ ...prev, [name]: sanitizedValue }));
+    
+    // Validate contact number
+    const error = validateContactNumber(sanitizedValue);
+    setValidationErrors(prev => ({
+      ...prev,
+      contactNo: error
+    }));
+  } else {
     setFormData(prev => ({ ...prev, [name]: value }));
-    setHasUnsavedChanges(true);
-  };
+    
+    // Clear validation error for other fields when user starts typing
+    if (validationErrors[name]) {
+      setValidationErrors(prev => ({
+        ...prev,
+        [name]: null
+      }));
+    }
+  }
+  
+  setHasUnsavedChanges(true);
+};
 
   const handleLogoChange = (e) => {
     const file = e.target.files[0];
@@ -248,15 +308,25 @@ useEffect(() => {
   };
 
   const handleSave = () => {
+    const contactError = validateContactNumber(formData.contactNo);
+  if (contactError) {
+    setValidationErrors(prev => ({
+      ...prev,
+      contactNo: contactError
+    }));
+    alert(`Contact Number Error: ${contactError}`);
+    return;
+  }
     // Validate required fields
-    const requiredFields = ['companyName', 'address', 'workName', 'clientName', 'propertyNo', 'propertyAddress', 'estimateCost', 'year'];
+    const requiredFields = ['companyName', 'address', 'contactNo','workName', 'clientName', 'propertyNo', 'propertyAddress', 'estimateCost', 'year','preparedBy'];
     const missingFields = requiredFields.filter(field => !formData[field]);
     
     if (missingFields.length > 0) {
       alert(`Please fill in all required fields: ${missingFields.join(', ')}`);
       return;
     }
-    
+    setValidationErrors({});
+  
     // Save to localStorage with all necessary keys for PDF generation
     localStorage.setItem('coverPageData', JSON.stringify(formData));
     localStorage.setItem('coverPageGenerated', 'true');
@@ -298,6 +368,7 @@ useEffect(() => {
     loadData();
     setShowModal(false);
     setHasUnsavedChanges(false);
+    setValidationErrors({});
   };
 
   // Handle creating a new cover page
@@ -313,18 +384,20 @@ useEffect(() => {
     setPageGenerated(false);
     setHasUnsavedChanges(false);
     setPreviewLogo(null);
-    
+     setValidationErrors({});
     // Reset form data to initial state
     const initialFormData = {
       companyLogo: null,
       companyName: '',
       address: '',
+        contactNo: '',
       workName: '',
       clientName: '',
       propertyNo: '',
       propertyAddress: '',
       estimateCost: '',
-      year: ''
+      year: '',
+       preparedBy: ''
     };
     setFormData(initialFormData);
     
@@ -338,7 +411,8 @@ useEffect(() => {
       const constructionEstimate = localStorage.getItem('constructionEstimate');
       const abstractWorkName = localStorage.getItem('abstractWorkName');
       const ssrData = localStorage.getItem('ssr');
-      
+      const preparedBy = localStorage.getItem('preparedBySignature') || 
+                      localStorage.getItem('preparedBy') || '';
       // Calculate estimate cost
       let grandTotal = '';
       
@@ -395,7 +469,8 @@ useEffect(() => {
         ...prev,
         workName: abstractWorkName ,
         estimateCost: grandTotal,
-        year: ssrYear
+        year: ssrYear,
+              preparedBy: preparedBy 
       }));
 
     } catch (error) {
@@ -603,6 +678,10 @@ const GrandTotalDisplay = () => (
                       <p className="text-lg md:text-xl text-gray-700 mt-2">
                         {formData.address.toUpperCase()}
                       </p>
+                     <p className="text-lg md:text-xl text-gray-700 mt-1">
+  Contact: {formData.contactNo.replace(/\D/g, '')}
+</p>
+
                     </div>
                   </div>
                   
@@ -637,6 +716,13 @@ const GrandTotalDisplay = () => (
                     <p className="text-lg md:text-xl text-gray-700">
                       ADOPTED SOR OF {formData.year.toUpperCase()}
                     </p>
+                    <div className="mt-auto pt-8">
+      <div className="text-center">
+        <p className="text-lg md:text-xl font-bold text-gray-800">
+          Prepared By: {formData.preparedBy}
+        </p>
+      </div>
+    </div>
                   </div>
                 </div>
               </div>
@@ -705,7 +791,27 @@ const GrandTotalDisplay = () => (
                     />
                   </div>
                 </div>
-                
+                <div>
+  <label className="block text-sm text-gray-700 mb-1">Contact Number *</label>
+  <input 
+    type="text" 
+    name="contactNo"  // FIXED: Removed the asterisk from name
+    value={formData.contactNo} 
+    onChange={handleInputChange}
+    className={`w-full border rounded-md p-1.5 text-sm ${
+      validationErrors.contactNo 
+        ? 'border-red-500 bg-red-50' 
+        : 'border-gray-300'
+    }`}
+    placeholder="e.g. 9876543210 "
+    required
+    maxLength="10" // Allow for formatting characters
+  />
+  {validationErrors.contactNo && (
+    <p className="text-red-500 text-xs mt-1">{validationErrors.contactNo}</p>
+  )}
+  <p className="text-xs text-gray-500 mt-1">Enter 10-digit mobile number</p>
+</div>
                 {/* Work & Client Details */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -729,7 +835,7 @@ const GrandTotalDisplay = () => (
                       value={formData.clientName} 
                       onChange={handleInputChange}
                       className="w-full border border-gray-300 rounded-md p-1.5 text-sm"
-                      placeholder="e.g. Miss. Aishwarya Deshmukh"
+                      placeholder=" e.g. MR.PRAVIN MUNDHE"
                       required
                     />
                   </div>
@@ -795,6 +901,19 @@ const GrandTotalDisplay = () => (
                     />
                     <p className="text-xs text-gray-500 mt-1">Auto-populated from estimate</p>
                   </div>
+                  <div>
+  <label className="block text-sm text-gray-700 mb-1">Prepared By *</label>
+  <input 
+    type="text" 
+    name="preparedBy" 
+    value={formData.preparedBy} 
+    onChange={handleInputChange}
+    className="w-full border border-gray-300 rounded-md p-1.5 text-sm"
+    placeholder="e.g.MR.PRAVIN MUNDHE"
+    required
+  />
+  <p className="text-xs text-gray-500 mt-1">Auto-populated from saved signature</p>
+</div>
                 </div>
               </div>
               

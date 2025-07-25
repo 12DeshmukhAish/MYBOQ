@@ -1,5 +1,5 @@
 import React from 'react';
-import { Page, Text, View, StyleSheet } from '@react-pdf/renderer';
+import {  Document, Page, Text, View, StyleSheet, PDFDownloadLink  } from '@react-pdf/renderer';
 
 // Define styles for the PDF document matching Construction Estimate format
 const styles = StyleSheet.create({

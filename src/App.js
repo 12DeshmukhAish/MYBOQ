@@ -25,6 +25,9 @@ import TermsAndConditions from "./components/TermandCondition";
 import PrivacyPolicy from "./components/Privacy";
 import ResetPasswordPage from "./components/ResetPassword";
 import ContactModal from './components/Contact';
+import MeasurementComponent from "./components/MeasurementComponent";
+import MaterialSummaryComponent from "./components/MaterialSummary";
+import SSLCertificateInstallation from "./components/SSL_Certificate";
 import PaymentPage from "./components/PaymentPage";
 
 // Footer Component
@@ -112,6 +115,14 @@ function App() {
             element={
               <SimpleLayout>
                 <SignInPage />
+              </SimpleLayout>
+            } 
+          />
+          <Route 
+            path="/ssl" 
+            element={
+              <SimpleLayout>
+                <SSLCertificateInstallation />
               </SimpleLayout>
             } 
           />
@@ -210,6 +221,22 @@ function App() {
             element={
               <Layout>
                 <ConstructionEstimateComponent />
+              </Layout>
+            }
+          />
+            <Route
+            path="/measurementcomponent"
+            element={
+              <Layout>
+                <MeasurementComponent />
+              </Layout>
+            }
+          />
+           <Route
+            path="/matsum"
+            element={
+              <Layout>
+                <MaterialSummaryComponent />
               </Layout>
             }
           />
