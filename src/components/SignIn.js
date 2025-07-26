@@ -10,8 +10,6 @@ import { FcGoogle } from "react-icons/fc";
 import { IoIosPhonePortrait } from "react-icons/io";
 import { Link } from 'react-router-dom';
 import SSLCertificateInstallation from './SSL_Certificate';
-import { API_BASE_URL } from "../config";
-
 const LoginPage = () => {
   const navigate = useNavigate();
    const currentYear = new Date().getFullYear();
@@ -34,12 +32,12 @@ const [userId, setUserId] = useState(null);
 const [showSSLModal, setShowSSLModal] = useState(false);
 const [sslError, setSSLError] = useState(false);
   // API URLs
-//const API_BASE_URL = 'https://24.101.103.87:8082/api';
-const SIGNIN_URL = `${API_BASE_URL}/api/auth/signin`;
-const USER_CHECK_URL = `${API_BASE_URL}/api/auth/user`;
-const SEND_PHONE_OTP_URL = `${API_BASE_URL}/api/otp/phone/send`;
-const SEND_EMAIL_OTP_URL = `${API_BASE_URL}/api/otp/emailOtp/send`;
-const VERIFY_OTP_URL = `${API_BASE_URL}/apiotp/verify`;
+  const API_BASE_URL = 'https://24.101.103.87:8082/api';
+const SIGNIN_URL = `${API_BASE_URL}/auth/signin`;
+const USER_CHECK_URL = `${API_BASE_URL}/auth/user`;
+const SEND_PHONE_OTP_URL = `${API_BASE_URL}/otp/phone/send`;
+const SEND_EMAIL_OTP_URL = `${API_BASE_URL}/otp/emailOtp/send`;
+const VERIFY_OTP_URL = `${API_BASE_URL}/otp/verify`;
 useEffect(() => {
   let interval = null;
   if (loginStep === 'otp-verification' && timeLeft > 0) {
