@@ -22,6 +22,9 @@ const [selectedArea, setSelectedArea] = useState('');
   const [areas, setAreas] = useState([
     { value: "", label: "Select Area", percentage: "0" }
   ]);
+const [states, setStates] = useState([{ value: "", label: "Select State", tin: "" }]);
+const [departments, setDepartments] = useState([{ value: "", label: "Select Department" }]);
+const [ssrOptions, setSSROptions] = useState([{ value: "", label: "Select SSR" }]);
 const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -41,89 +44,205 @@ const [loading, setLoading] = useState(true);
   const isDuplicateMode = localStorage.getItem("duplicateMode") === "true";
   const existingRevisionId = localStorage.getItem("reviseId");
   const currentWorkorderId = localStorage.getItem("workorderId");
-  
   // Inside generateCustomID
 const userId = localStorage.getItem("Id") ;
-
-  
-
-
-
    const jwtToken = localStorage.getItem('authToken');
   // const API_BASE_URL = "https://24.101.103.87:8082/api";
 
-  const states = [
-    { value: "", label: "Select State", tin: "" },
-    { value: "demo1", label: "demo1", tin: "23" },
-    { value: "MH", label: "MH", tin: "27" },
-    { value: "demo2", label: "demo2", tin: "34" }
-  ];
-
-  const departments = [
-    { value: "", label: "Select Department" },
-    { value: "PWD", label: "PWD" }
-  ];
-
-  const ssrOptions = [
-    { value: "", label: "Select SSR" },
-    { value: "demo2", label: "demo2" },
-    { value: "SSR 2022-23", label: "SSR 2022-23" }
-  ];
-
   
 
+  
+useEffect(() => {
+  const fetchStates = async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/master/state`, {
+        method: 'GET',
+        headers: {
+          'Accept': '*/*',
+          'Authorization': `Bearer ${jwtToken}`
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      // Transform API data to match the expected format
+      const transformedStates = [
+        { value: "", label: "Select State", tin: "" },
+        ...data.map(item => ({
+          value: item.state,
+          label: item.state,
+          tin: item.stateTin.toString(),
+          id: item.id
+        }))
+      ];
+
+      setStates(transformedStates);
+    } catch (err) {
+      console.error('Error fetching states:', err);
+      toast.error('Failed to load states. Please try again.');
+      // Fallback to default state
+      setStates([{ value: "", label: "Select State", tin: "" }]);
+    }
+  };
+
+  if (jwtToken) {
+    fetchStates();
+  }
+}, [jwtToken]);
+// Fetch Departments from API
+useEffect(() => {
+  const fetchDepartments = async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/departments`, {
+        method: 'GET',
+        headers: {
+          'Accept': '*/*',
+          'Authorization': `Bearer ${jwtToken}`
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      // Get unique department names only
+      const uniqueDepartments = [...new Set(data.map(item => item.departmentName))];
+      
+      // Transform API data to match the expected format
+      const transformedDepartments = [
+        { value: "", label: "Select Department" },
+        ...uniqueDepartments.map(deptName => ({
+          value: deptName,
+          label: deptName
+        }))
+      ];
+
+      setDepartments(transformedDepartments);
+    } catch (err) {
+      console.error('Error fetching departments:', err);
+      toast.error('Failed to load departments. Please try again.');
+      // Fallback to default department
+      setDepartments([{ value: "", label: "Select Department" }]);
+    }
+  };
+
+  if (jwtToken) {
+    fetchDepartments();
+  }
+}, [jwtToken]);
+useEffect(() => {
+  const fetchSSROptions = async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/ssr`, {
+        method: 'GET',
+        headers: {
+          'Accept': '*/*',
+          'Authorization': `Bearer ${jwtToken}`
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      // ✅ FIXED: Use ssrId as value but show only ssrName in label
+      const transformedSSROptions = [
+        { value: "", label: "Select SSR", ssrId: null },
+        ...data.map(item => ({
+          value: item.ssrId.toString(), // Use ssrId as unique identifier
+          label: item.ssrName, // ✅ Show only SSR name, no ID
+          ssrId: item.ssrId,
+          ssrName: item.ssrName,
+          createdDate: item.createdDate,
+          createdBy: item.createdBy
+        }))
+      ];
+
+      setSSROptions(transformedSSROptions);
+    } catch (err) {
+      console.error('Error fetching SSR options:', err);
+      toast.error('Failed to load SSR options. Please try again.');
+      setSSROptions([{ value: "", label: "Select SSR", ssrId: null }]);
+    }
+  };
+
+  if (jwtToken) {
+    fetchSSROptions();
+  }
+}, [jwtToken]);
   useEffect(() => {
     if (selectedState) {
       generateCustomID();
     }
   }, [selectedState]);
-    useEffect(() => {
-    const fetchAreas = async () => {
-      try {
-        setLoading(true);
-        const fkSsrId = 1; // You can make this dynamic based on your needs
-        
-        const response = await fetch(`${API_BASE_URL}/api/geo-specific-areas/BySsrId/${fkSsrId}`, {
-          method: 'GET',
-          headers: {
-            "Authorization": `Bearer ${jwtToken}`,
-            'Accept': 'application/json',
-            'Content-Type': 'application/json'
-          }
-        });
+  useEffect(() => {
+  const fetchAreas = async () => {
+    if (!selectedSSR || !ssrOptions.length) {
+      setAreas([{ value: "", label: "Select Area", percentage: "0" }]);
+      setLoading(false);
+      return;
+    }
 
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-
-        const data = await response.json();
-        
-        // Transform API data to match the expected format
-        const transformedAreas = [
-          { value: "", label: "Select Area", percentage: "0" },
-          ...data.map(item => ({
-            value: item.areaDescription,
-            label: item.areaDescription,
-            percentage: item.percentageRate.toString(),
-            areaId: item.areaId,
-            ssrId: item.ssrId
-          }))
-        ];
-
-        setAreas(transformedAreas);
-        setError(null);
-      } catch (err) {
-        console.error('Error fetching areas:', err);
-        setError('Failed to load areas. Please try again.');
-        // Fallback to empty state with just the default option
+    try {
+      setLoading(true);
+      
+      // Find the selected SSR object to get the ssrId
+      const selectedSSRObj = ssrOptions.find(ssr => ssr.value === selectedSSR);
+      if (!selectedSSRObj) {
         setAreas([{ value: "", label: "Select Area", percentage: "0" }]);
-      } finally {
         setLoading(false);
+        return;
       }
-    };
 
-    fetchAreas();
-  }, []);
+      const response = await fetch(`${API_BASE_URL}/api/geo-specific-areas/BySsrId/${selectedSSRObj.ssrId}`, {
+        method: 'GET',
+        headers: {
+          "Authorization": `Bearer ${jwtToken}`,
+          'Accept': 'application/json',
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      // Transform API data to match the expected format
+      const transformedAreas = [
+        { value: "", label: "Select Area", percentage: "0" },
+        ...data.map(item => ({
+          value: item.areaDescription,
+          label: item.areaDescription,
+          percentage: item.percentageRate.toString(),
+          areaId: item.areaId,
+          ssrId: item.ssrId
+        }))
+      ];
+
+      setAreas(transformedAreas);
+      setError(null);
+    } catch (err) {
+      console.error('Error fetching areas:', err);
+      setError('Failed to load areas. Please try again.');
+      // Fallback to empty state with just the default option
+      setAreas([{ value: "", label: "Select Area", percentage: "0" }]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  fetchAreas();
+}, [selectedSSR, ssrOptions, jwtToken]);
   useEffect(() => {
     const savedArea = localStorage.getItem("form_selectedArea");
     if (savedArea && areas.length > 1) {
@@ -144,45 +263,10 @@ const userId = localStorage.getItem("Id") ;
 
 
   useEffect(() => {
-    const isEditMode = localStorage.getItem("editMode") === "true";
-    if (isEditMode) {
-      setWorkName(localStorage.getItem("edit_nameOfWork") || "");
-      setSelectedState(localStorage.getItem("edit_state") || "");
-      setSelectedDept(localStorage.getItem("edit_department") || "");
-      setSelectedSSR(localStorage.getItem("edit_ssr") || "");
-
-
-      setSelectedArea(localStorage.getItem("edit_area") || "General Area");
-      setPreparedBySignature(localStorage.getItem("edit_preparedBy") || "");
-      setCheckedBySignature(localStorage.getItem("edit_checkedBy") || "");
-      const chapterVal = localStorage.getItem("edit_chapter") || "";
-setSelectedChapter(chapterVal);
-
-const chapterObj = chapters.find(ch => ch.chapterId.toString() === chapterVal);
-if (chapterObj && chapterObj.chapterCategory.toLowerCase().includes("building work")) {
-  setShowMultipleFloorCheckbox(true);
-  setIsMultipleFloor(false); // Or retrieve this from storage if needed
-}
-
-      setWorkOrderId(localStorage.getItem("autogenerated") || "");
-    } else {
-      // ✅ REMOVED workName and selectedChapter from localStorage retrieval for new estimates
-       setWorkName(localStorage.getItem("form_workName") || ""); 
-      //setWorkName(""); // Always start blank for new estimates
-      setSelectedState(localStorage.getItem("form_selectedState") || "");
-      setSelectedDept(localStorage.getItem("form_selectedDept") || "");
-      setSelectedSSR(localStorage.getItem("form_selectedSSR") || "");
-      setSelectedArea(localStorage.getItem("form_selectedArea") || "General Area");
-      setPreparedBySignature(localStorage.getItem("form_preparedBySignature") || "");
-      setCheckedBySignature(localStorage.getItem("form_checkedBySignature") || "");
-       setSelectedChapter(localStorage.getItem("form_selectedChapter") || ""); 
-      //setSelectedChapter(""); // Always start blank for new estimates
-    }
-  }, []);
-  localStorage.setItem("estimateUpdated", "true");
-useEffect(() => {
   const isEditMode = localStorage.getItem("editMode") === "true";
+  
   if (isEditMode) {
+    // Edit mode - load from edit_ prefixed localStorage
     setWorkName(localStorage.getItem("edit_nameOfWork") || "");
     setSelectedState(localStorage.getItem("edit_state") || "");
     setSelectedDept(localStorage.getItem("edit_department") || "");
@@ -190,29 +274,48 @@ useEffect(() => {
     setSelectedArea(localStorage.getItem("edit_area") || "General Area");
     setPreparedBySignature(localStorage.getItem("edit_preparedBy") || "");
     setCheckedBySignature(localStorage.getItem("edit_checkedBy") || "");
+    
     const chapterVal = localStorage.getItem("edit_chapter") || "";
+    const savedMultifloor = localStorage.getItem("edit_multifloor");
     setSelectedChapter(chapterVal);
-
-    const chapterObj = chapters.find(ch => ch.chapterId.toString() === chapterVal);
-    if (chapterObj && chapterObj.chapterCategory.toLowerCase().includes("building work")) {
-      setShowMultipleFloorCheckbox(true);
-      // ✅ FIXED: Get actual multifloor value from localStorage for edit mode
-      const savedMultifloor = localStorage.getItem("edit_multifloor");
-      setIsMultipleFloor(savedMultifloor === "1" || savedMultifloor === "true");
+    
+    // ✅ FIXED: Use chapterVal instead of savedChapter (which was undefined)
+    if (chapterVal && chapters.length > 0) {
+      const chapterObj = chapters.find(ch => ch.chapterId.toString() === chapterVal);
+      if (chapterObj && chapterObj.chapterCategory.toLowerCase().includes("building work")) {
+        setShowMultipleFloorCheckbox(true);
+        setIsMultipleFloor(savedMultifloor === "1" || savedMultifloor === "true");
+      } else {
+        setShowMultipleFloorCheckbox(false);
+        setIsMultipleFloor(false);
+      }
     }
-
+    
     setWorkOrderId(localStorage.getItem("autogenerated") || "");
   } else {
-    // setWorkName("");
-       setWorkName(localStorage.getItem("form_workName") || "");
+    // New form mode - load from form_ prefixed localStorage
+    setWorkName(localStorage.getItem("form_workName") || "");
     setSelectedState(localStorage.getItem("form_selectedState") || "");
     setSelectedDept(localStorage.getItem("form_selectedDept") || "");
     setSelectedSSR(localStorage.getItem("form_selectedSSR") || "");
     setSelectedArea(localStorage.getItem("form_selectedArea") || "General Area");
     setPreparedBySignature(localStorage.getItem("form_preparedBySignature") || "");
     setCheckedBySignature(localStorage.getItem("form_checkedBySignature") || "");
-    // setSelectedChapter("");
-     setSelectedChapter(localStorage.getItem("form_selectedChapter") || "");
+    
+    const chapterVal = localStorage.getItem("form_selectedChapter") || "";
+    setSelectedChapter(chapterVal);
+    
+    // Handle building work checkbox for new forms too
+    if (chapterVal && chapters.length > 0) {
+      const chapterObj = chapters.find(ch => ch.chapterId.toString() === chapterVal);
+      if (chapterObj && chapterObj.chapterCategory.toLowerCase().includes("building work")) {
+        setShowMultipleFloorCheckbox(true);
+        setIsMultipleFloor(false); // Default to unchecked for new forms
+      } else {
+        setShowMultipleFloorCheckbox(false);
+        setIsMultipleFloor(false);
+      }
+    }
   }
 }, [chapters]);
   
@@ -235,31 +338,65 @@ useEffect(() => {
   
   // Fetch chapters on component mount
   useEffect(() => {
-    const fetchChapters = async () => {
-      try {
-        toast.loading('Fetching chapters...', { id: 'chapters' });
-        const response = await fetch(`${API_BASE_URL}/api/chapters`, {
-          headers: {
-            "Authorization": `Bearer ${jwtToken}`,
-            "Accept": "*/*"
-          }
-        });
-        
-        if (!response.ok) {
-          throw new Error(`HTTP error! Status: ${response.status}`);
+  const fetchChapters = async () => {
+    if (!selectedSSR || !ssrOptions.length || selectedSSR === "") {
+      setChapters([]);
+      setShowMultipleFloorCheckbox(false);
+      setIsMultipleFloor(false);
+      return;
+    }
+
+    try {
+      toast.loading('Fetching chapters...', { id: 'chapters' });
+      
+      const ssrId = selectedSSR; // selectedSSR now contains ssrId directly
+      
+      const response = await fetch(`${API_BASE_URL}/api/chapters/BySsrId/${ssrId}`, {
+        headers: {
+          "Authorization": `Bearer ${jwtToken}`,
+          "Accept": "*/*"
         }
-        
-        const data = await response.json();
-        setChapters(data);
-        toast.success('Chapters loaded successfully!', { id: 'chapters' });
-      } catch (error) {
-        console.error("Error fetching chapters:", error);
-        toast.error(`Failed to fetch chapters: ${error.message}`, { id: 'chapters' });
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! Status: ${response.status}`);
       }
-    };
-    
-    fetchChapters();
-  }, [jwtToken]);
+
+      const data = await response.json();
+      setChapters(data);
+      
+      // ✅ FIXED: Don't reset chapter selection if we're in edit mode and loading initial data
+      const isEditMode = localStorage.getItem("editMode") === "true";
+      if (!isEditMode) {
+        setSelectedChapter("");
+        localStorage.removeItem("form_selectedChapter");
+        setShowMultipleFloorCheckbox(false);
+        setIsMultipleFloor(false);
+      }
+      
+      toast.success('Chapters loaded successfully!', { id: 'chapters' });
+    } catch (error) {
+      console.error("Error fetching chapters:", error);
+      toast.error(`Failed to fetch chapters: ${error.message}`, { id: 'chapters' });
+      setChapters([]);
+      setShowMultipleFloorCheckbox(false);
+      setIsMultipleFloor(false);
+    }
+  };
+
+  fetchChapters();
+}, [selectedSSR, ssrOptions.length, jwtToken]);
+// const uniqueChapters = useMemo(() => {
+//   const seen = new Set();
+//   return chapters.filter(chapter => {
+//     const key = `${chapter.chapterId}-${chapter.chapterCategory}`;
+//     if (seen.has(key)) {
+//       return false;
+//     }
+//     seen.add(key);
+//     return true;
+//   });
+// }, [chapters]);
   
   // Generate custom ID function
   const generateCustomID = () => {
@@ -797,47 +934,49 @@ const addWork = async () => {
                   />
                 </div>
                 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label htmlFor="state" className="block mb-1 font-medium">State:</label>
-                    <select 
-                      id="state" 
-                      className="w-full p-2 border border-gray-300 rounded-md"
-                      value={selectedState}
-                      onChange={(e) => {
-                        setSelectedState(e.target.value);
-                        localStorage.setItem("form_selectedState", e.target.value);
-                      }}
-                      
-                    >
-                      {states.map((state) => (
-                        <option key={state.value} value={state.value} data-tin={state.tin}>
-                          {state.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+  <div>
+    <label htmlFor="state" className="block mb-1 font-medium">State:</label>
+    <select
+      id="state"
+      className="w-full p-2 border border-gray-300 rounded-md"
+      value={selectedState}
+      onChange={(e) => {
+        setSelectedState(e.target.value);
+        localStorage.setItem("form_selectedState", e.target.value);
+      }}
+    >
+      {states.map((state) => (
+        <option key={state.value || state.id} value={state.value} data-tin={state.tin}>
+          {state.label}
+        </option>
+      ))}
+    </select>
+  </div>
                   
-                  <div>
-                    <label htmlFor="dept" className="block mb-1 font-medium">Department:</label>
-                    <select 
-                      id="dept" 
-                      className="w-full p-2 border border-gray-300 rounded-md"
-                      value={selectedDept}
-                      onChange={(e) => {
-                        setSelectedDept(e.target.value);
-                        localStorage.setItem("form_selectedDept", e.target.value);
-                      }}
-                      
-                    >
-                      {departments.map((dept) => (
-                        <option key={dept.value} value={dept.value}>
-                          {dept.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
+                  
+                                   
+ 
+                                   
+  <div>
+    <label htmlFor="dept" className="block mb-1 font-medium">Department:</label>
+    <select
+      id="dept"
+      className="w-full p-2 border border-gray-300 rounded-md"
+      value={selectedDept}
+      onChange={(e) => {
+        setSelectedDept(e.target.value);
+        localStorage.setItem("form_selectedDept", e.target.value);
+      }}
+    >
+      {departments.map((dept) => (
+        <option key={dept.value || dept.id} value={dept.value}>
+          {dept.label}
+        </option>
+      ))}
+    </select>
+  </div>
+</div>      
                 
                 <button 
                   className="mt-6 px-6 py-2 bg-orange-600 text-white rounded-md hover:bg-orange-700 transition"
@@ -866,71 +1005,115 @@ const addWork = async () => {
                     />
                   </div>
                   
-                  <div>
+                              
+
+<div>
   <label htmlFor="ssr" className="block mb-1 font-medium">SSR:</label>
   <Select
-    id="ssr"
-    options={ssrOptions}
-    value={ssrOptions.find(opt => opt.value === selectedSSR)}
-    onChange={(selectedOption) => {
-      if (selectedOption) {
-        setSelectedSSR(selectedOption.value);
-        localStorage.setItem("form_selectedSSR", selectedOption.value);
-      } else {
-        setSelectedSSR("");
-        localStorage.setItem("form_selectedSSR", "");
+  id="ssr"
+  options={ssrOptions}
+  value={ssrOptions.find(opt => opt.value === selectedSSR) || null}
+  onChange={(selectedOption) => {
+    if (selectedOption && selectedOption.value !== "") {
+      setSelectedSSR(selectedOption.value); // This is ssrId
+      
+      // ✅ Store both ID and name
+      const isEditMode = localStorage.getItem("editMode") === "true";
+      const prefix = isEditMode ? "edit_" : "form_";
+      
+      localStorage.setItem(`${prefix}ssr`, selectedOption.value); // Store ID
+      localStorage.setItem(`${prefix}ssrName`, selectedOption.label); // Store Name
+      
+      // Reset dependent selections for new forms
+      if (!isEditMode) {
+        setSelectedChapter("");
+        localStorage.removeItem("form_selectedChapter");
+        setShowMultipleFloorCheckbox(false);
+        setIsMultipleFloor(false);
       }
-    }}
-    placeholder="Select SSR"
-    className="react-select-container"
-    classNamePrefix="react-select"
-    isClearable
-  />
+    } else {
+      setSelectedSSR("");
+      const isEditMode = localStorage.getItem("editMode") === "true";
+      const prefix = isEditMode ? "edit_" : "form_";
+      
+      localStorage.removeItem(`${prefix}ssr`);
+      localStorage.removeItem(`${prefix}ssrName`); // Remove name too
+      setSelectedChapter("");
+      localStorage.removeItem(`${prefix}selectedChapter`);
+      setShowMultipleFloorCheckbox(false);
+      setIsMultipleFloor(false);
+    }
+  }}
+  placeholder="Select SSR"
+  className="react-select-container"
+  classNamePrefix="react-select"
+  isClearable
+  isSearchable
+/>
 </div>
-
                 </div>
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                <div>
+               <div>
   <label htmlFor="chapters" className="block mb-1 font-medium">Chapter:</label>
 
   {chapters.length > 0 ? (
     <>
       <select
-        key={formResetKey}
+        key={`chapter-${selectedSSR}-${formResetKey}`} // Better key for reset
         id="chapters"
         className="w-full p-2 border border-gray-300 rounded-md"
         value={selectedChapter}
-       onChange={(e) => {
-  const selectedValue = e.target.value;
-  setSelectedChapter(selectedValue);
-  localStorage.setItem("form_selectedChapter", selectedValue);
-  const selectedChapterObj = uniqueChapters.find(
-    ch => ch.chapterId.toString() === selectedValue
-  );
+        onChange={(e) => {
+          const selectedValue = e.target.value;
+          setSelectedChapter(selectedValue);
           
-             if (selectedChapterObj) {
-    const label = selectedChapterObj.chapterCategory.trim().toLowerCase();
-    if (label.includes("building work")) {
-      setShowMultipleFloorCheckbox(true);
-      setIsMultipleFloor(false); // ✅ FIXED: Default to unchecked (0)
-      toast.success("Chapter 'Building Work' selected. Multiple Floor checkbox available.");
-    } else {
-      setShowMultipleFloorCheckbox(false);
-      setIsMultipleFloor(false);
-    }
-  }
-}}
+          if (selectedValue) {
+            localStorage.setItem("form_selectedChapter", selectedValue);
+            
+            // Find selected chapter object
+            const selectedChapterObj = uniqueChapters.find(
+              ch => ch.chapterId.toString() === selectedValue
+            );
+            
+            if (selectedChapterObj) {
+              const categoryLower = selectedChapterObj.chapterCategory.trim().toLowerCase();
+              
+              if (categoryLower.includes("building work")) {
+                setShowMultipleFloorCheckbox(true);
+                
+                // ✅ FIXED: Check for edit mode multifloor value
+                const savedMultifloor = localStorage.getItem("edit_multifloor");
+                if (savedMultifloor) {
+                  setIsMultipleFloor(savedMultifloor === "1" || savedMultifloor === "true");
+                } else {
+                  setIsMultipleFloor(false); // Default for new entries
+                }
+                
+                toast.success("Chapter 'Building Work' selected. Multiple Floor checkbox available.");
+              } else {
+                setShowMultipleFloorCheckbox(false);
+                setIsMultipleFloor(false);
+                localStorage.removeItem("edit_multifloor");
+              }
+            }
+          } else {
+            localStorage.removeItem("form_selectedChapter");
+            setShowMultipleFloorCheckbox(false);
+            setIsMultipleFloor(false);
+            localStorage.removeItem("edit_multifloor");
+          }
+        }}
       >
         <option value="">Select Chapter</option>
         {uniqueChapters.map((chapter) => (
-          <option key={chapter.chapterId} value={chapter.chapterId}>
+          <option key={`${chapter.chapterId}-${chapter.chapterCategory}`} value={chapter.chapterId}>
             {chapter.chapterCategory}
           </option>
         ))}
       </select>
 
-      {/* Multiple Floor Checkbox - shown only if chapter is Building Work */}
+      {/* ✅ FIXED: Multiple Floor Checkbox with proper state management */}
       {showMultipleFloorCheckbox && (
         <div className="mt-2">
           <div className="flex items-center">
@@ -939,7 +1122,13 @@ const addWork = async () => {
               type="checkbox"
               className="mr-2 w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
               checked={isMultipleFloor}
-              onChange={() => setIsMultipleFloor(prev => !prev)}
+              onChange={(e) => {
+                const newValue = e.target.checked;
+                setIsMultipleFloor(newValue);
+                
+                // Save to localStorage for form persistence
+                localStorage.setItem("edit_multifloor", newValue ? "1" : "0");
+              }}
             />
             <label htmlFor="multipleFloor" className="text-sm font-medium text-gray-700">
               Multiple Floor
@@ -948,8 +1137,10 @@ const addWork = async () => {
         </div>
       )}
     </>
+  ) : selectedSSR ? (
+    <p className="text-sm text-blue-500">Loading chapters...</p>
   ) : (
-    <p className="text-sm text-red-500">Loading chapters...</p>
+    <p className="text-sm text-gray-500">Please select an SSR first</p>
   )}
 </div>
 

@@ -15,10 +15,6 @@ import ForgotPasswordPage from "./components/ForgotPassword";
 import PDFGenerator from "./components/PDFGenerator";
 import PDFPage from "./components/PDFPage";
 import DuplicateEstimate from "./components/DuplicateModal";
-import EditEstimatePage from "./components/EditEstimate";
-import EditSubEstimateForm from "./components/EditSubEstimate";
-// import WorkorderManagement from "./components/Trash";
-import CoverPageCreator from "./components/Cover";
 import CoverPageGenerator from "./components/Cover";
 import ConstructionEstimateComponent from "./components/ConstructionEstimate";
 import TermsAndConditions from "./components/TermandCondition";
@@ -176,22 +172,8 @@ function App() {
               </Layout>
             }
           />
-          {/* <Route
-            path="/trash"
-            element={
-              <Layout>
-                <WorkorderManagement />
-              </Layout>
-            }
-          /> */}
-          <Route
-            path="/editestimate"
-            element={
-              <Layout>
-                <EditEstimatePage />
-              </Layout>
-            }
-          />
+         
+         
           <Route
             path="/pdf-preview"
             element={
@@ -256,14 +238,7 @@ function App() {
               </Layout>
             }
           />
-          <Route
-            path="/editsubestimate"
-            element={
-              <Layout>
-                <EditSubEstimateForm />
-              </Layout>
-            }
-          />
+       
           <Route
             path="/profile"
             element={

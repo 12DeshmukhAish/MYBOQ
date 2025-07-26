@@ -10,6 +10,7 @@ import { FcGoogle } from "react-icons/fc";
 import { IoIosPhonePortrait } from "react-icons/io";
 import { Link } from 'react-router-dom';
 import SSLCertificateInstallation from './SSL_Certificate';
+import { API_BASE_URL } from '../config';
 const LoginPage = () => {
   const navigate = useNavigate();
    const currentYear = new Date().getFullYear();
@@ -32,12 +33,14 @@ const [userId, setUserId] = useState(null);
 const [showSSLModal, setShowSSLModal] = useState(false);
 const [sslError, setSSLError] = useState(false);
   // API URLs
-  const API_BASE_URL = 'https://24.101.103.87:8082/api';
-const SIGNIN_URL = `${API_BASE_URL}/auth/signin`;
-const USER_CHECK_URL = `${API_BASE_URL}/auth/user`;
-const SEND_PHONE_OTP_URL = `${API_BASE_URL}/otp/phone/send`;
-const SEND_EMAIL_OTP_URL = `${API_BASE_URL}/otp/emailOtp/send`;
-const VERIFY_OTP_URL = `${API_BASE_URL}/otp/verify`;
+
+  // const API_BASE_URL = 'https://24.101.103.87:8082/api';
+const SIGNIN_URL = `${API_BASE_URL}/api/auth/signin`;
+const USER_CHECK_URL = `${API_BASE_URL}/api/auth/user`;
+const SEND_PHONE_OTP_URL = `${API_BASE_URL}/api/otp/phone/send`;
+const SEND_EMAIL_OTP_URL = `${API_BASE_URL}/api/otp/emailOtp/send`;
+const VERIFY_OTP_URL = `${API_BASE_URL}/api/otp/verify`;
+
 useEffect(() => {
   let interval = null;
   if (loginStep === 'otp-verification' && timeLeft > 0) {
@@ -123,41 +126,205 @@ const handleManualSSLInstall = () => {
 
     console.log('API Response:', response.data);
     
+    // Check if we got a successful response
     if (response.status >= 200 && response.status < 300) {
       const responseData = response.data;
       
-      // Check if user ID is available
+      // Check if user ID is available in the response
       if (responseData.id) {
         setUserId(responseData.id);
         
-        // Check user status using the user check API
-        const userCheckResponse = await axios.get(`${USER_CHECK_URL}/${responseData.id}`, {
-          headers: {
-            'Accept': '*/*'
-          },
-         timeout: 30000 
-        });
+        try {
+          // Check user status using the user check API
+          console.log('Making user check call for ID:', responseData.id);
+          const userCheckResponse = await axios.get(`${USER_CHECK_URL}/${responseData.id}`, {
+            headers: {
+              'Accept': '*/*'
+            },
+            timeout: 30000 
+          });
 
-        console.log('User check response:', userCheckResponse.data);
-
-        if (userCheckResponse.data.active === 1) {
-          // User is already verified, proceed with login
-          handleSuccessfulLogin(responseData);
-        } else {
-          // User needs OTP verification
-          setLoginStep('otp-verification');
-          await sendOTP();
+          console.log('User check response:', userCheckResponse.data);
+          
+          const userData = userCheckResponse.data;
+          
+          // Check if user is verified
+          // If 'active' field exists and is 1, user is verified
+          // If 'active' field doesn't exist or is not 1, user needs verification
+          if (userData.hasOwnProperty('active') && userData.active === 1) {
+            // User is already verified, proceed with login
+            console.log('User is verified (active: 1), proceeding with login');
+            handleSuccessfulLogin(responseData);
+          } else {
+            // User needs OTP verification (either active field missing or not equal to 1)
+            console.log('User needs verification - active field:', userData.active);
+            toast.info('Account verification required. Please verify your OTP.');
+            setLoginStep('otp-verification');
+            await sendOTP();
+          }
+        } catch (userCheckError) {
+          console.error('User check error:', userCheckError);
+          
+          // Check if the error is due to user not found (404) or other issues
+          if (userCheckError.response && userCheckError.response.status === 404) {
+            setError('User not found. Please contact support.');
+            toast.error('User not found. Please contact support.');
+          } else {
+            // If user check fails for other reasons, assume user needs verification
+            console.log('User check failed, assuming verification needed');
+            toast.info('Account verification required. Please verify your OTP.');
+            setLoginStep('otp-verification');
+            await sendOTP();
+          }
         }
       } else {
-        setError('Login response missing user ID');
-        toast.error('Login response missing user ID');
+        // If no user ID in response, but login was successful, 
+        // try to extract user info or proceed to OTP verification
+        console.warn('Login successful but no user ID in response');
+        
+        // Check if we have userName from payload to use as userId or create a temporary one
+        if (responseData.userName || payload.userName) {
+          const tempUserId = responseData.userName || payload.userName;
+          setUserId(tempUserId);
+          
+          toast.info('Account verification required. Please verify your OTP.');
+          setLoginStep('otp-verification');
+          await sendOTP();
+        } else {
+          setError('Login response missing user information');
+          toast.error('Login response missing user information');
+        }
       }
-    } else {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
   } catch (error) {
     console.error('Login error:', error);
-    handleLoginError(error);
+    
+    // When we get an error, we need to check if the user exists but needs verification
+    // We'll try to make a user check call using different approaches
+    
+    if (error.response) {
+      const statusCode = error.response.status;
+      const responseData = error.response.data;
+      
+      console.log('Error response data:', responseData);
+      
+      // Try to extract user ID from error response if available
+      let userIdToCheck = null;
+      
+      if (responseData && responseData.id) {
+        userIdToCheck = responseData.id;
+      } else if (responseData && responseData.userId) {
+        userIdToCheck = responseData.userId;
+      } else if (responseData && responseData.user && responseData.user.id) {
+        userIdToCheck = responseData.user.id;
+      }
+      
+      // If we found a user ID in the error response, try to check user status
+      if (userIdToCheck) {
+        console.log('Found user ID in error response:', userIdToCheck);
+        setUserId(userIdToCheck);
+        
+        try {
+          const userCheckResponse = await axios.get(`${USER_CHECK_URL}/${userIdToCheck}`, {
+            headers: {
+              'Accept': '*/*'
+            },
+            timeout: 30000 
+          });
+          
+          console.log('User check response from error path:', userCheckResponse.data);
+          
+          const userData = userCheckResponse.data;
+          
+          if (userData.hasOwnProperty('active') && userData.active === 1) {
+            // User is verified but there's some other issue
+            const errorMsg = responseData?.message || `Server error (${statusCode}). Please try again.`;
+            setError(errorMsg);
+            toast.error(errorMsg);
+          } else {
+            // User exists but needs verification
+            console.log('User found but needs verification');
+            toast.info('Account verification required. Please verify your OTP.');
+            setLoginStep('otp-verification');
+            await sendOTP();
+            return; // Exit early
+          }
+        } catch (userCheckError) {
+          console.error('User check failed in error path:', userCheckError);
+          // If user check also fails, treat as needing verification
+          toast.info('Account verification required. Please verify your OTP.');
+          setLoginStep('otp-verification');
+          await sendOTP();
+          return; // Exit early
+        }
+      } else {
+        // No user ID found, try an alternative approach
+        // For some APIs, we might need to find the user by username first
+        console.log('No user ID in error response, trying username-based lookup');
+        
+        // You can add a call here to find user by username if your API supports it
+        // For now, let's assume the user might need verification based on error type
+        
+        if (statusCode === 500 || statusCode === 403) {
+          // These errors might indicate user exists but has issues
+          const errorMessage = responseData?.message?.toLowerCase() || '';
+          
+          if (errorMessage.includes('verification') || 
+              errorMessage.includes('otp') || 
+              errorMessage.includes('not verified') ||
+              errorMessage.includes('inactive') ||
+              errorMessage.includes('not active')) {
+            
+            // Set userId as the username for OTP purposes
+            const userIdentifier = loginMethod === 'email' ? email : mobileNumber;
+            setUserId(userIdentifier);
+            
+            toast.info('Account verification required. Please verify your OTP.');
+            setLoginStep('otp-verification');
+            await sendOTP();
+            return; // Exit early
+          }
+        }
+        
+        // Handle standard error cases
+        switch (statusCode) {
+          case 400:
+            const badRequestMsg = responseData?.message || 'Invalid request. Please check your input.';
+            setError(badRequestMsg);
+            toast.error(badRequestMsg);
+            break;
+          case 401:
+            const unauthorizedMsg = responseData?.message || 'Invalid credentials. Please check your username and password.';
+            setError(unauthorizedMsg);
+            toast.error(unauthorizedMsg);
+            break;
+          case 403:
+            const forbiddenMsg = responseData?.message || 'Access forbidden. Please contact support.';
+            setError(forbiddenMsg);
+            toast.error(forbiddenMsg);
+            break;
+          case 404:
+            setError('User not found. Please check your credentials or sign up.');
+            toast.error('User not found. Please check your credentials or sign up.');
+            break;
+          case 500:
+            // For 500 errors, assume user might need verification
+            const userIdentifier = loginMethod === 'email' ? email : mobileNumber;
+            setUserId(userIdentifier);
+            toast.info('Account verification required. Please verify your OTP.');
+            setLoginStep('otp-verification');
+            await sendOTP();
+            return; // Exit early
+          default:
+            const defaultMsg = responseData?.message || `Server error (${statusCode}). Please try again.`;
+            setError(defaultMsg);
+            toast.error(defaultMsg);
+        }
+      }
+    } else {
+      // Handle other types of errors (network, timeout, etc.)
+      handleLoginError(error);
+    }
   } finally {
     setLoading(false);
   }
