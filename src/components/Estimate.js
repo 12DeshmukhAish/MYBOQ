@@ -22,6 +22,9 @@ const [selectedArea, setSelectedArea] = useState('');
   const [areas, setAreas] = useState([
     { value: "", label: "Select Area", percentage: "0" }
   ]);
+const [states, setStates] = useState([{ value: "", label: "Select State", tin: "" }]);
+const [departments, setDepartments] = useState([{ value: "", label: "Select Department" }]);
+const [ssrOptions, setSSROptions] = useState([{ value: "", label: "Select SSR" }]);
 const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -41,89 +44,205 @@ const [loading, setLoading] = useState(true);
   const isDuplicateMode = localStorage.getItem("duplicateMode") === "true";
   const existingRevisionId = localStorage.getItem("reviseId");
   const currentWorkorderId = localStorage.getItem("workorderId");
-  
   // Inside generateCustomID
 const userId = localStorage.getItem("Id") ;
-
-  
-
-
-
    const jwtToken = localStorage.getItem('authToken');
   // const API_BASE_URL = "https://24.101.103.87:8082/api";
 
-  const states = [
-    { value: "", label: "Select State", tin: "" },
-    { value: "demo1", label: "demo1", tin: "23" },
-    { value: "MH", label: "MH", tin: "27" },
-    { value: "demo2", label: "demo2", tin: "34" }
-  ];
-
-  const departments = [
-    { value: "", label: "Select Department" },
-    { value: "PWD", label: "PWD" }
-  ];
-
-  const ssrOptions = [
-    { value: "", label: "Select SSR" },
-    { value: "demo2", label: "demo2" },
-    { value: "SSR 2022-23", label: "SSR 2022-23" }
-  ];
-
   
 
+  
+useEffect(() => {
+  const fetchStates = async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/master/state`, {
+        method: 'GET',
+        headers: {
+          'Accept': '*/*',
+          'Authorization': `Bearer ${jwtToken}`
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      // Transform API data to match the expected format
+      const transformedStates = [
+        { value: "", label: "Select State", tin: "" },
+        ...data.map(item => ({
+          value: item.state,
+          label: item.state,
+          tin: item.stateTin.toString(),
+          id: item.id
+        }))
+      ];
+
+      setStates(transformedStates);
+    } catch (err) {
+      console.error('Error fetching states:', err);
+      toast.error('Failed to load states. Please try again.');
+      // Fallback to default state
+      setStates([{ value: "", label: "Select State", tin: "" }]);
+    }
+  };
+
+  if (jwtToken) {
+    fetchStates();
+  }
+}, [jwtToken]);
+// Fetch Departments from API
+useEffect(() => {
+  const fetchDepartments = async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/departments`, {
+        method: 'GET',
+        headers: {
+          'Accept': '*/*',
+          'Authorization': `Bearer ${jwtToken}`
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      // Get unique department names only
+      const uniqueDepartments = [...new Set(data.map(item => item.departmentName))];
+      
+      // Transform API data to match the expected format
+      const transformedDepartments = [
+        { value: "", label: "Select Department" },
+        ...uniqueDepartments.map(deptName => ({
+          value: deptName,
+          label: deptName
+        }))
+      ];
+
+      setDepartments(transformedDepartments);
+    } catch (err) {
+      console.error('Error fetching departments:', err);
+      toast.error('Failed to load departments. Please try again.');
+      // Fallback to default department
+      setDepartments([{ value: "", label: "Select Department" }]);
+    }
+  };
+
+  if (jwtToken) {
+    fetchDepartments();
+  }
+}, [jwtToken]);
+useEffect(() => {
+  const fetchSSROptions = async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/ssr`, {
+        method: 'GET',
+        headers: {
+          'Accept': '*/*',
+          'Authorization': `Bearer ${jwtToken}`
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      // Transform API data to match the expected format
+      const transformedSSROptions = [
+        { value: "", label: "Select SSR" },
+        ...data.map(item => ({
+          value: item.ssrName,
+          label: item.ssrName,
+          ssrId: item.ssrId,
+          createdDate: item.createdDate,
+          createdBy: item.createdBy
+        }))
+      ];
+
+      setSSROptions(transformedSSROptions);
+    } catch (err) {
+      console.error('Error fetching SSR options:', err);
+      toast.error('Failed to load SSR options. Please try again.');
+      // Fallback to default SSR
+      setSSROptions([{ value: "", label: "Select SSR" }]);
+    }
+  };
+
+  if (jwtToken) {
+    fetchSSROptions();
+  }
+}, [jwtToken]);
   useEffect(() => {
     if (selectedState) {
       generateCustomID();
     }
   }, [selectedState]);
-    useEffect(() => {
-    const fetchAreas = async () => {
-      try {
-        setLoading(true);
-        const fkSsrId = 1; // You can make this dynamic based on your needs
-        
-        const response = await fetch(`${API_BASE_URL}/api/geo-specific-areas/BySsrId/${fkSsrId}`, {
-          method: 'GET',
-          headers: {
-            "Authorization": `Bearer ${jwtToken}`,
-            'Accept': 'application/json',
-            'Content-Type': 'application/json'
-          }
-        });
+  useEffect(() => {
+  const fetchAreas = async () => {
+    if (!selectedSSR || !ssrOptions.length) {
+      setAreas([{ value: "", label: "Select Area", percentage: "0" }]);
+      setLoading(false);
+      return;
+    }
 
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-
-        const data = await response.json();
-        
-        // Transform API data to match the expected format
-        const transformedAreas = [
-          { value: "", label: "Select Area", percentage: "0" },
-          ...data.map(item => ({
-            value: item.areaDescription,
-            label: item.areaDescription,
-            percentage: item.percentageRate.toString(),
-            areaId: item.areaId,
-            ssrId: item.ssrId
-          }))
-        ];
-
-        setAreas(transformedAreas);
-        setError(null);
-      } catch (err) {
-        console.error('Error fetching areas:', err);
-        setError('Failed to load areas. Please try again.');
-        // Fallback to empty state with just the default option
+    try {
+      setLoading(true);
+      
+      // Find the selected SSR object to get the ssrId
+      const selectedSSRObj = ssrOptions.find(ssr => ssr.value === selectedSSR);
+      if (!selectedSSRObj) {
         setAreas([{ value: "", label: "Select Area", percentage: "0" }]);
-      } finally {
         setLoading(false);
+        return;
       }
-    };
 
-    fetchAreas();
-  }, []);
+      const response = await fetch(`${API_BASE_URL}/api/geo-specific-areas/BySsrId/${selectedSSRObj.ssrId}`, {
+        method: 'GET',
+        headers: {
+          "Authorization": `Bearer ${jwtToken}`,
+          'Accept': 'application/json',
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      // Transform API data to match the expected format
+      const transformedAreas = [
+        { value: "", label: "Select Area", percentage: "0" },
+        ...data.map(item => ({
+          value: item.areaDescription,
+          label: item.areaDescription,
+          percentage: item.percentageRate.toString(),
+          areaId: item.areaId,
+          ssrId: item.ssrId
+        }))
+      ];
+
+      setAreas(transformedAreas);
+      setError(null);
+    } catch (err) {
+      console.error('Error fetching areas:', err);
+      setError('Failed to load areas. Please try again.');
+      // Fallback to empty state with just the default option
+      setAreas([{ value: "", label: "Select Area", percentage: "0" }]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  fetchAreas();
+}, [selectedSSR, ssrOptions, jwtToken]);
   useEffect(() => {
     const savedArea = localStorage.getItem("form_selectedArea");
     if (savedArea && areas.length > 1) {
@@ -235,31 +354,45 @@ useEffect(() => {
   
   // Fetch chapters on component mount
   useEffect(() => {
-    const fetchChapters = async () => {
-      try {
-        toast.loading('Fetching chapters...', { id: 'chapters' });
-        const response = await fetch(`${API_BASE_URL}/api/chapters`, {
-          headers: {
-            "Authorization": `Bearer ${jwtToken}`,
-            "Accept": "*/*"
-          }
-        });
-        
-        if (!response.ok) {
-          throw new Error(`HTTP error! Status: ${response.status}`);
-        }
-        
-        const data = await response.json();
-        setChapters(data);
-        toast.success('Chapters loaded successfully!', { id: 'chapters' });
-      } catch (error) {
-        console.error("Error fetching chapters:", error);
-        toast.error(`Failed to fetch chapters: ${error.message}`, { id: 'chapters' });
+  const fetchChapters = async () => {
+    if (!selectedSSR || !ssrOptions.length) {
+      setChapters([]);
+      return;
+    }
+
+    try {
+      toast.loading('Fetching chapters...', { id: 'chapters' });
+      
+      // Find the selected SSR object to get the ssrId
+      const selectedSSRObj = ssrOptions.find(ssr => ssr.value === selectedSSR);
+      if (!selectedSSRObj) {
+        toast.error('Please select a valid SSR', { id: 'chapters' });
+        return;
       }
-    };
-    
-    fetchChapters();
-  }, [jwtToken]);
+
+      const response = await fetch(`${API_BASE_URL}/api/chapters/BySsrId/${selectedSSRObj.ssrId}`, {
+        headers: {
+          "Authorization": `Bearer ${jwtToken}`,
+          "Accept": "*/*"
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! Status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      setChapters(data);
+      toast.success('Chapters loaded successfully!', { id: 'chapters' });
+    } catch (error) {
+      console.error("Error fetching chapters:", error);
+      toast.error(`Failed to fetch chapters: ${error.message}`, { id: 'chapters' });
+      setChapters([]);
+    }
+  };
+
+  fetchChapters();
+}, [selectedSSR, ssrOptions, jwtToken]);
   
   // Generate custom ID function
   const generateCustomID = () => {
@@ -797,47 +930,49 @@ const addWork = async () => {
                   />
                 </div>
                 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label htmlFor="state" className="block mb-1 font-medium">State:</label>
-                    <select 
-                      id="state" 
-                      className="w-full p-2 border border-gray-300 rounded-md"
-                      value={selectedState}
-                      onChange={(e) => {
-                        setSelectedState(e.target.value);
-                        localStorage.setItem("form_selectedState", e.target.value);
-                      }}
-                      
-                    >
-                      {states.map((state) => (
-                        <option key={state.value} value={state.value} data-tin={state.tin}>
-                          {state.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+  <div>
+    <label htmlFor="state" className="block mb-1 font-medium">State:</label>
+    <select
+      id="state"
+      className="w-full p-2 border border-gray-300 rounded-md"
+      value={selectedState}
+      onChange={(e) => {
+        setSelectedState(e.target.value);
+        localStorage.setItem("form_selectedState", e.target.value);
+      }}
+    >
+      {states.map((state) => (
+        <option key={state.value || state.id} value={state.value} data-tin={state.tin}>
+          {state.label}
+        </option>
+      ))}
+    </select>
+  </div>
                   
-                  <div>
-                    <label htmlFor="dept" className="block mb-1 font-medium">Department:</label>
-                    <select 
-                      id="dept" 
-                      className="w-full p-2 border border-gray-300 rounded-md"
-                      value={selectedDept}
-                      onChange={(e) => {
-                        setSelectedDept(e.target.value);
-                        localStorage.setItem("form_selectedDept", e.target.value);
-                      }}
-                      
-                    >
-                      {departments.map((dept) => (
-                        <option key={dept.value} value={dept.value}>
-                          {dept.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
+                  
+                                   
+ 
+                                   
+  <div>
+    <label htmlFor="dept" className="block mb-1 font-medium">Department:</label>
+    <select
+      id="dept"
+      className="w-full p-2 border border-gray-300 rounded-md"
+      value={selectedDept}
+      onChange={(e) => {
+        setSelectedDept(e.target.value);
+        localStorage.setItem("form_selectedDept", e.target.value);
+      }}
+    >
+      {departments.map((dept) => (
+        <option key={dept.value || dept.id} value={dept.value}>
+          {dept.label}
+        </option>
+      ))}
+    </select>
+  </div>
+</div>      
                 
                 <button 
                   className="mt-6 px-6 py-2 bg-orange-600 text-white rounded-md hover:bg-orange-700 transition"
@@ -866,7 +1001,9 @@ const addWork = async () => {
                     />
                   </div>
                   
-                  <div>
+                              
+
+<div>
   <label htmlFor="ssr" className="block mb-1 font-medium">SSR:</label>
   <Select
     id="ssr"
@@ -887,7 +1024,6 @@ const addWork = async () => {
     isClearable
   />
 </div>
-
                 </div>
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
