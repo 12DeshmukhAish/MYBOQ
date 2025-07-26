@@ -10,6 +10,7 @@ import { FcGoogle } from "react-icons/fc";
 import { IoIosPhonePortrait } from "react-icons/io";
 import { Link } from 'react-router-dom';
 import SSLCertificateInstallation from './SSL_Certificate';
+import { API_BASE_URL } from '../config';
 const LoginPage = () => {
   const navigate = useNavigate();
    const currentYear = new Date().getFullYear();
