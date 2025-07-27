@@ -262,7 +262,7 @@ useEffect(() => {
   };
 
 
-  useEffect(() => {
+ useEffect(() => {
   const isEditMode = localStorage.getItem("editMode") === "true";
   
   if (isEditMode) {
@@ -270,7 +270,7 @@ useEffect(() => {
     setWorkName(localStorage.getItem("edit_nameOfWork") || "");
     setSelectedState(localStorage.getItem("edit_state") || "");
     setSelectedDept(localStorage.getItem("edit_department") || "");
-    setSelectedSSR(localStorage.getItem("edit_ssr") || "");
+    setSelectedSSR(localStorage.getItem("edit_ssr") || ""); // ✅ FIXED: Use edit_ssr
     setSelectedArea(localStorage.getItem("edit_area") || "General Area");
     setPreparedBySignature(localStorage.getItem("edit_preparedBy") || "");
     setCheckedBySignature(localStorage.getItem("edit_checkedBy") || "");
@@ -297,7 +297,7 @@ useEffect(() => {
     setWorkName(localStorage.getItem("form_workName") || "");
     setSelectedState(localStorage.getItem("form_selectedState") || "");
     setSelectedDept(localStorage.getItem("form_selectedDept") || "");
-    setSelectedSSR(localStorage.getItem("form_selectedSSR") || "");
+    setSelectedSSR(localStorage.getItem("form_selectedSSR") || ""); // ✅ FIXED: Use form_selectedSSR
     setSelectedArea(localStorage.getItem("form_selectedArea") || "General Area");
     setPreparedBySignature(localStorage.getItem("form_preparedBySignature") || "");
     setCheckedBySignature(localStorage.getItem("form_checkedBySignature") || "");
@@ -318,7 +318,6 @@ useEffect(() => {
     }
   }
 }, [chapters]);
-  
   useEffect(() => {
   // Load signature history from localStorage
   const savedPreparedBy = JSON.parse(localStorage.getItem("signatureHistory_preparedBy") || "[]");
@@ -337,9 +336,10 @@ useEffect(() => {
   // };
   
   // Fetch chapters on component mount
-  useEffect(() => {
+useEffect(() => {
   const fetchChapters = async () => {
-    if (!selectedSSR || !ssrOptions.length || selectedSSR === "") {
+    // ✅ IMPROVED: Better condition check
+    if (!selectedSSR || selectedSSR === "" || !ssrOptions.length) {
       setChapters([]);
       setShowMultipleFloorCheckbox(false);
       setIsMultipleFloor(false);
@@ -385,7 +385,7 @@ useEffect(() => {
   };
 
   fetchChapters();
-}, [selectedSSR, ssrOptions.length, jwtToken]);
+}, [selectedSSR, ssrOptions, jwtToken]); 
 // const uniqueChapters = useMemo(() => {
 //   const seen = new Set();
 //   return chapters.filter(chapter => {
@@ -419,7 +419,7 @@ useEffect(() => {
     
     const finalID = `${tin}${wo}${year}${month}${day}${hours}${minutes}${seconds}${userId}`;
     setWorkOrderId(finalID);
-    toast.success('Work Order ID generated');
+    toast.success('Estimate ID generated');
   };
   const handleManualRedirect = () => {
     const isEditMode = localStorage.getItem("editMode") === "true";
@@ -435,7 +435,16 @@ useEffect(() => {
       return acc;
     }, []);
   }, [chapters]);
-  
+  const isEstimateComplete = () => {
+  return workName.trim() && 
+         selectedState.trim() && 
+         selectedDept.trim() && 
+         selectedSSR.trim() && 
+         selectedChapter.trim() && 
+         selectedArea.trim() && 
+         preparedBySignature.trim() && 
+         checkedBySignature.trim();
+};
   // Handle next step with validation
   const handleNextStep = (step) => {
     if (currentStep === 1) {
@@ -899,15 +908,20 @@ const addWork = async () => {
           <div className="mb-6">
             <div className="mb-6 mt-2 p-4 border border-gray-300 rounded bg-white shadow">
               <Stepper 
-                currentStep={currentStep} 
-                onStepClick={(stepId) => {
-                  if (stepId < currentStep) {
-                    setCurrentStep(stepId); // Go back freely
-                  } else {
-                    handleNextStep(stepId); // Apply forward step validation
-                  }
-                }} 
-              />
+  currentStep={currentStep} 
+  onStepClick={(stepId) => {
+    if (stepId < currentStep) {
+      setCurrentStep(stepId); // Go back freely
+    } else if (stepId > currentStep) {
+      // ✅ NEW: Check if estimate is complete before allowing forward navigation
+      if (currentStep === 2 && !isEstimateComplete()) {
+        toast.error("Please complete all estimate fields before proceeding to the next step!");
+        return;
+      }
+      handleNextStep(stepId); // Apply forward step validation
+    }
+  }} 
+/>
             </div>
           </div>
           
@@ -1009,7 +1023,7 @@ const addWork = async () => {
 
 <div>
   <label htmlFor="ssr" className="block mb-1 font-medium">SSR:</label>
-  <Select
+ <Select
   id="ssr"
   options={ssrOptions}
   value={ssrOptions.find(opt => opt.value === selectedSSR) || null}
@@ -1017,12 +1031,16 @@ const addWork = async () => {
     if (selectedOption && selectedOption.value !== "") {
       setSelectedSSR(selectedOption.value); // This is ssrId
       
-      // ✅ Store both ID and name
+      // ✅ FIXED: Use consistent localStorage keys
       const isEditMode = localStorage.getItem("editMode") === "true";
-      const prefix = isEditMode ? "edit_" : "form_";
       
-      localStorage.setItem(`${prefix}ssr`, selectedOption.value); // Store ID
-      localStorage.setItem(`${prefix}ssrName`, selectedOption.label); // Store Name
+      if (isEditMode) {
+        localStorage.setItem("edit_ssr", selectedOption.value); // Store ID
+        localStorage.setItem("edit_ssrName", selectedOption.label); // Store Name
+      } else {
+        localStorage.setItem("form_selectedSSR", selectedOption.value); // ✅ FIXED: Use form_selectedSSR
+        localStorage.setItem("form_ssrName", selectedOption.label); // Store Name
+      }
       
       // Reset dependent selections for new forms
       if (!isEditMode) {
@@ -1034,12 +1052,19 @@ const addWork = async () => {
     } else {
       setSelectedSSR("");
       const isEditMode = localStorage.getItem("editMode") === "true";
-      const prefix = isEditMode ? "edit_" : "form_";
       
-      localStorage.removeItem(`${prefix}ssr`);
-      localStorage.removeItem(`${prefix}ssrName`); // Remove name too
-      setSelectedChapter("");
-      localStorage.removeItem(`${prefix}selectedChapter`);
+      if (isEditMode) {
+        localStorage.removeItem("edit_ssr");
+        localStorage.removeItem("edit_ssrName");
+        setSelectedChapter("");
+        localStorage.removeItem("edit_selectedChapter");
+      } else {
+        localStorage.removeItem("form_selectedSSR"); // ✅ FIXED: Use form_selectedSSR
+        localStorage.removeItem("form_ssrName");
+        setSelectedChapter("");
+        localStorage.removeItem("form_selectedChapter");
+      }
+      
       setShowMultipleFloorCheckbox(false);
       setIsMultipleFloor(false);
     }
