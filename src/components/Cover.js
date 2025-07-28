@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Download, ArrowLeft, Edit2, Save, Plus } from 'lucide-react';
-
+import { API_BASE_URL } from '../config';
 const CoverPageGenerator = () => {
   const [showModal, setShowModal] = useState(false);
   const [formData, setFormData] = useState({
@@ -73,7 +73,7 @@ useEffect(() => {
   const fetchSSROptions = async () => {
     try {
       const jwtToken = localStorage.getItem('jwtToken'); // Adjust based on your token storage
-      const API_BASE_URL = 'your-api-base-url'; // Replace with your actual API base URL
+L
       
       const response = await fetch(`${API_BASE_URL}/api/ssr`, {
         method: 'GET',
@@ -102,7 +102,7 @@ useEffect(() => {
 const fetchWorkOrderDetails = async () => {
   const workOrderId = localStorage.getItem('workorderId') || localStorage.getItem('workOrderId');
   const jwtToken = localStorage.getItem('jwtToken');
-  const API_BASE_URL = 'your-api-base-url'; // Replace with your actual API base URL
+
   
   if (!workOrderId || !jwtToken) {
     console.log('Missing workOrderId or jwtToken');
