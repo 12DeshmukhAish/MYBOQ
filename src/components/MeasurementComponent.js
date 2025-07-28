@@ -114,147 +114,173 @@ const [ssrYear, setSsrYear] = useState('');
   };
 
   
-// Updated fetchItemDetails function
-const fetchItemDetails = async (item) => {
-  if (!jwtToken) {
-    console.error('No auth token available');
-    return { itemProperties: [], pageNo: 'N/A' };
-  }
-
+// 1. BULK FETCH ALL ITEM PROPERTIES AT ONCE
+const fetchAllItemProperties = async (itemIds) => {
+  if (!jwtToken || !itemIds.length) return {};
+  
   try {
-    let pageNo = 'N/A';
-    
-    // Get page number from localStorage itemPageNumbers
-    try {
-      const itemPageNumbers = JSON.parse(localStorage.getItem('itemPageNumbers') || '{}');
-      pageNo = itemPageNumbers[item.itemNo] || 'N/A';
-      console.log(`Found page number for item ${item.itemNo}: ${pageNo}`);
-    } catch (error) {
-      console.warn('Error parsing itemPageNumbers from localStorage:', error);
-    }
-
-    // Get existing item properties
-    const propertiesResponse = await fetch(
-      `${API_BASE_URL}/api/txn-item-properties/serchByTxnItemId/${item.id}`,
-      {
-        method: 'GET',
-        headers: {
-          "Authorization": `Bearer ${jwtToken}`,
-          "Accept": "application/json",
-          "Content-Type": "application/json"
-        }
-      }
-    );
-
-    if (propertiesResponse.ok) {
-      const properties = await propertiesResponse.json();
-      console.log(`Found existing properties for item ${item.itemNo}:`, properties);
-      
-      return { 
-        itemProperties: Array.isArray(properties) ? properties : [],
-        pageNo: pageNo
-      };
-    } else {
-      console.log(`No existing properties found for item ${item.itemNo}, will create from consumption materials`);
-      // If no properties exist, try to create them from consumption materials
-      return await createPropertiesFromConsumption(item, null, pageNo);
-    }
-  } catch (error) {
-    console.error(`Error fetching item details for ${item.id}:`, error);
-    return { itemProperties: [], pageNo: 'N/A' };
-  }
-};
-
-
-  // Create properties from consumption materials
- const createPropertiesFromConsumption = async (item, detailedItemId = null, pageNo = 'N/A') => {
-  try {
-    // If detailedItemId is not provided, try to find it
-    if (!detailedItemId) {
-      const itemOptions = JSON.parse(localStorage.getItem('itemOptions') || '[]');
-      const detailedItem = itemOptions.find(opt => opt.ssrItemId === item.itemNo);
-      
-      if (!detailedItem?.detailedItemId) {
-        return { itemProperties: [], pageNo: pageNo };
-      }
-      
-      detailedItemId = detailedItem.detailedItemId;
-      pageNo = detailedItem.pageNo || pageNo;
-    }
-
-    // Fetch consumption materials using the detailedItemId
-    const materialsResponse = await fetch(
-      `${API_BASE_URL}/api/master/consumptionMaterialAndRoad/getDetailedItemId?detailedItemId=${detailedItemId}`,
-      {
-        headers: {
-          "Authorization": `Bearer ${jwtToken}`,
-          "Accept": "*/*"
-        }
-      }
-    );
-
-    if (!materialsResponse.ok) {
-      console.warn(`Failed to fetch consumption materials for detailedItemId ${detailedItemId}:`, materialsResponse.status);
-      return { itemProperties: [], pageNo: pageNo };
-    }
-
-    const consumptionMaterials = await materialsResponse.json();
-    if (!Array.isArray(consumptionMaterials) || consumptionMaterials.length === 0) {
-      console.log(`No consumption materials found for detailedItemId ${detailedItemId}`);
-      return { itemProperties: [], pageNo: pageNo };
-    }
-
-    console.log(`Found ${consumptionMaterials.length} consumption materials for item ${item.itemNo}`);
-
-    // Create properties from consumption materials
-    const propertyCreationPromises = consumptionMaterials.map(async (material) => {
-      if (!material.materialName || material.constant === null || material.constant === undefined) {
-        console.warn("Skipping invalid material:", material);
-        return null;
-      }
-
-      const propertyData = {
-        txnItemId: item.id,
-        material: material.materialName.trim(),
-        materialConstant: parseFloat(material.constant) || 0,
-        materialUnit: material.materialUnit ? material.materialUnit.trim() : "Unit"
-      };
-
+    // Fetch all item properties in parallel
+    const propertiesPromises = itemIds.map(async (itemId) => {
       try {
-        const createResponse = await fetch(`${API_BASE_URL}/api/txn-item-properties`, {
-          method: 'POST',
-          headers: {
-            "Authorization": `Bearer ${jwtToken}`,
-            "Accept": "application/json",
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify(propertyData)
-        });
-
-        if (createResponse.ok) {
-          const createdProperty = await createResponse.json();
-          console.log(`Created property for ${material.materialName}:`, createdProperty);
-          return createdProperty;
-        } else {
-          console.warn(`Failed to create property for ${material.materialName}:`, createResponse.status);
+        const response = await fetch(
+          `${API_BASE_URL}/api/txn-item-properties/serchByTxnItemId/${itemId}`,
+          {
+            method: 'GET',
+            headers: {
+              "Authorization": `Bearer ${jwtToken}`,
+              "Accept": "application/json",
+              "Content-Type": "application/json"
+            }
+          }
+        );
+        
+        if (response.ok) {
+          const properties = await response.json();
+          return { itemId, properties: Array.isArray(properties) ? properties : [] };
         }
+        return { itemId, properties: [] };
       } catch (error) {
-        console.error(`Error creating property for ${material.materialName}:`, error);
+        console.error(`Error fetching properties for item ${itemId}:`, error);
+        return { itemId, properties: [] };
       }
-      return null;
     });
-
-    const createdProperties = await Promise.all(propertyCreationPromises);
-    const validProperties = createdProperties.filter(prop => prop !== null);
-
-    console.log(`Successfully created ${validProperties.length} properties for item ${item.itemNo}`);
     
-    return { itemProperties: validProperties, pageNo: pageNo };
+    const results = await Promise.all(propertiesPromises);
+    
+    // Convert to object map for easy lookup
+    const propertiesMap = {};
+    results.forEach(({ itemId, properties }) => {
+      propertiesMap[itemId] = properties;
+    });
+    
+    return propertiesMap;
   } catch (error) {
-    console.error('Error creating properties from consumption:', error);
-    return { itemProperties: [], pageNo: pageNo };
+    console.error('Error fetching all item properties:', error);
+    return {};
   }
 };
+
+// 2. BULK FETCH ALL CONSUMPTION MATERIALS AT ONCE
+const fetchAllConsumptionMaterials = async (detailedItemIds) => {
+  if (!jwtToken || !detailedItemIds.length) return {};
+  
+  try {
+    // Remove duplicates and filter valid IDs
+    const uniqueDetailedItemIds = [...new Set(detailedItemIds)].filter(id => id && id > 0);
+    
+    // Fetch all consumption materials in parallel
+    const materialsPromises = uniqueDetailedItemIds.map(async (detailedItemId) => {
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/api/master/consumptionMaterialAndRoad/getDetailedItemId?detailedItemId=${detailedItemId}`,
+          {
+            headers: {
+              "Authorization": `Bearer ${jwtToken}`,
+              "Accept": "*/*"
+            }
+          }
+        );
+        
+        if (response.ok) {
+          const materials = await response.json();
+          return { detailedItemId, materials: Array.isArray(materials) ? materials : [] };
+        }
+        return { detailedItemId, materials: [] };
+      } catch (error) {
+        console.error(`Error fetching materials for detailedItemId ${detailedItemId}:`, error);
+        return { detailedItemId, materials: [] };
+      }
+    });
+    
+    const results = await Promise.all(materialsPromises);
+    
+    // Convert to object map for easy lookup
+    const materialsMap = {};
+    results.forEach(({ detailedItemId, materials }) => {
+      materialsMap[detailedItemId] = materials;
+    });
+    
+    return materialsMap;
+  } catch (error) {
+    console.error('Error fetching all consumption materials:', error);
+    return {};
+  }
+};
+
+// 3. BULK CREATE MISSING PROPERTIES
+const bulkCreateMissingProperties = async (itemsNeedingProperties, consumptionMaterialsMap) => {
+  if (!jwtToken || !itemsNeedingProperties.length) return {};
+  
+  try {
+    const createdPropertiesMap = {};
+    
+    // Process all items in parallel
+    const creationPromises = itemsNeedingProperties.map(async (item) => {
+      try {
+        const detailedItemId = item.detailedItemId;
+        const consumptionMaterials = consumptionMaterialsMap[detailedItemId] || [];
+        
+        if (consumptionMaterials.length === 0) {
+          return { itemId: item.id, properties: [] };
+        }
+        
+        // Create properties for this item
+        const propertyPromises = consumptionMaterials.map(async (material) => {
+          if (!material.materialName || material.constant === null || material.constant === undefined) {
+            return null;
+          }
+          
+          const propertyData = {
+            txnItemId: item.id,
+            material: material.materialName.trim(),
+            materialConstant: parseFloat(material.constant) || 0,
+            materialUnit: material.materialUnit ? material.materialUnit.trim() : "Unit"
+          };
+          
+          try {
+            const createResponse = await fetch(`${API_BASE_URL}/api/txn-item-properties`, {
+              method: 'POST',
+              headers: {
+                "Authorization": `Bearer ${jwtToken}`,
+                "Accept": "application/json",
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify(propertyData)
+            });
+            
+            if (createResponse.ok) {
+              return await createResponse.json();
+            }
+          } catch (error) {
+            console.error(`Error creating property for ${material.materialName}:`, error);
+          }
+          return null;
+        });
+        
+        const createdProperties = await Promise.all(propertyPromises);
+        const validProperties = createdProperties.filter(prop => prop !== null);
+        
+        return { itemId: item.id, properties: validProperties };
+      } catch (error) {
+        console.error(`Error creating properties for item ${item.id}:`, error);
+        return { itemId: item.id, properties: [] };
+      }
+    });
+    
+    const results = await Promise.all(creationPromises);
+    
+    // Convert to object map
+    results.forEach(({ itemId, properties }) => {
+      createdPropertiesMap[itemId] = properties;
+    });
+    
+    return createdPropertiesMap;
+  } catch (error) {
+    console.error('Error bulk creating properties:', error);
+    return {};
+  }
+};
+
   // Fetch all MTS data for items
   const fetchAllMtsData = async (itemsList) => {
   if (!jwtToken) {
@@ -355,7 +381,7 @@ const fetchItemDetails = async (item) => {
   };
 
   // Main data loading function
- const loadData = async () => {
+const loadData = async () => {
   setLoading(true);
   setError(null);
 
@@ -375,54 +401,108 @@ const fetchItemDetails = async (item) => {
       return;
     }
 
-    // Fetch detailed information for each item (materials and page numbers)
-    const itemDetailsPromises = cachedItems.map(async (item) => {
-      const details = await fetchItemDetails(item);
-      console.log(`Item ${item.itemNo} details:`, details);
-      return details;
+    console.log('Starting optimized data loading for', cachedItems.length, 'items');
+
+    // Step 1: Get page numbers from localStorage (this is fast and needed)
+    const itemPageNumbers = JSON.parse(localStorage.getItem('itemPageNumbers') || '{}');
+    const itemOptions = JSON.parse(localStorage.getItem('itemOptions') || '[]');
+    
+    // Step 2: Add page numbers and detailedItemIds to items
+    const itemsWithDetails = cachedItems.map(item => {
+      const pageNo = itemPageNumbers[item.itemNo] || 'N/A';
+      const detailedItem = itemOptions.find(opt => opt.ssrItemId === item.itemNo);
+      const detailedItemId = detailedItem?.detailedItemId;
+      
+      return {
+        ...item,
+        pageNo,
+        detailedItemId,
+        materials: [] // Will be populated below
+      };
     });
-    
-    const itemDetailsResults = await Promise.all(itemDetailsPromises);
-    
-    // Combine items with their detailed information
-    const itemsWithDetails = cachedItems.map((item, index) => ({
-      ...item,
-      materials: itemDetailsResults[index].itemProperties || [],
-      pageNo: itemDetailsResults[index].pageNo || 'N/A'
-    }));
 
-    console.log('Items with details and page numbers:', itemsWithDetails);
+    // Step 3: Bulk fetch all existing item properties at once
+    const itemIds = itemsWithDetails.map(item => item.id);
+    console.log('Fetching properties for', itemIds.length, 'items in parallel...');
+    const existingPropertiesMap = await fetchAllItemProperties(itemIds);
 
-    // Filter items that have materials
-    const itemsWithMaterials = itemsWithDetails.filter(item => 
+    // Step 4: Identify items that need properties created
+    const itemsWithProperties = [];
+    const itemsNeedingProperties = [];
+    
+    itemsWithDetails.forEach(item => {
+      const existingProperties = existingPropertiesMap[item.id] || [];
+      if (existingProperties.length > 0) {
+        itemsWithProperties.push({
+          ...item,
+          materials: existingProperties
+        });
+      } else if (item.detailedItemId) {
+        itemsNeedingProperties.push(item);
+      } else {
+        // Item without detailedItemId, add with empty materials
+        itemsWithProperties.push({
+          ...item,
+          materials: []
+        });
+      }
+    });
+
+    console.log(`Found ${itemsWithProperties.length} items with existing properties`);
+    console.log(`Found ${itemsNeedingProperties.length} items needing properties`);
+
+    // Step 5: If there are items needing properties, bulk fetch consumption materials and create them
+    if (itemsNeedingProperties.length > 0) {
+      const detailedItemIds = itemsNeedingProperties.map(item => item.detailedItemId);
+      console.log('Fetching consumption materials for', detailedItemIds.length, 'detailed items...');
+      
+      const consumptionMaterialsMap = await fetchAllConsumptionMaterials(detailedItemIds);
+      console.log('Creating missing properties in bulk...');
+      
+      const createdPropertiesMap = await bulkCreateMissingProperties(itemsNeedingProperties, consumptionMaterialsMap);
+      
+      // Add created properties to items
+      itemsNeedingProperties.forEach(item => {
+        const createdProperties = createdPropertiesMap[item.id] || [];
+        itemsWithProperties.push({
+          ...item,
+          materials: createdProperties
+        });
+      });
+    }
+
+    console.log('All items processed with materials:', itemsWithProperties.length);
+
+    // Step 6: Filter items that have materials and calculate unique materials
+    const itemsWithMaterials = itemsWithProperties.filter(item => 
       item.materials && Array.isArray(item.materials) && item.materials.length > 0
     );
 
-    // Get all unique materials (only from items that have materials)
     const uniqueMaterials = getAllUniqueMaterials(itemsWithMaterials);
     
-    // Calculate material data for each item (only for items with materials)
+    // Calculate material data
     const materialDataMap = {};
     itemsWithMaterials.forEach(item => {
       materialDataMap[item.id] = {};
-      if (item.materials && Array.isArray(item.materials)) {
-        item.materials.forEach(material => {
-          if (material.material) {
-            materialDataMap[item.id][material.material] = {
-              constant: material.materialConstant || 0,
-              unit: material.materialUnit || 'Unit',
-              total: 0 // Will be updated when MTS data is loaded
-            };
-          }
-        });
-      }
+      item.materials.forEach(material => {
+        if (material.material) {
+          materialDataMap[item.id][material.material] = {
+            constant: material.materialConstant || 0,
+            unit: material.materialUnit || 'Unit',
+            total: 0
+          };
+        }
+      });
     });
 
     setAllMaterials(uniqueMaterials);
     setMaterialData(materialDataMap);
     
-    // Fetch MTS data for items with materials only
+    // Step 7: Fetch MTS data
+    console.log('Fetching MTS data for items with materials...');
     await fetchAllMtsData(itemsWithMaterials);
+
+    console.log('Data loading completed successfully!');
 
   } catch (error) {
     console.error('Error loading data:', error);
@@ -431,7 +511,6 @@ const fetchItemDetails = async (item) => {
     setLoading(false);
   }
 };
-
   // Update material totals when items or MTS data changes
   useEffect(() => {
     if (items.length > 0 && Object.keys(materialData).length > 0) {
