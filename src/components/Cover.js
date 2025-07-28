@@ -21,6 +21,8 @@ const CoverPageGenerator = () => {
   const coverPageRef = useRef(null);
   const [originalEstimateCost, setOriginalEstimateCost] = useState('');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [isLoadingWorkOrder, setIsLoadingWorkOrder] = useState(false);
+const [ssrOptions, setSSROptions] = useState([]);
 const [grandTotal, setGrandTotal] = useState(0); 
 const [validationErrors, setValidationErrors] = useState({});
 const [lastUpdated, setLastUpdated] = useState(null);
@@ -30,106 +32,119 @@ const [isGrandTotalLoading, setIsGrandTotalLoading] = useState(false);
     loadData();
   }, []);
 
-  const loadData = () => {
+  const loadData = async () => {
+  try {
+    // First, try to load saved cover page data
+    const savedCoverPageData = localStorage.getItem('coverPageData');
+    
+    if (savedCoverPageData) {
+      const parsedCoverData = JSON.parse(savedCoverPageData);
+      setFormData(parsedCoverData);
+      
+      // Set preview logo if exists
+      if (parsedCoverData.companyLogo) {
+        setPreviewLogo(parsedCoverData.companyLogo);
+      }
+      
+      // Set original estimate cost
+      setOriginalEstimateCost(parsedCoverData.estimateCost || '');
+      
+      // Check if page was previously generated
+      const wasGenerated = localStorage.getItem('coverPageGenerated') === 'true';
+      setPageGenerated(wasGenerated);
+      
+      return; // Exit early if we have saved data
+    }
+
+    // If no saved cover page data, load from estimate data and API
+    await loadDataFromEstimate();
+
+  } catch (error) {
+    console.error("Error loading data:", error);
+    alert("Failed to load saved estimate data");
+  }
+};
+  const getSSRNameById = (ssrId) => {
+  if (!ssrId || !ssrOptions.length) return '';
+  const ssrOption = ssrOptions.find(option => option.id === parseInt(ssrId));
+  return ssrOption ? ssrOption.name : '';
+};
+useEffect(() => {
+  const fetchSSROptions = async () => {
     try {
-      // First, try to load saved cover page data
-      const savedCoverPageData = localStorage.getItem('coverPageData');
+      const jwtToken = localStorage.getItem('jwtToken'); // Adjust based on your token storage
+      const API_BASE_URL = 'your-api-base-url'; // Replace with your actual API base URL
       
-      if (savedCoverPageData) {
-        const parsedCoverData = JSON.parse(savedCoverPageData);
-        setFormData(parsedCoverData);
-        
-        // Set preview logo if exists
-        if (parsedCoverData.companyLogo) {
-          setPreviewLogo(parsedCoverData.companyLogo);
+      const response = await fetch(`${API_BASE_URL}/api/ssr`, {
+        method: 'GET',
+        headers: {
+          'Accept': '*/*',
+          'Authorization': `Bearer ${jwtToken}`
         }
-        
-        // Set original estimate cost
-        setOriginalEstimateCost(parsedCoverData.estimateCost || '');
-        
-        // Check if page was previously generated
-        const wasGenerated = localStorage.getItem('coverPageGenerated') === 'true';
-        setPageGenerated(wasGenerated);
-        
-        return; // Exit early if we have saved data
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
       }
 
-      // If no saved cover page data, load from estimate data
-      const constructionEstimate = localStorage.getItem('constructionEstimate');
-      const abstractWorkName = localStorage.getItem('abstractWorkName');
-      const ssrData = localStorage.getItem('ssr'); // Get SSR data properly
-      const preparedBy = localStorage.getItem('preparedBySignature') || 
-                      localStorage.getItem('preparedBy') || '';
-      // Calculate estimate cost
-      let grandTotal = '';
-      
-      if (constructionEstimate) {
-        const parsedEstimateData = JSON.parse(constructionEstimate);
-        if (parsedEstimateData && parsedEstimateData.grandTotal) {
-          grandTotal = parsedEstimateData.grandTotal.toFixed(2);
-        }
-      }
-      
-      // If no grandTotal from constructionEstimate, try calculating from items
-      if (!grandTotal) {
-        const abstractItems = localStorage.getItem('abstractItems');
-        const auxiliaryWorks = localStorage.getItem('auxiliaryWorks');
-        
-        if (abstractItems) {
-          const parsedItems = JSON.parse(abstractItems);
-          if (Array.isArray(parsedItems) && parsedItems.length > 0) {
-            const baseTotal = parsedItems.reduce((sum, item) => {
-              const quantity = parseFloat(item.quantity) || 0;
-              const rate = parseFloat(item.labourRate) || 0;
-              return sum + (quantity * rate);
-            }, 0);
-            
-            let totalWithAux = baseTotal;
-            if (auxiliaryWorks) {
-              const parsedAux = JSON.parse(auxiliaryWorks);
-              if (Array.isArray(parsedAux)) {
-                parsedAux.forEach(aux => {
-                  const percentage = parseFloat(aux.percentage) || 0;
-                  totalWithAux += baseTotal * (percentage / 100);
-                });
-              }
-            }
-            
-            grandTotal = totalWithAux.toFixed(2);
-          }
-        }
-      }
-      
-      setOriginalEstimateCost(grandTotal);
-      
-      // Get SSR year from localStorage with proper parsing
-      let ssrYear = '';
-      if (ssrData) {
-        // If SSR data contains year format like "2023-24" or "2023", use it
-        ssrYear = ssrData;
-      } else {
-        // Fallback to current year format
-        const currentYear = new Date().getFullYear();
-        ssrYear = `${currentYear}-${(currentYear + 1).toString().substr(2, 2)}`;
-      }
-      
-      // Update form data with estimate data
-      const newFormData = {
-        ...formData,
-        workName: abstractWorkName || '',
-        estimateCost: grandTotal,
-        year: ssrYear,
-          preparedBy: preparedBy 
-      };
-      
-      setFormData(newFormData);
-
-    } catch (error) {
-      console.error("Error loading data:", error);
-      // Show a simple alert instead of toast
-      alert("Failed to load saved estimate data");
+      const data = await response.json();
+      setSSROptions(data);
+    } catch (err) {
+      console.error('Error fetching SSR options:', err);
     }
   };
+
+  const jwtToken = localStorage.getItem('jwtToken');
+  if (jwtToken) {
+    fetchSSROptions();
+  }
+}, []);
+const fetchWorkOrderDetails = async () => {
+  const workOrderId = localStorage.getItem('workorderId') || localStorage.getItem('workOrderId');
+  const jwtToken = localStorage.getItem('jwtToken');
+  const API_BASE_URL = 'your-api-base-url'; // Replace with your actual API base URL
+  
+  if (!workOrderId || !jwtToken) {
+    console.log('Missing workOrderId or jwtToken');
+    return null;
+  }
+
+  setIsLoadingWorkOrder(true);
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/workorders/${workOrderId}`, {
+      headers: {
+        "Authorization": `Bearer ${jwtToken}`,
+        "Accept": "*/*"
+      }
+    });
+         
+    if (!response.ok) {
+      throw new Error(`HTTP error! Status: ${response.status}`);
+    }
+         
+    const data = await response.json();
+    const ssrName = getSSRNameById(data.ssr);
+    
+    // Update localStorage with fresh data
+    localStorage.setItem('nameOfWork', data.nameOfWork || '');
+    localStorage.setItem('ssr', data.ssr || '');
+    localStorage.setItem('ssrName', ssrName);
+    localStorage.setItem('preparedBySignature', data.preparedBySignature || '');
+    
+    return {
+      nameOfWork: data.nameOfWork || '',
+      ssr: data.ssr || '',
+      ssrName: ssrName,
+      preparedBySignature: data.preparedBySignature || ''
+    };
+  } catch (error) {
+    console.error("Error fetching work order details:", error);
+    return null;
+  } finally {
+    setIsLoadingWorkOrder(false);
+  }
+};
+
   const validateContactNumber = (contactNo) => {
   // Remove all non-digit characters for validation
   const digitsOnly = contactNo.replace(/\D/g, '');
@@ -408,78 +423,91 @@ useEffect(() => {
   };
 
   // Load data specifically from estimate (not from saved cover page)
-  const loadDataFromEstimate = () => {
-    try {
-      const constructionEstimate = localStorage.getItem('constructionEstimate');
-      const abstractWorkName = localStorage.getItem('abstractWorkName');
-      const ssrData = localStorage.getItem('ssr');
-      const preparedBy = localStorage.getItem('preparedBySignature') || 
-                      localStorage.getItem('preparedBy') || '';
-      // Calculate estimate cost
-      let grandTotal = '';
+  const loadDataFromEstimate = async () => {
+  try {
+    // First try to get work order data from localStorage
+    let workName = localStorage.getItem('abstractWorkName') || localStorage.getItem('nameOfWork') || '';
+    let ssrYear = localStorage.getItem('ssr') || '';
+    let ssrName = localStorage.getItem('ssrName') || '';
+    let preparedBy = localStorage.getItem('preparedBySignature') || localStorage.getItem('preparedBy') || '';
+    
+    // If essential data is missing, fetch from API
+    if (!workName || !ssrYear || !ssrName) {
+      console.log('Missing essential work order data, fetching from API...');
+      const apiData = await fetchWorkOrderDetails();
       
-      if (constructionEstimate) {
-        const parsedEstimateData = JSON.parse(constructionEstimate);
-        if (parsedEstimateData && parsedEstimateData.grandTotal) {
-          grandTotal = parsedEstimateData.grandTotal.toFixed(2);
-        }
+      if (apiData) {
+        workName = apiData.nameOfWork || workName;
+        ssrYear = apiData.ssr || ssrYear;
+        ssrName = apiData.ssrName || ssrName;
+        preparedBy = apiData.preparedBySignature || preparedBy;
       }
-      
-      // If no grandTotal from constructionEstimate, try calculating from items
-      if (!grandTotal) {
-        const abstractItems = localStorage.getItem('abstractItems');
-        const auxiliaryWorks = localStorage.getItem('auxiliaryWorks');
-        
-        if (abstractItems) {
-          const parsedItems = JSON.parse(abstractItems);
-          if (Array.isArray(parsedItems) && parsedItems.length > 0) {
-            const baseTotal = parsedItems.reduce((sum, item) => {
-              const quantity = parseFloat(item.quantity) || 0;
-              const rate = parseFloat(item.completedRate) || 0;
-              return sum + (quantity * rate);
-            }, 0);
-            
-            let totalWithAux = baseTotal;
-            if (auxiliaryWorks) {
-              const parsedAux = JSON.parse(auxiliaryWorks);
-              if (Array.isArray(parsedAux)) {
-                parsedAux.forEach(aux => {
-                  const percentage = parseFloat(aux.percentage) || 0;
-                  totalWithAux += baseTotal * (percentage / 100);
-                });
-              }
-            }
-            
-            grandTotal = totalWithAux.toFixed(2);
-          }
-        }
-      }
-      
-      setOriginalEstimateCost(grandTotal);
-      
-      // Get SSR year from localStorage with proper parsing
-      let ssrYear = '';
-      if (ssrData) {
-        ssrYear = ssrData;
-      } else {
-        const currentYear = new Date().getFullYear();
-        ssrYear = `${currentYear}-${(currentYear + 1).toString().substr(2, 2)}`;
-      }
-      
-      // Update form data with estimate data only
-      setFormData(prev => ({
-        ...prev,
-        workName: abstractWorkName ,
-        estimateCost: grandTotal,
-        year: ssrYear,
-              preparedBy: preparedBy 
-      }));
-
-    } catch (error) {
-      console.error("Error loading estimate data:", error);
-      alert("Failed to load estimate data");
     }
-  };
+
+    const constructionEstimate = localStorage.getItem('constructionEstimate');
+    
+    // Calculate estimate cost
+    let grandTotal = '';
+    
+    if (constructionEstimate) {
+      const parsedEstimateData = JSON.parse(constructionEstimate);
+      if (parsedEstimateData && parsedEstimateData.grandTotal) {
+        grandTotal = parsedEstimateData.grandTotal.toFixed(2);
+      }
+    }
+    
+    // If no grandTotal from constructionEstimate, try calculating from items
+    if (!grandTotal) {
+      const abstractItems = localStorage.getItem('abstractItems');
+      const auxiliaryWorks = localStorage.getItem('auxiliaryWorks');
+      
+      if (abstractItems) {
+        const parsedItems = JSON.parse(abstractItems);
+        if (Array.isArray(parsedItems) && parsedItems.length > 0) {
+          const baseTotal = parsedItems.reduce((sum, item) => {
+            const quantity = parseFloat(item.quantity) || 0;
+            const rate = parseFloat(item.completedRate) || 0;
+            return sum + (quantity * rate);
+          }, 0);
+          
+          let totalWithAux = baseTotal;
+          if (auxiliaryWorks) {
+            const parsedAux = JSON.parse(auxiliaryWorks);
+            if (Array.isArray(parsedAux)) {
+              parsedAux.forEach(aux => {
+                const percentage = parseFloat(aux.percentage) || 0;
+                totalWithAux += baseTotal * (percentage / 100);
+              });
+            }
+          }
+          
+          grandTotal = totalWithAux.toFixed(2);
+        }
+      }
+    }
+    
+    setOriginalEstimateCost(grandTotal);
+    
+    // Format SSR year if needed
+    if (ssrYear && !ssrYear.includes('-')) {
+      const currentYear = new Date().getFullYear();
+      ssrYear = `${currentYear}-${(currentYear + 1).toString().substr(2, 2)}`;
+    }
+    
+    // Update form data with estimate data and API data
+    setFormData(prev => ({
+      ...prev,
+      workName: workName,
+      estimateCost: grandTotal,
+      year: ssrName || ssrYear, // Use SSR name if available, otherwise use year
+      preparedBy: preparedBy
+    }));
+
+  } catch (error) {
+    console.error("Error loading estimate data:", error);
+    alert("Failed to load estimate data");
+  }
+};
 
   const handleDownload = () => {
     if (!coverPageRef.current) return;
@@ -709,28 +737,55 @@ const GrandTotalDisplay = () => (
                   
                   {/* Work Details */}
                   <div className="w-full flex-grow flex flex-col justify-center text-center">
-                    <div className="mb-6 md:mb-10">
-                      <p className="text-xl md:text-2xl text-red-600 font-bold mb-2">NAME OF WORK </p>
-                      <p className="text-xl md:text-2xl text-red-600 font-bold uppercase mb-6 md:mb-8">
-                        {formData.workName.toUpperCase()} FOR<br/>
-                        {formData.clientName.toUpperCase()}
-                      </p>
-                    </div>
+  <div className="mb-6 md:mb-10">
+    <p className="text-xl md:text-2xl text-red-600 font-bold mb-2">NAME OF WORK</p>
+    <p className="text-xl md:text-2xl text-red-600 font-bold uppercase mb-6 md:mb-8">
+      {(() => {
+        // Get work name from multiple sources with fallback
+        const workName = formData.workName || 
+                        localStorage.getItem('abstractWorkName') || 
+                        localStorage.getItem('nameOfWork') || 
+                        'WORK NAME NOT AVAILABLE';
+        
+        const clientName = formData.clientName || 'CLIENT NAME NOT AVAILABLE';
+        
+        return (
+          <>
+            {workName.toUpperCase()} FOR<br/>
+            {clientName.toUpperCase()}
+          </>
+        );
+      })()}
+    </p>
+  </div>
                     
-                    <p className="text-lg md:text-2xl mb-6 md:mb-10">
-                      PROPERTY NO {formData.propertyNo.toUpperCase()}, {formData.propertyAddress.toUpperCase()}
-                    </p>
-                    
-                    <div className="mb-8 md:mb-12 text-center">
-  <p className="text-lg md:text-2xl font-bold inline-flex items-center">
-    <span>ESTIMATE COST : </span>
-    <span className="mx-2">Rs. {grandTotal ? formatGrandTotal(grandTotal) : '₹0.00'}</span>
+                     <p className="text-lg md:text-2xl mb-6 md:mb-10">
+    PROPERTY NO {formData.propertyNo.toUpperCase()}, {formData.propertyAddress.toUpperCase()}
   </p>
-</div>
+  
+  <div className="mb-8 md:mb-12 text-center">
+    <p className="text-lg md:text-2xl font-bold inline-flex items-center">
+      <span>ESTIMATE COST : </span>
+      <span className="mx-2">Rs. {grandTotal ? formatGrandTotal(grandTotal) : '₹0.00'}</span>
+    </p>
+  </div>
                     
                     <p className="text-lg md:text-xl text-gray-700">
-                      ADOPTED SOR OF {formData.year.toUpperCase()}
-                    </p>
+  ADOPTED SOR OF {(() => {
+    // Get SSR name from localStorage or formData
+    const ssrName = localStorage.getItem('ssrName') || '';
+    const ssrYear = formData.year || '';
+    
+    // If we have SSR name, use it; otherwise use the year
+    if (ssrName && ssrName.trim() !== '') {
+      return ssrName.toUpperCase();
+    } else if (ssrYear && ssrYear.trim() !== '') {
+      return ssrYear.toUpperCase();
+    } else {
+      return 'N/A';
+    }
+  })()}
+</p>
                     <div className="mt-auto pt-8">
       <div className="text-center">
         <p className="text-lg md:text-xl font-bold text-gray-800">
