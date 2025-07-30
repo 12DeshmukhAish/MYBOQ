@@ -2653,6 +2653,7 @@ const fetchMeasurementsForItem = async (itemId) => {
   }
 };
   // Save item
+
 const saveItem = async (isManualSave = false) => {
   // Prevent multiple saves from running simultaneously
   if (isItemLoading) {
@@ -2785,11 +2786,10 @@ const saveItem = async (isManualSave = false) => {
     }
 
     let savedItemId = null;
-    let savedItem = null;
 
     // Update local state only once with the server response
     if (responseData && typeof responseData === 'object') {
-      savedItem = responseData.data || responseData;
+      const savedItem = responseData.data || responseData;
       savedItemId = savedItem.id;
       
       if (editingItemId) {
@@ -2824,12 +2824,6 @@ const saveItem = async (isManualSave = false) => {
           };
         });
       }
-    }
-
-    // *** AUTO-CREATE PROPERTIES FOR NEW ITEMS ***
-    if (isNewItem && savedItemId && savedItem) {
-      console.log('Auto-creating properties for new item:', savedItemId);
-      await createPropertiesForNewItem(savedItem);
     }
 
     // *** AUTO-EXPAND MEASUREMENTS FOR NEW ITEMS ***
@@ -2888,139 +2882,6 @@ const saveItem = async (isManualSave = false) => {
     return false; // Failure
   } finally {
     setIsItemLoading(false);
-  }
-};
-
-// *** NEW FUNCTION: Create properties for new items ***
-const createPropertiesForNewItem = async (item) => {
-  try {
-    console.log('Creating properties for new item:', item);
-    
-    // Find detailed item from master data
-    const detailedItem = itemOptions.find(opt => opt.ssrItemId === item.itemNo);
-    
-    if (!detailedItem || !detailedItem.detailedItemId) {
-      console.log('No detailed item found for itemNo:', item.itemNo);
-      return;
-    }
-
-    console.log('Found detailed item:', detailedItem);
-
-    // Fetch consumption materials
-    const materialsResponse = await fetch(
-      `${API_BASE_URL}/api/master/consumptionMaterialAndRoad/getDetailedItemId?detailedItemId=${detailedItem.detailedItemId}`,
-      {
-        headers: {
-          "Authorization": `Bearer ${jwtToken}`,
-          "Accept": "*/*"
-        }
-      }
-    );
-
-    if (!materialsResponse.ok) {
-      console.warn('Failed to fetch consumption materials:', materialsResponse.status);
-      return;
-    }
-
-    const consumptionMaterials = await materialsResponse.json();
-    console.log('Consumption materials for new item:', consumptionMaterials);
-
-    if (!Array.isArray(consumptionMaterials) || consumptionMaterials.length === 0) {
-      console.log('No consumption materials found for new item');
-      return;
-    }
-
-    // Check if properties already exist (safety check)
-    const existingPropertiesResponse = await fetch(
-      `${API_BASE_URL}/api/txn-item-properties/serchByTxnItemId/${item.id}`,
-      {
-        headers: {
-          "Authorization": `Bearer ${jwtToken}`,
-          "Accept": "application/json"
-        }
-      }
-    );
-
-    if (existingPropertiesResponse.ok) {
-      const existingProperties = await existingPropertiesResponse.json();
-      if (Array.isArray(existingProperties) && existingProperties.length > 0) {
-        console.log('Properties already exist for this item, skipping creation');
-        return;
-      }
-    }
-
-    // Create properties from consumption materials
-    console.log('Creating transaction item properties from consumption materials...');
-    
-    const propertyCreationPromises = consumptionMaterials.map(async (material, index) => {
-      // Validate material data before creating property
-      if (!material.materialName || material.constant === null || material.constant === undefined) {
-        console.warn(`Invalid material data at index ${index}:`, material);
-        return null;
-      }
-      
-      const propertyData = {
-        txnItemId: item.id,
-        material: material.materialName.trim(),
-        materialConstant: parseFloat(material.constant) || 0,
-        materialUnit: material.materialUnit ? material.materialUnit.trim() : "Unit"
-      };
-      
-      console.log(`Creating property ${index + 1} for new item:`, propertyData);
-      
-      try {
-        const createResponse = await fetch(`${API_BASE_URL}/api/txn-item-properties`, {
-          method: 'POST',
-          headers: {
-            "Authorization": `Bearer ${jwtToken}`,
-            "Accept": "application/json",
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify(propertyData)
-        });
-        
-        if (createResponse.ok) {
-          const createdProperty = await createResponse.json();
-          console.log(`Successfully created property ${index + 1} for new item:`, createdProperty);
-          return createdProperty;
-        } else {
-          let errorDetails = '';
-          try {
-            const errorResponse = await createResponse.json();
-            errorDetails = errorResponse.message || errorResponse.error || createResponse.statusText;
-          } catch {
-            errorDetails = await createResponse.text() || createResponse.statusText;
-          }
-          
-          console.error(`Failed to create property for material ${material.materialName}:`, {
-            status: createResponse.status,
-            errorDetails: errorDetails,
-            requestData: propertyData
-          });
-          
-          return null;
-        }
-      } catch (createError) {
-        console.error(`Network error creating property for material ${material.materialName}:`, createError);
-        return null;
-      }
-    });
-    
-    const createdPropertiesResults = await Promise.allSettled(propertyCreationPromises);
-    const successfulProperties = createdPropertiesResults
-      .filter(result => result.status === 'fulfilled' && result.value !== null)
-      .map(result => result.value);
-    
-    if (successfulProperties.length > 0) {
-      console.log(`Successfully created ${successfulProperties.length} properties for new item`);
-      toast.success(`Auto-created ${successfulProperties.length} material properties for new item`);
-    } else {
-      console.warn('No properties were created for the new item');
-    }
-    
-  } catch (error) {
-    console.error('Error creating properties for new item:', error);
-    // Don't show error toast for auto-creation to avoid overwhelming user
   }
 };
 const triggerDataUpdate = () => {

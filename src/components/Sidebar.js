@@ -128,6 +128,8 @@ const Sidebar = () => {
             isCollapsed={isCollapsed}
             isDisabled={true}
           />
+          
+          
           <MenuItem
             icon={IoIosDocument}
             label="My Template"

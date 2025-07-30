@@ -182,6 +182,7 @@ function App() {
               </Layout>
             }
           />
+            
           <Route
             path="/cover"
             element={

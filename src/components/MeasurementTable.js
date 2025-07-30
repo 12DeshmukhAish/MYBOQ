@@ -67,6 +67,9 @@ const [showInput, setShowInput] = useState(true);
   const [showPasteGuide, setShowPasteGuide] = useState(false);
   const [autoSaveTimeout, setAutoSaveTimeout] = useState(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [inlineEditId, setInlineEditId] = useState(null);
+const [inlineEditData, setInlineEditData] = useState({});
+const [inlineEditSaving, setInlineEditSaving] = useState(false);
 const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: false, error: false });
   const [lastPasteTimestamp, setLastPasteTimestamp] = useState(null);
   const [showInstructions, setShowInstructions] = useState(false);
@@ -113,25 +116,28 @@ const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: fal
     }
   };
   // Auto-save function with delay
-  const autoSave = async (data, isNewMeasurement = false) => {
+const autoSave = async (data, isNewMeasurement = false) => {
+  // Only auto-save for new measurements, not for editing
+  if (editId) return;
+  
   if (autoSaveTimeout) {
     clearTimeout(autoSaveTimeout);
   }
 
   const timeout = setTimeout(async () => {
-    // Check if we have enough data to save
     const quantity = parseFloat(data.quantity);
     if (!quantity || quantity <= 0) return;
-
-    // For edit mode, we should save as long as we have an editId and valid quantity
-    // For new measurements, check if we have at least a description or some meaningful data
-    if (!editId && !isNewMeasurement && !data.description.trim()) return;
+    
+    if (!data.description.trim()) return;
 
     setAutoSaveStatus({ saving: true, saved: false, error: false });
 
     try {
+      const selectedFloorData = floors.find(f => f.id === parseInt(selectedFloor));
+      const floorName = selectedFloorData ? selectedFloorData.floorLevel : null;
+      
       const payload = {
-        id: editId || 0,
+        id: 0,
         description: data.description.trim() || '',
         number: parseFloat(data.number) || 0,
         multiplyNumber: parseFloat(data.multiplyNumber) || 1,
@@ -141,14 +147,11 @@ const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: fal
         quantity: quantity,
         unit: data.unit || unitLabel,
         fkTxnItemId: parseInt(itemId),
-        floorLiftRise: data.floorLiftRise || null
+        floorLiftRise: floorName
       };
 
-      const method = editId ? 'PUT' : 'POST';
-      const url = `${API_BASE_URL}/api/txn-items-mts${editId ? '/' + editId : ''}`;
-
-      const response = await fetch(url, {
-        method,
+      const response = await fetch(`${API_BASE_URL}/api/txn-items-mts`, {
+        method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
@@ -159,25 +162,12 @@ const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: fal
       if (!response.ok) {
         throw new Error(`API responded with status ${response.status}`);
       }
-
-      // If it was a new measurement, get the ID from response
-      if (!editId) {
-        const result = await response.json();
-        setEditId(result.id || result.measurementId); // Adjust based on your API response
-      }
       
-      // Refresh measurements list for both new and edit cases
+      // Clear form and refresh measurements
+      resetForm();
       fetchMeasurements();
-
+      
       setAutoSaveStatus({ saving: false, saved: true, error: false });
-
-      // *** AUTO-COLLAPSE MEASUREMENTS AFTER SUCCESSFUL SAVE ***
-      // Call the parent component's callback to collapse measurements (if provided)
-      // if (typeof onMeasurementAdded === 'function') {
-      //   setTimeout(() => {
-      //     onMeasurementAdded(itemId);
-      //   }, 1000); // Delay collapse by 1 second to show saved status
-      // }
       
       // Hide saved status after 2 seconds
       setTimeout(() => {
@@ -188,7 +178,6 @@ const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: fal
       console.error('Auto-save failed:', err);
       setAutoSaveStatus({ saving: false, saved: false, error: true });
       
-      // Hide error status after 3 seconds
       setTimeout(() => {
         setAutoSaveStatus(prev => ({ ...prev, error: false }));
       }, 3000);
@@ -197,7 +186,6 @@ const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: fal
 
   setAutoSaveTimeout(timeout);
 };
-
 
 
 
@@ -634,7 +622,7 @@ const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: fal
   const floorName = selectedFloorData ? selectedFloorData.floorLevel : null;
   
   const payload = {
-    id: editId || 0,
+    id: 0, // Always 0 for new measurements
     description: formData.description.trim() || '',
     number: parseFloat(formData.number) || 0,
     multiplyNumber: parseFloat(formData.multiplyNumber) || 1,
@@ -647,12 +635,9 @@ const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: fal
     floorLiftRise: floorName
   };
   
-  const method = editId ? 'PUT' : 'POST';
-  const url = `${API_BASE_URL}/api/txn-items-mts${editId ? '/' + editId : ''}`;
-    
   try {
-    const resp = await fetch(url, {
-      method,
+    const resp = await fetch(`${API_BASE_URL}/api/txn-items-mts`, {
+      method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
@@ -665,17 +650,12 @@ const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: fal
       throw new Error(`API responded with status ${resp.status}: ${errorText}`);
     }
     
+    // Clear form after successful save
     resetForm();
     fetchMeasurements();
+    setIsCollapsed(true);
     
-    if (!editId) {
-      setIsCollapsed(true);
-    }
-    
-    showNotification(
-      editId ? 'Measurement updated and editing finished' : 'Measurement added successfully',
-      'success'
-    );
+    showNotification('Measurement added successfully', 'success');
   } catch (err) {
     console.error('Save error:', err);
     setFormError("Failed to save measurement. Please check your data and try again.");
@@ -684,19 +664,15 @@ const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: fal
     setSaving(false);
   }
 };
-
- const handleEdit = (m) => {
-  setEditId(m.id);
-  setIsCollapsed(false);
-  setFormError("");
-  setAutoSaveStatus({ saving: false, saved: false, error: false }); // Reset autosave status properly
+const handleEdit = (m) => {
+  // Don't populate form anymore, just set up inline editing
+  setInlineEditId(m.id);
   
   // Find the floor ID from the floor name
   const floorData = floors.find(f => f.floorLevel === m.floorLiftRise);
   const floorId = floorData ? floorData.id.toString() : '';
-  setSelectedFloor(floorId);
   
-  setFormData({
+  setInlineEditData({
     description: m.description,
     number: m.number,
     multiplyNumber: m.multiplyNumber || 1,
@@ -705,14 +681,110 @@ const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: fal
     height: m.height,
     quantity: m.quantity,
     unit: m.unit || unitLabel,
-    floorLiftRise: m.floorLiftRise || ''
+    floorLiftRise: floorId
   });
-  
-  // Clear any existing autosave timeout
-  if (autoSaveTimeout) {
-    clearTimeout(autoSaveTimeout);
-    setAutoSaveTimeout(null);
+};
+const handleInlineEditChange = (field, value) => {
+  setInlineEditData(prev => {
+    const updated = { ...prev, [field]: value };
+    
+    // Auto-calculate quantity based on unit type
+    if (['number', 'multiplyNumber', 'length', 'width', 'height'].includes(field)) {
+      const number = parseFloat(updated.number) || 0;
+      const multiply = parseFloat(updated.multiplyNumber) || 1;
+      const length = parseFloat(updated.length) || 0;
+      const width = parseFloat(updated.width) || 0;
+      const height = parseFloat(updated.height) || 0;
+      
+      // Get unit type from the current unit
+      const currentUnitType = getUnitType(updated.unit || unitLabel);
+      
+      let quantity = 0;
+      if (currentUnitType === 'NOS') {
+        quantity = number * multiply;
+      } else if (currentUnitType === 'RMT') {
+        quantity = number * multiply * length;
+      } else if (currentUnitType === 'SQM') {
+        quantity = number * multiply * length * width;
+      } else if (currentUnitType === 'CUM') {
+        quantity = number * multiply * length * width * height;
+      }
+      
+      updated.quantity = quantity.toFixed(2);
+    }
+    
+    return updated;
+  });
+};
+const isInlineFieldEnabled = (fieldName, unit) => {
+  const currentUnitType = getUnitType(unit || unitLabel);
+       
+  switch (currentUnitType) {
+    case 'NOS':
+      return fieldName === 'number' || fieldName === 'multiplyNumber';
+    case 'RMT':
+      return ['number', 'multiplyNumber', 'length'].includes(fieldName);
+    case 'SQM':
+      return ['number', 'multiplyNumber', 'length', 'width'].includes(fieldName);
+    case 'CUM':
+    default:
+      return ['number', 'multiplyNumber', 'length', 'width', 'height'].includes(fieldName);
   }
+};
+// New function to save inline edit
+const handleInlineEditSave = async (measurementId) => {
+  setInlineEditSaving(true);
+  
+  try {
+    const selectedFloorData = floors.find(f => f.id === parseInt(inlineEditData.floorLiftRise));
+    const floorName = selectedFloorData ? selectedFloorData.floorLevel : null;
+    
+    const payload = {
+      id: measurementId,
+      description: inlineEditData.description.trim() || '',
+      number: parseFloat(inlineEditData.number) || 0,
+      multiplyNumber: parseFloat(inlineEditData.multiplyNumber) || 1,
+      length: parseFloat(inlineEditData.length) || 0,
+      width: parseFloat(inlineEditData.width) || 0,
+      height: parseFloat(inlineEditData.height) || 0,
+      quantity: parseFloat(inlineEditData.quantity) || 0,
+      unit: inlineEditData.unit || unitLabel,
+      fkTxnItemId: parseInt(itemId),
+      floorLiftRise: floorName
+    };
+    
+    const response = await fetch(`${API_BASE_URL}/api/txn-items-mts/${measurementId}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    
+    if (!response.ok) {
+      throw new Error(`API responded with status ${response.status}`);
+    }
+    
+    // Cancel inline edit and refresh data
+    setInlineEditId(null);
+    setInlineEditData({});
+    fetchMeasurements();
+    
+    showNotification('Measurement updated successfully', 'success');
+    
+  } catch (err) {
+    console.error('Inline edit save error:', err);
+    showNotification('Failed to update measurement', 'error');
+  } finally {
+    setInlineEditSaving(false);
+  }
+};
+
+// New function to cancel inline edit
+const handleInlineEditCancel = () => {
+  setInlineEditId(null);
+  setInlineEditData({});
 };
   const handleDelete = async (id) => {
     if (!window.confirm("Are you sure you want to delete this measurement?")) return;
@@ -736,8 +808,7 @@ const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: fal
       setDeletingId(null);
     }
   };
-
-  const resetForm = () => {
+const resetForm = () => {
   setEditId(null);
   setSelectedFloor('');
   setFormData({
@@ -1428,12 +1499,11 @@ const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: fal
       className="bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700 flex items-center space-x-2"
     >
       <FontAwesomeIcon icon={faTimes} />
-      <span>{editId ? 'Cancel Edit' : 'Clear Form'}</span>
+      <span>Cancel</span>
     </button>
   </div>
-  
   {/* Autosave status display */}
-  <div className="flex items-center space-x-2">
+ <div className="flex items-center space-x-2">
     {autoSaveStatus.saving && (
       <div className="flex items-center text-blue-600 text-sm">
         <div className="animate-spin rounded-full h-4 w-4 border-b border-blue-600 mr-2"></div>
@@ -1582,13 +1652,17 @@ const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: fal
     </th>
   </tr>
 </thead>
-               <tbody className="bg-white divide-y divide-gray-200">
+               
+<tbody className="bg-white divide-y divide-gray-200">
   {measurements.map((m) => {
     const measurementRA = (parseFloat(m.quantity) || 0) * currentCompletedRate;
+    const isEditing = inlineEditId === m.id;
+    
     return (
       <tr 
         key={m.id}
-        className={`hover:bg-gray-50 ${selectedMeasurements.has(m.id) ? 'bg-blue-50' : ''}`}
+        className={`hover:bg-gray-50 ${selectedMeasurements.has(m.id) ? 'bg-blue-50' : ''} ${isEditing ? 'bg-yellow-50 border-2 border-yellow-200' : ''}`}
+        onDoubleClick={() => !isEditing && handleEdit(m)}
       >
         <td className="px-3 py-4 whitespace-nowrap">
           <input
@@ -1596,78 +1670,214 @@ const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: fal
             checked={selectedMeasurements.has(m.id)}
             onChange={(e) => handleSelectMeasurement(m.id, e)}
             className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+            disabled={isEditing}
           />
         </td>
-        <td className="px-3 py-4 text-sm text-gray-900 max-w-xs truncate" title={m.description}>
-          {m.description}
+        
+        {/* Description */}
+        <td className="px-3 py-4 text-sm text-gray-900 max-w-xs">
+          {isEditing ? (
+            <input
+              type="text"
+              value={inlineEditData.description || ''}
+              onChange={(e) => handleInlineEditChange('description', e.target.value)}
+              className="w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+              disabled={inlineEditSaving}
+            />
+          ) : (
+            <span className="truncate" title={m.description}>{m.description}</span>
+          )}
         </td>
+        
+        {/* Number */}
         <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-900">
-          {m.number}
+          {isEditing ? (
+            <input
+              type="number"
+              value={inlineEditData.number || ''}
+              onChange={(e) => handleInlineEditChange('number', e.target.value)}
+              className="w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+              step="any"
+              min="0"
+              disabled={inlineEditSaving}
+            />
+          ) : (
+            m.number
+          )}
         </td>
+        
+        {/* Multiply Number */}
         <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-900">
-          {m.multiplyNumber || 1}
+          {isEditing ? (
+            <input
+              type="number"
+              value={inlineEditData.multiplyNumber || ''}
+              onChange={(e) => handleInlineEditChange('multiplyNumber', e.target.value)}
+              className="w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+              step="any"
+              min="0"
+              disabled={inlineEditSaving}
+            />
+          ) : (
+            m.multiplyNumber || 1
+          )}
         </td>
+        
+        {/* Length */}
         <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-900">
-          {m.length || '-'}
+          {isEditing ? (
+            <input
+              type="number"
+              value={inlineEditData.length || ''}
+              onChange={(e) => handleInlineEditChange('length', e.target.value)}
+              className={`w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                !isInlineFieldEnabled('length', inlineEditData.unit) ? 'bg-gray-100 text-gray-500' : ''
+              }`}
+              step="any"
+              min="0"
+              disabled={inlineEditSaving || !isInlineFieldEnabled('length', inlineEditData.unit)}
+            />
+          ) : (
+            m.length || '-'
+          )}
         </td>
+        
+        {/* Width */}
         <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-900">
-          {m.width || '-'}
+          {isEditing ? (
+            <input
+              type="number"
+              value={inlineEditData.width || ''}
+              onChange={(e) => handleInlineEditChange('width', e.target.value)}
+              className={`w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                !isInlineFieldEnabled('width', inlineEditData.unit) ? 'bg-gray-100 text-gray-500' : ''
+              }`}
+              step="any"
+              min="0"
+              disabled={inlineEditSaving || !isInlineFieldEnabled('width', inlineEditData.unit)}
+            />
+          ) : (
+            m.width || '-'
+          )}
         </td>
+        
+        
+        {/* Height */}
         <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-900">
-          {m.height || '-'}
+          {isEditing ? (
+            <input
+              type="number"
+              value={inlineEditData.height || ''}
+              onChange={(e) => handleInlineEditChange('height', e.target.value)}
+              className={`w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                !isInlineFieldEnabled('height', inlineEditData.unit) ? 'bg-gray-100 text-gray-500' : ''
+              }`}
+              step="any"
+              min="0"
+              disabled={inlineEditSaving || !isInlineFieldEnabled('height', inlineEditData.unit)}
+            />
+          ) : (
+            m.height || '-'
+          )}
         </td>
-        <td className="px-3 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-          {parseFloat(m.quantity).toFixed(2)}
+        
+        {/* Quantity */}
+         <td className="px-3 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+          {isEditing ? (
+            <input
+              type="text"
+              value={inlineEditData.quantity || ''}
+              className="w-full px-2 py-1 border border-gray-300 rounded bg-gray-100 text-gray-600"
+              readOnly
+            />
+          ) : (
+            parseFloat(m.quantity).toFixed(2)
+          )}
         </td>
-        <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-900">
-          {m.floorLiftRise || '-'}
+        
+        {/* Floor Level */} <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-900">
+          {isEditing && multifloor ? (
+            <select
+              value={inlineEditData.floorLiftRise || ''}
+              onChange={(e) => handleInlineEditChange('floorLiftRise', e.target.value)}
+              className="w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+              disabled={inlineEditSaving}
+            >
+              <option value="">Select Floor</option>
+              {floors.map((floor) => (
+                <option key={floor.id} value={floor.id}>
+                  {floor.floorLevel}
+                </option>
+              ))}
+            </select>
+          ) : isEditing && !multifloor ? (
+            <span className="px-2 py-1 bg-gray-100 text-gray-600 rounded">
+              {m.floorLiftRise || '-'}
+            </span>
+          ) : (
+            m.floorLiftRise || '-'
+          )}
         </td>
+        
+        {/* Amount Column */}
         {currentCompletedRate > 0 && (
           <td className="px-3 py-4 whitespace-nowrap text-sm font-medium text-green-600">
             {formatCurrency(measurementRA)}
           </td>
         )}
+        
+        {/* Actions */}
         <td className="px-3 py-4 whitespace-nowrap text-sm font-medium">
           <div className="flex items-center space-x-2">
-             <button
-    onClick={() => handleEdit(m)}
-    className="text-blue-600 hover:text-blue-900"
-    title="Edit"
-  >
-    <FontAwesomeIcon icon={faEdit} />
-  </button>
-  
-  {/* Show autosave status for this row if it's being edited */}
-   {editId === m.id && (
-    <div className="flex items-center space-x-1">
-      {autoSaveStatus.saving && (
-        <div className="flex items-center text-blue-600 text-xs">
-          <div className="animate-spin rounded-full h-3 w-3 border-b border-blue-600 mr-1"></div>
-          <span>Saving...</span>
-        </div>
-      )}
-      {autoSaveStatus.saved && (
-        <div className="flex items-center text-green-600 text-xs">
-          <FontAwesomeIcon icon={faCheckCircle} className="mr-1" />
-          <span>Saved</span>
-        </div>
-      )}
-      {autoSaveStatus.error && (
-        <div className="flex items-center text-red-600 text-xs">
-          <FontAwesomeIcon icon={faExclamationTriangle} className="mr-1" />
-          <span>Error</span>
-        </div>
-      )}
-    </div>
-  )}
-            <button
-              onClick={() => handleDelete(m.id)}
-              className="text-red-600 hover:text-red-900"
-              disabled={deletingId === m.id}
-              title="Delete"
-            >
-              <FontAwesomeIcon icon={faTrash} />
-            </button>
+            {isEditing ? (
+              <>
+                <button
+                  onClick={() => handleInlineEditSave(m.id)}
+                  className="text-green-600 hover:text-green-900 px-2 py-1 bg-green-100 rounded text-xs"
+                  disabled={inlineEditSaving}
+                  title="Save changes"
+                >
+                  {inlineEditSaving ? (
+                    <div className="flex items-center">
+                      <div className="animate-spin rounded-full h-3 w-3 border-b border-green-600 mr-1"></div>
+                      <span>Saving...</span>
+                    </div>
+                  ) : (
+                    <>
+                      <FontAwesomeIcon icon={faCheck} className="mr-1" />
+                      Save
+                    </>
+                  )}
+                </button>
+                <button
+                  onClick={handleInlineEditCancel}
+                  className="text-gray-600 hover:text-gray-900 px-2 py-1 bg-gray-100 rounded text-xs"
+                  disabled={inlineEditSaving}
+                  title="Cancel editing"
+                >
+                  <FontAwesomeIcon icon={faTimes} className="mr-1" />
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={() => handleEdit(m)}
+                  className="text-blue-600 hover:text-blue-900"
+                  title="Edit (or double-click row)"
+                >
+                  <FontAwesomeIcon icon={faEdit} />
+                </button>
+                <button
+                  onClick={() => handleDelete(m.id)}
+                  className="text-red-600 hover:text-red-900"
+                  disabled={deletingId === m.id}
+                  title="Delete"
+                >
+                  <FontAwesomeIcon icon={faTrash} />
+                </button>
+              </>
+            )}
           </div>
         </td>
       </tr>
