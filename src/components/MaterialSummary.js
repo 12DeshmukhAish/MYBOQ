@@ -722,19 +722,7 @@ const [totalCost, setTotalCost] = useState(0);
     return (
       <div className="min-h-screen bg-gray-50 p-4">
         <div className="max-w-6xl mx-auto">
-          <div className="bg-white rounded-lg shadow-sm border p-6">
-            <div className="text-center">
-              <AlertTriangle className="mx-auto h-12 w-12 text-red-500 mb-4" />
-              <h3 className="text-lg font-semibold text-red-900 mb-2">Error Loading Data</h3>
-              <p className="text-red-600 mb-4">{error}</p>
-              <button
-                onClick={handleRefresh}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-              >
-                Try Again
-              </button>
-            </div>
-          </div>
+          
         </div>
       </div>
     );
@@ -762,14 +750,7 @@ const [totalCost, setTotalCost] = useState(0);
                 <Eye className="h-4 w-4" />
                 Preview
               </button>
-              <button
-                onClick={handleRefresh}
-                disabled={isRefreshing}
-                className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-              >
-                <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-                Refresh
-              </button>
+             
             </div>
           </div>
         </div>

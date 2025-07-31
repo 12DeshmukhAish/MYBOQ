@@ -128,7 +128,7 @@ const autoSave = async (data, isNewMeasurement = false) => {
     const quantity = parseFloat(data.quantity);
     if (!quantity || quantity <= 0) return;
     
-    if (!data.description.trim()) return;
+    // if (!data.description.trim()) return;
 
     setAutoSaveStatus({ saving: true, saved: false, error: false });
 
@@ -452,9 +452,9 @@ const autoSave = async (data, isNewMeasurement = false) => {
       }
       
       // Trigger autosave on description change if we're editing or have quantity
-      if (name === 'description' && (editId || parseFloat(updated.quantity) > 0)) {
-        autoSave(updated, !editId);
-      }
+      // if (name === 'description' && (editId || parseFloat(updated.quantity) > 0)) {
+      //   autoSave(updated, !editId);
+      // }
       
       return updated;
     });
@@ -598,7 +598,7 @@ const autoSave = async (data, isNewMeasurement = false) => {
   //     )
   //   ) return "Duplicate measurement description is not allowed.";
     
-  //   return "";
+    return "";
   };
 
   // Save function
@@ -1153,13 +1153,13 @@ const resetForm = () => {
                 >
                   <FontAwesomeIcon icon={faCopy} className="text-sm" />
                 </button>
-                <button
+                {/* <button
                   onClick={handleDeleteSelected}
                   className="text-red-600 hover:text-red-800 p-1 rounded"
                   title="Delete selected measurements"
                 >
                   <FontAwesomeIcon icon={faTrash} className="text-sm" />
-                </button>
+                </button> */}
               </div>
             </div>
           )}
@@ -1302,6 +1302,379 @@ const resetForm = () => {
 
       
         <>
+         <div className="overflow-x-auto" ref={tableRef} onContextMenu={handleContextMenu}>
+  {measurements.length === 0 ? (
+    <div className="text-center py-8 text-gray-500">
+      <FontAwesomeIcon icon={faFileText} className="text-4xl mb-2" />
+      <p>No measurements added yet</p>
+      <p className="text-sm">Click "Add" button to create your first measurement</p>
+    </div>
+  ) : (
+    <table className="min-w-full divide-y divide-gray-200">
+      <thead className="bg-gray-50">
+        <tr>
+          <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <div className="flex items-center space-x-2">
+              {selectedMeasurements.size === 0 ? (
+                <button
+                  onClick={handleSelectAllAndCopy}
+                  className="flex items-center space-x-1 p-1 rounded hover:bg-blue-100 transition-colors text-blue-600 hover:text-blue-800"
+                  title="Select all measurements and copy"
+                >
+                  <Copy size={16} />
+                  <span className="text-xs font-medium">Copy All</span>
+                </button>
+              ) : (
+                <div className="flex items-center space-x-1">
+                  <button
+                    onClick={handleSelectAll}
+                    className="flex items-center space-x-1 p-1 rounded hover:bg-gray-100 transition-colors"
+                    title={selectedMeasurements.size === measurements.length ? "Deselect all" : "Select all"}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedMeasurements.size === measurements.length && measurements.length > 0}
+                      onChange={() => {}} // Handled by onClick
+                      className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    />
+                  </button>
+                  <button
+                    onClick={handleCopySelected}
+                    className="flex items-center space-x-1 px-2 py-1 bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors text-xs"
+                    title="Copy selected measurements"
+                  >
+                    <Copy size={14} />
+                    <span>Copy ({selectedMeasurements.size})</span>
+                  </button>
+                </div>
+              )}
+              {measurements.length > 0 && selectedMeasurements.size === 0 && (
+                <span className="text-xs text-gray-400">
+                  ({measurements.length} total)
+                </span>
+              )}
+            </div>
+          </th>
+    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+      <div className="flex items-center space-x-1">
+       
+        <span>Description</span>
+      </div>
+    </th>
+    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+      <div className="flex items-center space-x-1">
+        
+        <span>No.</span>
+      </div>
+    </th>
+    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+      <div className="flex items-center space-x-1">
+        
+        <span>×</span>
+      </div>
+    </th>
+    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+      <div className="flex items-center space-x-1">
+        
+        <span>L</span>
+      </div>
+    </th>
+    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+      <div className="flex items-center space-x-1">
+       
+        <span>W</span>
+      </div>
+    </th>
+    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+      <div className="flex items-center space-x-1">
+        
+        <span>H</span>
+      </div>
+    </th>
+    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+      <div className="flex items-center space-x-1">
+       
+        <span>Qty ({unitLabel})</span>
+      </div>
+    </th>
+    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+      <div className="flex items-center space-x-1">
+        
+        <span>Floor Level</span>
+      </div>
+    </th>
+    {currentCompletedRate > 0 && (
+      <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+        <div className="flex items-center space-x-1">
+          
+          <span>Amount (₹)</span>
+        </div>
+      </th>
+    )}
+    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+      <div className="flex items-center space-x-1">
+        <FontAwesomeIcon icon={faCog} />
+        <span></span>
+      </div>
+    </th>
+  </tr>
+</thead>
+               
+<tbody className="bg-white divide-y divide-gray-200">
+  {measurements.map((m) => {
+    const measurementRA = (parseFloat(m.quantity) || 0) * currentCompletedRate;
+    const isEditing = inlineEditId === m.id;
+    
+    return (
+      <tr 
+        key={m.id}
+        className={`hover:bg-gray-50 ${selectedMeasurements.has(m.id) ? 'bg-blue-50' : ''} ${isEditing ? 'bg-yellow-50 border-2 border-yellow-200' : ''}`}
+        onDoubleClick={() => !isEditing && handleEdit(m)}
+      >
+        <td className="px-3 py-4 whitespace-nowrap">
+          <input
+            type="checkbox"
+            checked={selectedMeasurements.has(m.id)}
+            onChange={(e) => handleSelectMeasurement(m.id, e)}
+            className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+            disabled={isEditing}
+          />
+        </td>
+        
+        {/* Description */}
+        <td className="px-3 py-4 text-sm text-gray-900 max-w-xs">
+          {isEditing ? (
+           <input
+  type="text"
+  name="description"
+  value={formData.description}
+  onChange={handleChange}
+  placeholder="Enter measurement description (optional)" // Updated placeholder
+  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+  disabled={saving}
+  // Remove the 'required' attribute if it exists
+/>
+          ) : (
+            <span className="truncate" title={m.description}>{m.description}</span>
+          )}
+        </td>
+        
+        {/* Number */}
+        <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-900">
+          {isEditing ? (
+            <input
+              type="number"
+              value={inlineEditData.number || ''}
+              onChange={(e) => handleInlineEditChange('number', e.target.value)}
+              className="w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+              step="any"
+              min="0"
+              disabled={inlineEditSaving}
+            />
+          ) : (
+            m.number
+          )}
+        </td>
+        
+        {/* Multiply Number */}
+        <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-900">
+          {isEditing ? (
+            <input
+              type="number"
+              value={inlineEditData.multiplyNumber || ''}
+              onChange={(e) => handleInlineEditChange('multiplyNumber', e.target.value)}
+              className="w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+              step="any"
+              min="0"
+              disabled={inlineEditSaving}
+            />
+          ) : (
+            m.multiplyNumber || 1
+          )}
+        </td>
+        
+        {/* Length */}
+        <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-900">
+          {isEditing ? (
+            <input
+              type="number"
+              value={inlineEditData.length || ''}
+              onChange={(e) => handleInlineEditChange('length', e.target.value)}
+              className={`w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                !isInlineFieldEnabled('length', inlineEditData.unit) ? 'bg-gray-100 text-gray-500' : ''
+              }`}
+              step="any"
+              min="0"
+              disabled={inlineEditSaving || !isInlineFieldEnabled('length', inlineEditData.unit)}
+            />
+          ) : (
+            m.length || '-'
+          )}
+        </td>
+        
+        {/* Width */}
+        <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-900">
+          {isEditing ? (
+            <input
+              type="number"
+              value={inlineEditData.width || ''}
+              onChange={(e) => handleInlineEditChange('width', e.target.value)}
+              className={`w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                !isInlineFieldEnabled('width', inlineEditData.unit) ? 'bg-gray-100 text-gray-500' : ''
+              }`}
+              step="any"
+              min="0"
+              disabled={inlineEditSaving || !isInlineFieldEnabled('width', inlineEditData.unit)}
+            />
+          ) : (
+            m.width || '-'
+          )}
+        </td>
+        
+        
+        {/* Height */}
+        <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-900">
+          {isEditing ? (
+            <input
+              type="number"
+              value={inlineEditData.height || ''}
+              onChange={(e) => handleInlineEditChange('height', e.target.value)}
+              className={`w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                !isInlineFieldEnabled('height', inlineEditData.unit) ? 'bg-gray-100 text-gray-500' : ''
+              }`}
+              step="any"
+              min="0"
+              disabled={inlineEditSaving || !isInlineFieldEnabled('height', inlineEditData.unit)}
+            />
+          ) : (
+            m.height || '-'
+          )}
+        </td>
+        
+        {/* Quantity */}
+         <td className="px-3 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+          {isEditing ? (
+            <input
+              type="text"
+              value={inlineEditData.quantity || ''}
+              className="w-full px-2 py-1 border border-gray-300 rounded bg-gray-100 text-gray-600"
+              readOnly
+            />
+          ) : (
+            parseFloat(m.quantity).toFixed(2)
+          )}
+        </td>
+        
+        {/* Floor Level */} <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-900">
+          {isEditing && multifloor ? (
+            <select
+              value={inlineEditData.floorLiftRise || ''}
+              onChange={(e) => handleInlineEditChange('floorLiftRise', e.target.value)}
+              className="w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+              disabled={inlineEditSaving}
+            >
+              <option value="">Select Floor</option>
+              {floors.map((floor) => (
+                <option key={floor.id} value={floor.id}>
+                  {floor.floorLevel}
+                </option>
+              ))}
+            </select>
+          ) : isEditing && !multifloor ? (
+            <span className="px-2 py-1 bg-gray-100 text-gray-600 rounded">
+              {m.floorLiftRise || '-'}
+            </span>
+          ) : (
+            m.floorLiftRise || '-'
+          )}
+        </td>
+        
+        {/* Amount Column */}
+        {currentCompletedRate > 0 && (
+          <td className="px-3 py-4 whitespace-nowrap text-sm font-medium text-green-600">
+            {formatCurrency(measurementRA)}
+          </td>
+        )}
+        
+        {/* Actions */}
+        <td className="px-3 py-4 whitespace-nowrap text-sm font-medium">
+          <div className="flex items-center space-x-2">
+            {isEditing ? (
+              <>
+                <button
+                  onClick={() => handleInlineEditSave(m.id)}
+                  className="text-green-600 hover:text-green-900 px-2 py-1 bg-green-100 rounded text-xs"
+                  disabled={inlineEditSaving}
+                  title="Save changes"
+                >
+                  {inlineEditSaving ? (
+                    <div className="flex items-center">
+                      <div className="animate-spin rounded-full h-3 w-3 border-b border-green-600 mr-1"></div>
+                      <span>Saving...</span>
+                    </div>
+                  ) : (
+                    <>
+                      <FontAwesomeIcon icon={faCheck} className="mr-1" />
+                      Save
+                    </>
+                  )}
+                </button>
+                <button
+                  onClick={handleInlineEditCancel}
+                  className="text-gray-600 hover:text-gray-900 px-2 py-1 bg-gray-100 rounded text-xs"
+                  disabled={inlineEditSaving}
+                  title="Cancel editing"
+                >
+                  <FontAwesomeIcon icon={faTimes} className="mr-1" />
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={() => handleEdit(m)}
+                  className="text-blue-600 hover:text-blue-900"
+                  title="Edit (or double-click row)"
+                >
+                  <FontAwesomeIcon icon={faEdit} />
+                </button>
+                <button
+                  onClick={() => handleDelete(m.id)}
+                  className="text-red-600 hover:text-red-900"
+                  disabled={deletingId === m.id}
+                  title="Delete"
+                >
+                  <FontAwesomeIcon icon={faTrash} />
+                </button>
+              </>
+            )}
+          </div>
+        </td>
+      </tr>
+    );
+  })}
+</tbody>
+                {/* Table Footer with Totals */}
+                <tfoot className="bg-gray-50">
+  <tr>
+    <td colSpan="7" className="px-3 py-3 text-right font-semibold text-gray-900">
+      Total:
+    </td>
+    <td className="px-3 py-3 whitespace-nowrap text-sm font-bold text-gray-900">
+      {totalQuantity.toFixed(2)} {unitLabel}
+    </td>
+    <td className="px-3 py-3"></td> {/* Floor Level column */}
+    {currentCompletedRate > 0 && (
+      <td className="px-3 py-3 whitespace-nowrap text-sm font-bold text-green-600">
+        {formatCurrency(totalRA)}
+      </td>
+    )}
+    <td className="px-3 py-3"></td> {/* Actions column */}
+  </tr>
+</tfoot>
+              </table>
+            )}
+          </div>
           {/* Inline Form */}
           {showInput && (
             <div className="border-b border-gray-200 bg-gray-50 p-4">
@@ -1526,376 +1899,7 @@ const resetForm = () => {
           )}
 
           {/* Measurements Table */}
-         <div className="overflow-x-auto" ref={tableRef} onContextMenu={handleContextMenu}>
-  {measurements.length === 0 ? (
-    <div className="text-center py-8 text-gray-500">
-      <FontAwesomeIcon icon={faFileText} className="text-4xl mb-2" />
-      <p>No measurements added yet</p>
-      <p className="text-sm">Click "Add" button to create your first measurement</p>
-    </div>
-  ) : (
-    <table className="min-w-full divide-y divide-gray-200">
-      <thead className="bg-gray-50">
-        <tr>
-          <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-            <div className="flex items-center space-x-2">
-              {selectedMeasurements.size === 0 ? (
-                <button
-                  onClick={handleSelectAllAndCopy}
-                  className="flex items-center space-x-1 p-1 rounded hover:bg-blue-100 transition-colors text-blue-600 hover:text-blue-800"
-                  title="Select all measurements and copy"
-                >
-                  <Copy size={16} />
-                  <span className="text-xs font-medium">Copy All</span>
-                </button>
-              ) : (
-                <div className="flex items-center space-x-1">
-                  <button
-                    onClick={handleSelectAll}
-                    className="flex items-center space-x-1 p-1 rounded hover:bg-gray-100 transition-colors"
-                    title={selectedMeasurements.size === measurements.length ? "Deselect all" : "Select all"}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedMeasurements.size === measurements.length && measurements.length > 0}
-                      onChange={() => {}} // Handled by onClick
-                      className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                    />
-                  </button>
-                  <button
-                    onClick={handleCopySelected}
-                    className="flex items-center space-x-1 px-2 py-1 bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors text-xs"
-                    title="Copy selected measurements"
-                  >
-                    <Copy size={14} />
-                    <span>Copy ({selectedMeasurements.size})</span>
-                  </button>
-                </div>
-              )}
-              {measurements.length > 0 && selectedMeasurements.size === 0 && (
-                <span className="text-xs text-gray-400">
-                  ({measurements.length} total)
-                </span>
-              )}
-            </div>
-          </th>
-    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-      <div className="flex items-center space-x-1">
-       
-        <span>Description</span>
-      </div>
-    </th>
-    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-      <div className="flex items-center space-x-1">
         
-        <span>No.</span>
-      </div>
-    </th>
-    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-      <div className="flex items-center space-x-1">
-        
-        <span>×</span>
-      </div>
-    </th>
-    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-      <div className="flex items-center space-x-1">
-        
-        <span>L</span>
-      </div>
-    </th>
-    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-      <div className="flex items-center space-x-1">
-       
-        <span>W</span>
-      </div>
-    </th>
-    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-      <div className="flex items-center space-x-1">
-        
-        <span>H</span>
-      </div>
-    </th>
-    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-      <div className="flex items-center space-x-1">
-       
-        <span>Qty ({unitLabel})</span>
-      </div>
-    </th>
-    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-      <div className="flex items-center space-x-1">
-        
-        <span>Floor Level</span>
-      </div>
-    </th>
-    {currentCompletedRate > 0 && (
-      <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-        <div className="flex items-center space-x-1">
-          
-          <span>Amount (₹)</span>
-        </div>
-      </th>
-    )}
-    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-      <div className="flex items-center space-x-1">
-        <FontAwesomeIcon icon={faCog} />
-        <span></span>
-      </div>
-    </th>
-  </tr>
-</thead>
-               
-<tbody className="bg-white divide-y divide-gray-200">
-  {measurements.map((m) => {
-    const measurementRA = (parseFloat(m.quantity) || 0) * currentCompletedRate;
-    const isEditing = inlineEditId === m.id;
-    
-    return (
-      <tr 
-        key={m.id}
-        className={`hover:bg-gray-50 ${selectedMeasurements.has(m.id) ? 'bg-blue-50' : ''} ${isEditing ? 'bg-yellow-50 border-2 border-yellow-200' : ''}`}
-        onDoubleClick={() => !isEditing && handleEdit(m)}
-      >
-        <td className="px-3 py-4 whitespace-nowrap">
-          <input
-            type="checkbox"
-            checked={selectedMeasurements.has(m.id)}
-            onChange={(e) => handleSelectMeasurement(m.id, e)}
-            className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-            disabled={isEditing}
-          />
-        </td>
-        
-        {/* Description */}
-        <td className="px-3 py-4 text-sm text-gray-900 max-w-xs">
-          {isEditing ? (
-            <input
-              type="text"
-              value={inlineEditData.description || ''}
-              onChange={(e) => handleInlineEditChange('description', e.target.value)}
-              className="w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-              disabled={inlineEditSaving}
-            />
-          ) : (
-            <span className="truncate" title={m.description}>{m.description}</span>
-          )}
-        </td>
-        
-        {/* Number */}
-        <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-900">
-          {isEditing ? (
-            <input
-              type="number"
-              value={inlineEditData.number || ''}
-              onChange={(e) => handleInlineEditChange('number', e.target.value)}
-              className="w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-              step="any"
-              min="0"
-              disabled={inlineEditSaving}
-            />
-          ) : (
-            m.number
-          )}
-        </td>
-        
-        {/* Multiply Number */}
-        <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-900">
-          {isEditing ? (
-            <input
-              type="number"
-              value={inlineEditData.multiplyNumber || ''}
-              onChange={(e) => handleInlineEditChange('multiplyNumber', e.target.value)}
-              className="w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-              step="any"
-              min="0"
-              disabled={inlineEditSaving}
-            />
-          ) : (
-            m.multiplyNumber || 1
-          )}
-        </td>
-        
-        {/* Length */}
-        <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-900">
-          {isEditing ? (
-            <input
-              type="number"
-              value={inlineEditData.length || ''}
-              onChange={(e) => handleInlineEditChange('length', e.target.value)}
-              className={`w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                !isInlineFieldEnabled('length', inlineEditData.unit) ? 'bg-gray-100 text-gray-500' : ''
-              }`}
-              step="any"
-              min="0"
-              disabled={inlineEditSaving || !isInlineFieldEnabled('length', inlineEditData.unit)}
-            />
-          ) : (
-            m.length || '-'
-          )}
-        </td>
-        
-        {/* Width */}
-        <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-900">
-          {isEditing ? (
-            <input
-              type="number"
-              value={inlineEditData.width || ''}
-              onChange={(e) => handleInlineEditChange('width', e.target.value)}
-              className={`w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                !isInlineFieldEnabled('width', inlineEditData.unit) ? 'bg-gray-100 text-gray-500' : ''
-              }`}
-              step="any"
-              min="0"
-              disabled={inlineEditSaving || !isInlineFieldEnabled('width', inlineEditData.unit)}
-            />
-          ) : (
-            m.width || '-'
-          )}
-        </td>
-        
-        
-        {/* Height */}
-        <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-900">
-          {isEditing ? (
-            <input
-              type="number"
-              value={inlineEditData.height || ''}
-              onChange={(e) => handleInlineEditChange('height', e.target.value)}
-              className={`w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                !isInlineFieldEnabled('height', inlineEditData.unit) ? 'bg-gray-100 text-gray-500' : ''
-              }`}
-              step="any"
-              min="0"
-              disabled={inlineEditSaving || !isInlineFieldEnabled('height', inlineEditData.unit)}
-            />
-          ) : (
-            m.height || '-'
-          )}
-        </td>
-        
-        {/* Quantity */}
-         <td className="px-3 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-          {isEditing ? (
-            <input
-              type="text"
-              value={inlineEditData.quantity || ''}
-              className="w-full px-2 py-1 border border-gray-300 rounded bg-gray-100 text-gray-600"
-              readOnly
-            />
-          ) : (
-            parseFloat(m.quantity).toFixed(2)
-          )}
-        </td>
-        
-        {/* Floor Level */} <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-900">
-          {isEditing && multifloor ? (
-            <select
-              value={inlineEditData.floorLiftRise || ''}
-              onChange={(e) => handleInlineEditChange('floorLiftRise', e.target.value)}
-              className="w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-              disabled={inlineEditSaving}
-            >
-              <option value="">Select Floor</option>
-              {floors.map((floor) => (
-                <option key={floor.id} value={floor.id}>
-                  {floor.floorLevel}
-                </option>
-              ))}
-            </select>
-          ) : isEditing && !multifloor ? (
-            <span className="px-2 py-1 bg-gray-100 text-gray-600 rounded">
-              {m.floorLiftRise || '-'}
-            </span>
-          ) : (
-            m.floorLiftRise || '-'
-          )}
-        </td>
-        
-        {/* Amount Column */}
-        {currentCompletedRate > 0 && (
-          <td className="px-3 py-4 whitespace-nowrap text-sm font-medium text-green-600">
-            {formatCurrency(measurementRA)}
-          </td>
-        )}
-        
-        {/* Actions */}
-        <td className="px-3 py-4 whitespace-nowrap text-sm font-medium">
-          <div className="flex items-center space-x-2">
-            {isEditing ? (
-              <>
-                <button
-                  onClick={() => handleInlineEditSave(m.id)}
-                  className="text-green-600 hover:text-green-900 px-2 py-1 bg-green-100 rounded text-xs"
-                  disabled={inlineEditSaving}
-                  title="Save changes"
-                >
-                  {inlineEditSaving ? (
-                    <div className="flex items-center">
-                      <div className="animate-spin rounded-full h-3 w-3 border-b border-green-600 mr-1"></div>
-                      <span>Saving...</span>
-                    </div>
-                  ) : (
-                    <>
-                      <FontAwesomeIcon icon={faCheck} className="mr-1" />
-                      Save
-                    </>
-                  )}
-                </button>
-                <button
-                  onClick={handleInlineEditCancel}
-                  className="text-gray-600 hover:text-gray-900 px-2 py-1 bg-gray-100 rounded text-xs"
-                  disabled={inlineEditSaving}
-                  title="Cancel editing"
-                >
-                  <FontAwesomeIcon icon={faTimes} className="mr-1" />
-                  Cancel
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  onClick={() => handleEdit(m)}
-                  className="text-blue-600 hover:text-blue-900"
-                  title="Edit (or double-click row)"
-                >
-                  <FontAwesomeIcon icon={faEdit} />
-                </button>
-                <button
-                  onClick={() => handleDelete(m.id)}
-                  className="text-red-600 hover:text-red-900"
-                  disabled={deletingId === m.id}
-                  title="Delete"
-                >
-                  <FontAwesomeIcon icon={faTrash} />
-                </button>
-              </>
-            )}
-          </div>
-        </td>
-      </tr>
-    );
-  })}
-</tbody>
-                {/* Table Footer with Totals */}
-                <tfoot className="bg-gray-50">
-  <tr>
-    <td colSpan="7" className="px-3 py-3 text-right font-semibold text-gray-900">
-      Total:
-    </td>
-    <td className="px-3 py-3 whitespace-nowrap text-sm font-bold text-gray-900">
-      {totalQuantity.toFixed(2)} {unitLabel}
-    </td>
-    <td className="px-3 py-3"></td> {/* Floor Level column */}
-    {currentCompletedRate > 0 && (
-      <td className="px-3 py-3 whitespace-nowrap text-sm font-bold text-green-600">
-        {formatCurrency(totalRA)}
-      </td>
-    )}
-    <td className="px-3 py-3"></td> {/* Actions column */}
-  </tr>
-</tfoot>
-              </table>
-            )}
-          </div>
         </>
       
 

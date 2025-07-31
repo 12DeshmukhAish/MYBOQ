@@ -2049,7 +2049,6 @@ const refreshItemProperties = async (txnItemId, retryCount = 0) => {
     } else {
       const errorText = await response.text();
       console.error(`Failed to refresh properties:`, response.status, response.statusText, errorText);
-      
       // Don't show error toast on first attempt if it's a 404 (might be normal)
       if (response.status !== 404 || retryCount > 0) {
         toast.error(`Failed to refresh properties: ${response.status} ${response.statusText}`);
@@ -2226,7 +2225,7 @@ const toggleMeasurementTable = (itemId) => {
     }).format(amount);
 };
 // Add new subwork
-  const addSubwork = async () => {
+ const addSubwork = async () => {
   if (!validateSubworkForm()) {
     return;
   }
@@ -2234,7 +2233,7 @@ const toggleMeasurementTable = (itemId) => {
   // Validation
   if (!subworkName.trim()) {
     setSubworkNameError(true);
-    toast.error('Please enter a subwork name', {
+    toast.error('Please enter a subestimate name', {
       icon: '⚠️',
     });
     subworkInputRef.current?.focus();
@@ -2242,7 +2241,7 @@ const toggleMeasurementTable = (itemId) => {
   }
 
   setIsLoading(true);
-  const loadingToast = toast.loading('Creating subwork...');
+  const loadingToast = toast.loading('Creating subestimate...');
   
   try {
     const userId = localStorage.getItem("id"); // Default ID if not found
@@ -2259,7 +2258,7 @@ const toggleMeasurementTable = (itemId) => {
       updatedBy: parseInt(userId, 10) // Ensure it's an integer
     };
     
-    console.log("Sending subwork payload:", subworkPayload); // Debug log
+    console.log("Sending subestimate payload:", subworkPayload); // Debug log
     
     const response = await fetch(`${API_BASE_URL}/api/subwork`, {
       method: "POST",
@@ -2272,12 +2271,12 @@ const toggleMeasurementTable = (itemId) => {
     
     if (!response.ok) {
       const errorText = await response.text();
-      console.error("Subwork API Error Response:", errorText);
+      console.error("SubEstimate API Error Response:", errorText);
       throw new Error(`Failed to create subwork: ${response.status}`);
     }
     
     const responseData = await response.json();
-    console.log("Subwork Created Successfully:", responseData);
+    console.log("SubEstimate Created Successfully:", responseData);
     
     // Update work order status if needed
     if (workOrderInfo.status === "started") {
@@ -2296,10 +2295,16 @@ const toggleMeasurementTable = (itemId) => {
     // Refresh the subworks list
     await fetchSubworks(workOrderInfo.reviseId, workOrderInfo.workOrderId);
     
-    // Expand the newly added subwork after a short delay
+    // *** UPDATED SECTION: Close all open subestimates and expand only the new one ***
     if (responseData.id) {
+      // First, close all currently expanded subworks
+      setExpandedSubworks([]);
+      
+      // Then expand only the newly created subwork after a short delay
       setTimeout(() => {
-        setExpandedSubworks(prev => [...prev, responseData.id]);
+        setExpandedSubworks([responseData.id]);
+        // Also trigger the expansion logic for loading items
+        handleSubworkExpand(responseData.id);
       }, 500);
     }
     
@@ -2312,7 +2317,7 @@ const toggleMeasurementTable = (itemId) => {
   } catch (error) {
     console.error("Error creating subestimate:", error);
     toast.dismiss(loadingToast);
-    toast.error(`Failed to add subwork: ${error.message}`, {
+    toast.error(`Failed to add subestimate: ${error.message}`, {
       duration: 4000,
     });
   } finally {
@@ -4872,44 +4877,8 @@ const calculateAllSubworksTotal = () => {
   <Toaster />
 </motion.div>
 
-      {/* Add Subwork Form */}
-      <motion.div 
-        className="mb-6 p-6 border border-gray-300 rounded-lg bg-white shadow-md"
-        variants={itemVariants}
-      >
-        <h2 className="text-lg font-bold mb-4 text-blue-700">Add New SubEstimate</h2>
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="w-full md:w-1/2 lg:w-2/3">
-            <div className="relative">
-              <input
-                type="text"
-                value={subworkName}
-                onChange={handleSubworkNameChange}
-                className={`w-full p-3 border ${subworkNameError ? 'border-red-500' : 'border-gray-300'} rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all`}
-                placeholder="Enter Subwork Name"
-                ref={subworkInputRef}
-              />
-              {subworkNameError && (
-                <p className="text-red-500 text-sm mt-1 absolute">SubEstimate name is required</p>
-              )}
-            </div>
-          </div>
-          <div className="w-full md:w-1/3 lg:w-1/4">
-            <button
-              className={`w-full ${subworkName.trim() ? 'bg-orange-600 hover:bg-orange-700' : 'bg-orange-400 cursor-not-allowed'} text-white py-3 px-4 rounded-lg transition-colors duration-300 flex items-center justify-center font-medium shadow-md`}
-              onClick={addSubwork}
-              disabled={isLoading || !subworkName.trim()}
-            >
-              {isLoading ? (
-                <FontAwesomeIcon icon={faSpinner} spin className="mr-2" />
-              ) : (
-                <FontAwesomeIcon icon={faPlus} className="mr-2" />
-              )}
-              Create SubEstimate
-            </button>
-          </div>
-        </div>
-      </motion.div>
+     
+     
 
 {/* Subworks Section */}
 <motion.div className="mb-6 bg-white border border-gray-200 rounded-lg shadow-md overflow-hidden" variants={itemVariants}>
@@ -5727,7 +5696,45 @@ const calculateAllSubworksTotal = () => {
   </div>
 )}
 
-{/* Final PDF Button at Bottom of Page */}
+
+ <motion.div 
+        className="mb-6 p-6 border border-gray-300 rounded-lg bg-white shadow-md"
+        variants={itemVariants}
+      >
+        <h2 className="text-lg font-bold mb-4 text-blue-700">Add New SubEstimate</h2>
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="w-full md:w-1/2 lg:w-2/3">
+            <div className="relative">
+              <input
+                type="text"
+                value={subworkName}
+                onChange={handleSubworkNameChange}
+                className={`w-full p-3 border ${subworkNameError ? 'border-red-500' : 'border-gray-300'} rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all`}
+                placeholder="Enter Subwork Name"
+                ref={subworkInputRef}
+              />
+              {subworkNameError && (
+                <p className="text-red-500 text-sm mt-1 absolute">SubEstimate name is required</p>
+              )}
+            </div>
+          </div>
+          <div className="w-full md:w-1/3 lg:w-1/4">
+            <button
+              className={`w-full ${subworkName.trim() ? 'bg-orange-600 hover:bg-orange-700' : 'bg-orange-400 cursor-not-allowed'} text-white py-3 px-4 rounded-lg transition-colors duration-300 flex items-center justify-center font-medium shadow-md`}
+              onClick={addSubwork}
+              disabled={isLoading || !subworkName.trim()}
+            >
+              {isLoading ? (
+                <FontAwesomeIcon icon={faSpinner} spin className="mr-2" />
+              ) : (
+                <FontAwesomeIcon icon={faPlus} className="mr-2" />
+              )}
+              Create SubEstimate
+            </button>
+          </div>
+        </div>
+      </motion.div>
+      {/* Final PDF Button at Bottom of Page */}
 <div className="flex justify-center mt-8 space-x-4">
   <button
     className="bg-orange-600 text-white py-3 px-6 rounded-lg hover:bg-orange-700 transition-colors flex items-center text-base shadow-md"
@@ -5736,21 +5743,6 @@ const calculateAllSubworksTotal = () => {
     <FontAwesomeIcon icon={faFileAlt} className="mr-2" />
     Save and Review
   </button>
-
-  {/* <button 
-    onClick={navigateToAbstract}
-    className="bg-purple-600 hover:bg-purple-700 text-white py-3 px-6 rounded-lg transition-colors flex items-center text-base shadow-md"
-  >
-    <FileText className="mr-2" /> Generate Abstract
-  </button> */}
-
-  {/* <button
-  onClick={navigateToCoverPage}
-  className="flex items-center gap-1 px-3 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors"
->
-  <FileText size={16} />
-  Generate Cover Page
-</button> */}
 </div>
       </motion.div>
     

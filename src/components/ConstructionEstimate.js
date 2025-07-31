@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { RefreshCw, Plus, Trash2, Download, FileText, X, Check, AlertTriangle, RotateCcw } from 'lucide-react';
+import { RefreshCw, Plus, Trash2, Download, FileText, X, Check, AlertTriangle, RotateCcw,Eye } from 'lucide-react';
 import { API_BASE_URL} from '../config';
 const ConstructionEstimateComponent = () => {
   const [items, setItems] = useState([]);
@@ -1173,6 +1173,7 @@ const PreviewModal = () => {
               >
                 Close Preview
               </button>
+              
             </div>
           </div>
           
@@ -1353,9 +1354,16 @@ const PreviewModal = () => {
               onClick={() => setShowPreview(!showPreview)}
               className="flex items-center gap-2 px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700"
             >
-              <FileText className="h-4 w-4" />
-              {showPreview ? 'Hide Preview' : 'Show Preview'}
+                              <Eye className="h-4 w-4" />
+              {showPreview ? ' Preview' : ' Preview'}
             </button>
+             {/* <button
+                onClick={() => setShowPreview(true)}
+                className="flex items-center gap-2 px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700"
+              >
+
+                Preview
+              </button> */}
           </div>
         </div>
         
@@ -1608,7 +1616,7 @@ const PreviewModal = () => {
               <label>Percentage:</label>
               <input
                 type="number"
-                step="0.01"
+                // step="0.01"
                 value={aux.percentage || ''}
                 onChange={(e) => {
                   handleAuxiliaryPercentageChange(index, e.target.value);
