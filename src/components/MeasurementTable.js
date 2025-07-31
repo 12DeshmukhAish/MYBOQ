@@ -1492,16 +1492,7 @@ const resetForm = () => {
 
                 {/* Form Actions */}
                 <div className="flex items-center justify-between">
-  <div className="flex items-center space-x-3">
-    <button
-      type="button"
-      onClick={resetForm}
-      className="bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700 flex items-center space-x-2"
-    >
-      <FontAwesomeIcon icon={faTimes} />
-      <span>Cancel</span>
-    </button>
-  </div>
+  
   {/* Autosave status display */}
  <div className="flex items-center space-x-2">
     {autoSaveStatus.saving && (

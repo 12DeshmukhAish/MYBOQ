@@ -60,6 +60,7 @@ const SubEstimateForm = () => {
   const [subworkNameError, setSubworkNameError] = useState(false);
   const [subworks, setSubworks] = useState([]);
 const [fkSsrId, setFkSsrId] = useState(0);
+const [showNewItemForm, setShowNewItemForm] = useState({});
   const [isLoading, setIsLoading] = useState(false);
   const [expandedSubworks, setExpandedSubworks] = useState([]);
   const [searchQueries, setSearchQueries] = useState({}); 
@@ -290,7 +291,14 @@ const initialWorkOrderInfo = {
     
     const toggleSubwork = async (subworkId) => {
   const isCurrentlyExpanded = expandedSubworks.includes(subworkId);
-  
+    if (!isCurrentlyExpanded) {
+    setVisibleMeasurements({});
+    // Also hide any open new item forms
+    setShowNewItemForm({});
+    // Clear any editing state
+    setEditingItemId(null);
+    resetItemForm();
+  }
   setExpandedSubworks(prev => 
     isCurrentlyExpanded
       ? prev.filter(id => id !== subworkId)
@@ -301,6 +309,14 @@ const initialWorkOrderInfo = {
   if (!isCurrentlyExpanded) {
     await handleSubworkExpand(subworkId);
   }
+};
+const closeAllMeasurements = () => {
+  setVisibleMeasurements({});
+};
+
+// Function to close all new item forms
+const closeAllNewItemForms = () => {
+  setShowNewItemForm({});
 };
  const onMeasurementDrop = (measurementData) => {
     // Handle measurement drop logic here
@@ -2653,7 +2669,6 @@ const fetchMeasurementsForItem = async (itemId) => {
   }
 };
   // Save item
-
 const saveItem = async (isManualSave = false) => {
   // Prevent multiple saves from running simultaneously
   if (isItemLoading) {
@@ -2838,6 +2853,14 @@ const saveItem = async (isManualSave = false) => {
     // Clear editing state first
     setEditingItemId(null);
     
+    // Hide new item form if it was shown
+    if (isNewItem) {
+      setShowNewItemForm(prev => ({
+        ...prev,
+        [subworkId]: false
+      }));
+    }
+    
     // Reset the form after successful save (with a small delay to ensure state updates)
     setTimeout(() => {
       resetItemForm();
@@ -2973,15 +2996,18 @@ useEffect(() => {
 }, [itemForm.itemNo, itemForm.category, itemForm.descriptionOfItem, currentSubworkId]);
 
   // Edit item
- const editItem = (item) => {
+  const editItem = (item) => {
   console.log('Editing item:', item);
+  
+  // Close all open measurement sections when starting to edit
+  setVisibleMeasurements({});
   
   // Clear any auto-save timeout
   if (autoSaveTimeout) {
     clearTimeout(autoSaveTimeout);
     setAutoSaveTimeout(null);
   }
-  
+
   setCurrentSubworkId(item.fkSubworkId);
   setItemForm({
     ...item,
@@ -2994,6 +3020,7 @@ useEffect(() => {
   });
   setEditingItemId(item.id);
   setItemFormErrors({});
+
   const selectedItem = itemOptions.find(option => 
     option.ssrItemId === item.itemNo || 
     (option.description === item.descriptionOfItem && option.category === item.category)
@@ -3002,10 +3029,9 @@ useEffect(() => {
   if (selectedItem) {
     setSelectedItem(selectedItem);
   }
-  
+
   console.log('Edit mode activated for item:', item.id);
 };
-
   // Delete item
   const deleteItem = async (itemId) => {
     // Show confirmation toast
@@ -3046,10 +3072,10 @@ const autoSaveItem = async (subworkId) => {
 
   // Check if item already exists
   const existingItems = items[subworkId] || [];
-  const existingItem = existingItems.find(item =>
+  const existingItem = existingItems.find(item => 
     item.itemNo === itemForm.itemNo.trim() && item.id !== itemForm.id
   );
-
+  
   if (existingItem) {
     console.log('Item already exists, skipping auto-save');
     return;
@@ -3057,14 +3083,16 @@ const autoSaveItem = async (subworkId) => {
 
   console.log('Auto-saving item...');
   const success = await saveItem(false); // Pass false to indicate this is not a manual save
-   
+  
   if (success) {
     // Reset form after successful auto-save
     setTimeout(() => {
       resetItemForm();
     }, 100);
   }
-};// Add this to your subestimate page useEffect or initialization function
+};
+
+// Add this to your subestimate page useEffect or initialization function
 
 const handleDuplicationOnLoad = async () => {
   const shouldDuplicate = localStorage.getItem('shouldDuplicateContent');
@@ -4174,7 +4202,6 @@ const SearchableDropdown = ({
   );
 };
 // Improved fetchItemOptions function with caching and error handling
-
 const handleItemFieldChange = (field, value, subworkId, selectedOption = null) => {
   console.log('handleItemFieldChange called:', { field, value, subworkId, selectedOption });
   
@@ -4183,10 +4210,11 @@ const handleItemFieldChange = (field, value, subworkId, selectedOption = null) =
     setCurrentSubworkId(subworkId);
   }
 
-  // Clear any pending auto-save timeout to prevent conflicts
+  // Clear any pending auto-save timeout to prevent conflicts - MOVED TO TOP
   if (autoSaveTimeout) {
     clearTimeout(autoSaveTimeout);
     setAutoSaveTimeout(null);
+    console.log('Cleared existing auto-save timeout');
   }
 
   // Find the selected item from options if not provided
@@ -4235,50 +4263,128 @@ const handleItemFieldChange = (field, value, subworkId, selectedOption = null) =
       }
     }
 
-    // Auto-populate all fields when an item is selected (only if not duplicate)
+    // Auto-populate related fields only if not in edit mode
     const updatedForm = {
-      ...itemForm,
-      itemNo: selectedItem.ssrItemId || '',
-      category: selectedItem.category || '',
-      descriptionOfItem: selectedItem.description || '', 
-      labourRate: selectedItem.labourRate || 0,
-      completedRate: selectedItem.completedRate || 0,
-      smallUnit: selectedItem.smallUnit || '',
-      fullUnit: selectedItem.fullUnit || '',
-      additionalSpecification: selectedItem.additionalSpecification || '',
-      scadaFlag: selectedItem.scadaFlag || false,
-      fkSubworkId: subworkId || currentSubworkId || currentSubworkForForm?.id,
-      fkWorkorderId: itemForm.fkWorkorderId || parseInt(workOrderInfo?.workOrderId || 0),
-      detailedItemId: selectedItem.detailedItemId || 0
+      [field]: value,
+      fkSubworkId: subworkId || currentSubworkId || currentSubworkForForm?.id
     };
 
-    setItemForm(updatedForm);
+    // Only auto-populate if we're adding a new item (not editing)
+    if (!editingItemId) {
+      if (field === 'itemNo') {
+        updatedForm.category = selectedItem.category || '';
+        updatedForm.descriptionOfItem = selectedItem.description || '';
+        updatedForm.smallUnit = selectedItem.smallUnit || '';
+        updatedForm.fullUnit = selectedItem.fullUnit || '';
+        updatedForm.completedRate = selectedItem.completedRate || 0;
+        updatedForm.labourRate = selectedItem.labourRate || 0;
+        updatedForm.detailedItemId = selectedItem.id || '';
+      } else if (field === 'category') {
+        updatedForm.itemNo = selectedItem.ssrItemId || '';
+        updatedForm.descriptionOfItem = selectedItem.description || '';
+        updatedForm.smallUnit = selectedItem.smallUnit || '';
+        updatedForm.fullUnit = selectedItem.fullUnit || '';
+        updatedForm.completedRate = selectedItem.completedRate || 0;
+        updatedForm.labourRate = selectedItem.labourRate || 0;
+        updatedForm.detailedItemId = selectedItem.id || '';
+      } else if (field === 'descriptionOfItem') {
+        updatedForm.itemNo = selectedItem.ssrItemId || '';
+        updatedForm.category = selectedItem.category || '';
+        updatedForm.smallUnit = selectedItem.smallUnit || '';
+        updatedForm.fullUnit = selectedItem.fullUnit || '';
+        updatedForm.completedRate = selectedItem.completedRate || 0;
+        updatedForm.labourRate = selectedItem.labourRate || 0;
+        updatedForm.detailedItemId = selectedItem.id || '';
+      }
+    }
+
+    setItemForm(prev => ({ ...prev, ...updatedForm }));
     setSelectedItem(selectedItem);
     
-    // Clear any field errors
-    setItemFormErrors(prev => ({ 
-      ...prev, 
-      itemNo: false,
-      category: false,
-      descriptionOfItem: false
-    }));
-    
-    console.log('Item form updated with complete item:', updatedForm);
+    // Clear any errors for the updated fields
+    setItemFormErrors(prev => {
+      const newErrors = { ...prev };
+      delete newErrors[field];
+      if (!editingItemId) {
+        delete newErrors.itemNo;
+        delete newErrors.category;
+        delete newErrors.descriptionOfItem;
+      }
+      return newErrors;
+    });
+
+    // Set up auto-save only if all required fields are filled and we're not editing
+    if (!editingItemId && 
+        updatedForm.itemNo?.trim() && 
+        updatedForm.category?.trim() && 
+        updatedForm.descriptionOfItem?.trim()) {
+      
+      console.log('Setting up auto-save timer...');
+      
+      // Create new timeout for auto-save
+      const timeoutId = setTimeout(() => {
+        console.log('Auto-save timer triggered');
+        autoSaveItem(subworkId);
+        setAutoSaveTimeout(null); // Clear the timeout reference
+      }, 2000); // Increased to 2 seconds to give user more time
+      
+      setAutoSaveTimeout(timeoutId);
+      console.log('Auto-save timer set with ID:', timeoutId);
+    }
   } else {
-    // If no matching item found, just update the specific field
+    // Just update the specific field
     setItemForm(prev => ({ 
       ...prev, 
       [field]: value,
       fkSubworkId: subworkId || currentSubworkId || currentSubworkForForm?.id
     }));
     
-    // Clear error for this specific field
-    setItemFormErrors(prev => ({ 
-      ...prev, 
-      [field]: false
-    }));
+    // Clear error for the updated field
+    setItemFormErrors(prev => {
+      const newErrors = { ...prev };
+      delete newErrors[field];
+      return newErrors;
+    });
     
-    console.log('Updated single field:', field, value);
+    // If we don't have a complete item but user is still typing, don't set auto-save
+    console.log('Incomplete item data, no auto-save scheduled');
+  }
+};
+
+const handleShowNewItemForm = (subworkId) => {
+  // Close all measurement sections when starting to add new item
+  setVisibleMeasurements({});
+  
+  // Clear any existing form data and errors
+  resetItemForm();
+  setItemFormErrors({});
+  
+  // Set current subwork
+  setCurrentSubworkId(subworkId);
+  
+  // Show the form for this subwork
+  setShowNewItemForm(prev => ({
+    ...prev,
+    [subworkId]: true
+  }));
+};
+const handleHideNewItemForm = (subworkId) => {
+  setShowNewItemForm(prev => ({
+    ...prev,
+    [subworkId]: false
+  }));
+  resetItemForm();
+  setItemFormErrors({});
+};
+const handleKeyDown = (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    // Only allow manual save if all required fields are filled
+    if (itemForm.itemNo?.trim() && 
+        itemForm.category?.trim() && 
+        itemForm.descriptionOfItem?.trim()) {
+      saveItem(true);
+    }
   }
 };
 const resetItemForm = () => {
@@ -4317,6 +4423,26 @@ const resetItemForm = () => {
     console.log("Updating revision status...");
     // This would be an API call to update the revision status
   };
+  const handleEscapeKey = (e) => {
+  if (e.key === 'Escape') {
+    // Close any open new item forms
+    setShowNewItemForm({});
+    // Close any open measurements
+    setVisibleMeasurements({});
+    // Cancel editing
+    if (editingItemId) {
+      setEditingItemId(null);
+      resetItemForm();
+    }
+  }
+};
+
+  useEffect(() => {
+  document.addEventListener('keydown', handleEscapeKey);
+  return () => {
+    document.removeEventListener('keydown', handleEscapeKey);
+  };
+}, [editingItemId]);
   const navigateToAbstract = async () => {
     const loadingToast = toast.loading('Preparing abstract...');
     
@@ -4457,6 +4583,12 @@ useEffect(() => {
     }
   };
     const toggleMeasurements = (itemId) => {
+       const hasOpenNewItemForm = Object.values(showNewItemForm).some(Boolean);
+  
+  if ((hasOpenNewItemForm || editingItemId) && !visibleMeasurements[itemId]) {
+    toast.warning('Please complete the current item operation before opening measurements');
+    return;
+  }
     setVisibleMeasurements(prev => ({
       ...prev,
       [itemId]: !prev[itemId]
@@ -4864,375 +4996,437 @@ const calculateAllSubworksTotal = () => {
                       </h4>
                     </div> 
 
-                    {/* Table Section */}
-                    <div className="relative">
-                      <table className="min-w-full bg-white border border-gray-200 rounded-lg overflow-hidden">
-                        <thead className="bg-gray-100">
-                          <tr>
-                            <th className="py-3 px-4 text-left font-medium text-gray-700">Sr No.</th>
-                            <th className="py-3 px-4 text-left font-medium text-gray-700">Item No.</th>
-                            <th className="py-3 px-4 text-left font-medium text-gray-700">Category</th>
-                            <th className="py-3 px-4 text-left font-medium text-gray-700 w-1/3">Description</th>
-                            <th className="py-3 px-4 text-center font-medium text-gray-700 w-32"></th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {/* Existing items with inline editing */}
-                          {(items[subwork.id] || [])
-                            .filter(item => {
-                              const query = searchQueries[subwork.id] || '';
-                              return (
-                                item.itemNo?.toLowerCase().includes(query.toLowerCase()) ||
-                                item.category?.toLowerCase().includes(query.toLowerCase()) ||
-                                item.descriptionOfItem?.toLowerCase().includes(query.toLowerCase())
-                              );
-                            })
-                            .map((item, index) => (
-                              <React.Fragment key={item.id}>
-                                {/* Item row - either display mode or edit mode */}
-                                <tr className={`border-b border-gray-100 hover:bg-gray-50 ${editingItemId === item.id ? 'bg-amber-50 border-amber-200' : ''}`}>
-                                  <td className="py-3 px-4 text-gray-700">
-                                    <div className="flex flex-col items-center">
-                                      <span className="font-medium">{index + 1}</span>
-                                      <button
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setVisibleMeasurements(prev => ({
-                                            ...prev,
-                                            [item.id]: !prev[item.id]
-                                          }));
-                                        }}
-                                        className="text-gray-600 hover:text-gray-800 transition-colors mt-1"
-                                        title={visibleMeasurements[item.id] ? "Hide Measurements" : "Show Measurements"}
-                                      >
-                                        <FontAwesomeIcon 
-                                          icon={visibleMeasurements[item.id] ? faChevronDown : faChevronRight} 
-                                        />
-                                      </button>
-                                    </div>
-                                  </td>
-                                  
-                                  {/* Item No Column */}
-                                  <td className="py-3 px-4 relative">
-                                    {editingItemId === item.id ? (
-                                      <SearchableDropdown
-                                        options={itemOptions}
-                                        value={itemForm.itemNo}
-                                        onChange={(value, option) => {
-                                          handleItemFieldChange('itemNo', value, subwork.id, option);
-                                        }}
-                                        searchKey="ssrItemId"
-                                        displayKey="ssrItemId"
-                                        placeholder="Select Item No"
-                                        error={itemFormErrors.itemNo}
-                                        className="w-full"
-                                        showAllOnFocus={true}
-                                        minSearchLength={0}
-                                        disabled={isItemLoading}
-                                        loading={isItemLoading}
-                                        zIndex={2000}
-                                      />
-                                    ) : (
-                                      <span className="font-medium text-gray-800">{item.itemNo}</span>
-                                    )}
-                                  </td>
-                                  
-                                  {/* Category Column */}
-                                  <td className="py-3 px-4 relative">
-                                    {editingItemId === item.id ? (
-                                      <SearchableDropdown
-                                        options={itemOptions}
-                                        value={itemForm.category}
-                                        onChange={(value, option) => {
-                                          handleItemFieldChange('category', value, subwork.id, option);
-                                        }}
-                                        searchKey="category"
-                                        displayKey="category"
-                                        placeholder="Select Category"
-                                        error={itemFormErrors.category}
-                                        className="w-full"
-                                        showAllOnFocus={true}
-                                        minSearchLength={0}
-                                        filterUnique={true}
-                                        disabled={isItemLoading}
-                                        loading={isItemLoading}
-                                        zIndex={1990}
-                                      />
-                                    ) : (
-                                      <span className="text-gray-700">{item.category}</span>
-                                    )}
-                                  </td>
-                                  
-                                  {/* Description Column - Updated with better text management */}
-                                  <td className="py-3 px-4 max-w-xs relative">
-                                    {editingItemId === item.id ? (
-                                      <SearchableDropdown
-                                        options={itemOptions}
-                                        value={itemForm.descriptionOfItem}
-                                        onChange={(value, option) => {
-                                          handleItemFieldChange('descriptionOfItem', value, subwork.id, option);
-                                        }}
-                                        searchKey="description"
-                                        displayKey="description"
-                                        placeholder="Select Description"
-                                        error={itemFormErrors.descriptionOfItem}
-                                        className="w-full"
-                                        showAllOnFocus={true}
-                                        minSearchLength={0}
-                                        filterUnique={true}
-                                        disabled={isItemLoading}
-                                        loading={isItemLoading}
-                                        zIndex={1980}
-                                      />
-                                    ) : (
-                                      <div className="group relative">
-                                        <div className="text-gray-700 text-sm leading-relaxed line-clamp-2 break-words">
-                                          {item.descriptionOfItem}
-                                        </div>
-                                        {item.descriptionOfItem && item.descriptionOfItem.length > 60 && (
-                                          <div className="absolute hidden group-hover:block bg-gray-800 text-white text-sm p-2 rounded-lg shadow-lg z-50 top-0 left-0 min-w-max max-w-sm">
-                                            {item.descriptionOfItem}
-                                          </div>
-                                        )}
-                                      </div>
-                                    )}
-                                  </td>
-                                  
-                                  {/* Actions Column */}
-                                  <td className="py-3 px-4 text-center">
-                                    {editingItemId === item.id ? (
-                                      // Edit mode actions
-                                      <div className="flex justify-center items-center space-x-2">
-                                        <button
-                                          onClick={() => saveItem(true)}
-                                          disabled={isItemLoading || !itemForm.itemNo?.trim() || !itemForm.category?.trim() || !itemForm.descriptionOfItem?.trim()}
-                                          className="bg-orange-600 text-white px-3 py-1.5 rounded hover:bg-orange-700 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed"
-                                          title="Save Changes"
-                                        >
-                                          {isItemLoading ? (
-                                            <FontAwesomeIcon icon={faSpinner} spin />
-                                          ) : (
-                                            <FontAwesomeIcon icon={faSave} />
-                                          )}
-                                        </button>
-                                        <button
-                                          onClick={() => {
-                                            setEditingItemId(null);
-                                            resetItemForm();
-                                          }}
-                                          disabled={isItemLoading}
-                                          className="bg-gray-600 text-white px-3 py-1.5 rounded hover:bg-gray-700 transition-colors disabled:bg-gray-400"
-                                          title="Cancel Edit"
-                                        >
-                                          <FontAwesomeIcon icon={faTimes} />
-                                        </button>
-                                      </div>
-                                    ) : (
-                                      // Display mode actions
-                                      <div className="flex justify-center space-x-3">
-                                        <button
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            editItem(item);
-                                          }}
-                                          className="text-amber-600 hover:text-amber-800 transition-colors"
-                                          title="Edit"
-                                        >
-                                          <FontAwesomeIcon icon={faEdit} />
-                                        </button>
-                                        <button
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            deleteItem(item.id);
-                                          }}
-                                          className="text-red-600 hover:text-red-800 transition-colors"
-                                          title="Delete"
-                                        >
-                                          <FontAwesomeIcon icon={faTrash} />
-                                        </button>
-                                        <button
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            viewItemDetails(item);
-                                          }}
-                                          className="text-gray-600 hover:text-gray-800 transition-colors"
-                                          title="View Details"
-                                        >
-                                          <FontAwesomeIcon icon={faInfoCircle} />
-                                        </button>
-                                      </div>
-                                    )}
-                                  </td>
-                                </tr>
-                                
-                                {/* Measurements row - only show if expanded */}
-                                {visibleMeasurements[item.id] && (
-                                  <>
-                                    <tr>
-                                      <td colSpan="5" className="p-0">
-                                        {/* Measurement section with controlled z-index */}
-                                        <div className="relative" style={{ zIndex: 1 }}>
-                                          <div className="p-4 bg-gray-50 border-t">
-                                            <div className="flex justify-between items-center mb-3">
-                                              <h5 className="text-md font-medium text-gray-700">
-                                                Measurements for: {item.itemNo}
-                                              </h5>
-                                              <button
-                                                onClick={() => setVisibleMeasurements(prev => ({
-                                                  ...prev,
-                                                  [item.id]: false
-                                                }))}
-                                                className="text-gray-500 hover:text-gray-700"
-                                                title="Hide Measurements"
-                                              >
-                                                <FontAwesomeIcon icon={faTimes} />
-                                              </button>
-                                            </div>
-                                            
-                                            <MeasurementTable 
-                                              itemId={item.id} 
-                                              token={jwtToken} 
-                                              unitLabel={item.smallUnit || "Cu.M."} 
-                                              multifloor={parseInt(workOrderInfo.multifloor) === 1}
-                                              fkSsrId={parseInt(workOrderInfo.fkSsrId) || 0} 
-                                              itemsFromParent={(() => {
-                                                const currentSubworkItems = items[subwork.id] || [];
-                                                const previousItems = [];
-                                                for (const subItem of currentSubworkItems) {
-                                                  if (subItem.id === item.id) break;
-                                                  previousItems.push(subItem);
-                                                }
-                                                return previousItems;
-                                              })()}
-                                              completedRate={item.completedRate || 0}
-                                              onQuantityUpdate={(totalQuantity) => {
-                                                setItemTotalQuantities(prev => ({
-                                                  ...prev,
-                                                  [item.id]: totalQuantity
-                                                }));
-                                              }}
-                                              onCollapseChange={(isCollapsed) => handleMeasurementCollapseChange(item.id, isCollapsed)}
-                                              // *** NEW PROP: Callback for when measurement is added and auto-saved ***
-                                              onMeasurementAdded={(itemId) => {
-                                                console.log('Measurement added for item:', itemId, '- Auto-collapsing...');
-                                                // Auto-collapse measurements section when measurement is added
-                                                setVisibleMeasurements(prev => ({
-                                                  ...prev,
-                                                  [itemId]: false
-                                                }));
-                                              }}
-                                            />
-                                          </div>
-                                        </div>
-                                      </td>
-                                    </tr>
-                                  </>
-                                )}
-                              </React.Fragment>
-                            ))}
-
-                          
-                          {/* Add new item row - only show when not editing existing item */}
-                          {!editingItemId && (
-                            <tr className="bg-slate-50 border-2 border-slate-200 hover:bg-slate-100 transition-colors">
-                              <td className="py-3 px-4 text-center">
-                                <FontAwesomeIcon 
-                                  icon={faPlus} 
-                                  className="text-slate-600" 
-                                />
-                              </td>
-                              <td className="py-3 px-4 relative">
-                                <SearchableDropdown
-                                  options={itemOptions}
-                                  value={itemForm.itemNo}
-                                  onChange={(value, option) => {
-                                    handleItemFieldChange('itemNo', value, subwork.id, option);
-                                  }}
-                                  searchKey="ssrItemId"
-                                  displayKey="ssrItemId"
-                                  placeholder="Select Item No"
-                                  error={itemFormErrors.itemNo}
-                                  className="w-full"
-                                  showAllOnFocus={true}
-                                  minSearchLength={0}
-                                  disabled={isItemLoading}
-                                  loading={isItemLoading}
-                                  zIndex={1500}
-                                />
-                              </td>
-                              <td className="py-3 px-4 relative">
-                                <SearchableDropdown
-                                  options={itemOptions}
-                                  value={itemForm.category}
-                                  onChange={(value, option) => {
-                                    handleItemFieldChange('category', value, subwork.id, option);
-                                  }}
-                                  searchKey="category"
-                                  displayKey="category"
-                                  placeholder="Select Category"
-                                  error={itemFormErrors.category}
-                                  className="w-full"
-                                  showAllOnFocus={true}
-                                  minSearchLength={0}
-                                  filterUnique={true}
-                                  disabled={isItemLoading}
-                                  loading={isItemLoading}
-                                  zIndex={1490}
-                                />
-                              </td>
-                              <td className="py-3 px-4 max-w-xs relative">
-                                <SearchableDropdown
-                                  options={itemOptions}
-                                  value={itemForm.descriptionOfItem}
-                                  onChange={(value, option) => {
-                                    handleItemFieldChange('descriptionOfItem', value, subwork.id, option);
-                                  }}
-                                  searchKey="description"
-                                  displayKey="description"
-                                  placeholder="Select Description"
-                                  error={itemFormErrors.descriptionOfItem}
-                                  className="w-full"
-                                  showAllOnFocus={true}
-                                  minSearchLength={0}
-                                  filterUnique={true}
-                                  disabled={isItemLoading}
-                                  loading={isItemLoading}
-                                  zIndex={1480}
-                                />
-                              </td>
-                              <td className="py-3 px-4 text-center">
-                                <div className="flex justify-center items-center space-x-2">
-                                  {autoSaveTimeout && (
-                                    <div className="flex items-center space-x-1 text-blue-600">
-                                      <FontAwesomeIcon icon={faSpinner} spin className="text-sm" />
-                                      <span className="text-xs">Auto-saving...</span>
-                                    </div>
-                                  )}
-                                  
-                                  {itemForm.itemNo?.trim() && 
-                                   itemForm.category?.trim() && 
-                                   itemForm.descriptionOfItem?.trim() && 
-                                   !autoSaveTimeout && 
-                                   !isItemLoading && (
-                                    <div className="flex items-center space-x-1 text-green-600">
-                                      <FontAwesomeIcon icon={faCheck} className="text-sm" />
-                                      <span className="text-xs">Ready</span>
-                                    </div>
-                                  )}
-                                  
-                                  {isItemLoading && (
-                                    <div className="flex items-center space-x-1 text-orange-600">
-                                      <FontAwesomeIcon icon={faSpinner} spin className="text-sm" />
-                                      <span className="text-xs">Processing...</span>
-                                    </div>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          )}
-                        </tbody>
-                      </table>
+                    
+                   {/* Table Section */}
+<div className="relative">
+  <table className="min-w-full bg-white border border-gray-200 rounded-lg overflow-hidden">
+    <thead className="bg-gray-100">
+      <tr>
+        <th className="py-3 px-4 text-left font-medium text-gray-700">Sr No.</th>
+        <th className="py-3 px-4 text-left font-medium text-gray-700">Item No.</th>
+        <th className="py-3 px-4 text-left font-medium text-gray-700">Category</th>
+        <th className="py-3 px-4 text-left font-medium text-gray-700 w-1/3">Description</th>
+        <th className="py-3 px-4 text-center font-medium text-gray-700 w-32">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {/* Existing items with inline editing */}
+      {(items[subwork.id] || [])
+        .filter(item => {
+          const query = searchQueries[subwork.id] || '';
+          return (
+            item.itemNo?.toLowerCase().includes(query.toLowerCase()) ||
+            item.category?.toLowerCase().includes(query.toLowerCase()) ||
+            item.descriptionOfItem?.toLowerCase().includes(query.toLowerCase())
+          );
+        })
+        .map((item, index) => (
+          <React.Fragment key={item.id}>
+            {/* Item row - either display mode or edit mode */}
+            <tr className={`border-b border-gray-100 hover:bg-gray-50 ${editingItemId === item.id ? 'bg-amber-50 border-amber-200' : ''}`}>
+              <td className="py-3 px-4 text-gray-700">
+                <div className="flex flex-col items-center">
+                  <span className="font-medium">{index + 1}</span>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setVisibleMeasurements(prev => ({
+                        ...prev,
+                        [item.id]: !prev[item.id]
+                      }));
+                    }}
+                    className="text-gray-600 hover:text-gray-800 transition-colors mt-1"
+                    title={visibleMeasurements[item.id] ? "Hide Measurements" : "Show Measurements"}
+                  >
+                    <FontAwesomeIcon 
+                      icon={visibleMeasurements[item.id] ? faChevronDown : faChevronRight} 
+                    />
+                  </button>
+                </div>
+              </td>
+              
+              {/* Item No Column */}
+              <td className="py-3 px-4 relative">
+                {editingItemId === item.id ? (
+                  <SearchableDropdown
+                    options={itemOptions}
+                    value={itemForm.itemNo}
+                    onChange={(value, option) => {
+                      handleItemFieldChange('itemNo', value, subwork.id, option);
+                    }}
+                    onKeyDown={handleKeyDown}
+                    searchKey="ssrItemId"
+                    displayKey="ssrItemId"
+                    placeholder="Select Item No"
+                    error={itemFormErrors.itemNo}
+                    className="w-full"
+                    showAllOnFocus={true}
+                    minSearchLength={0}
+                    disabled={isItemLoading}
+                    loading={isItemLoading}
+                    zIndex={2000}
+                  />
+                ) : (
+                  <span className="font-medium text-gray-800">{item.itemNo}</span>
+                )}
+              </td>
+              
+              {/* Category Column */}
+              <td className="py-3 px-4 relative">
+                {editingItemId === item.id ? (
+                  <SearchableDropdown
+                    options={itemOptions}
+                    value={itemForm.category}
+                    onChange={(value, option) => {
+                      handleItemFieldChange('category', value, subwork.id, option);
+                    }}
+                    onKeyDown={handleKeyDown}
+                    searchKey="category"
+                    displayKey="category"
+                    placeholder="Select Category"
+                    error={itemFormErrors.category}
+                    className="w-full"
+                    showAllOnFocus={true}
+                    minSearchLength={0}
+                    filterUnique={true}
+                    disabled={isItemLoading}
+                    loading={isItemLoading}
+                    zIndex={1990}
+                  />
+                ) : (
+                  <span className="text-gray-700">{item.category}</span>
+                )}
+              </td>
+              
+              {/* Description Column - Updated with better text management */}
+              <td className="py-3 px-4 max-w-xs relative">
+                {editingItemId === item.id ? (
+                  <SearchableDropdown
+                    options={itemOptions}
+                    value={itemForm.descriptionOfItem}
+                    onChange={(value, option) => {
+                      handleItemFieldChange('descriptionOfItem', value, subwork.id, option);
+                    }}
+                    onKeyDown={handleKeyDown}
+                    searchKey="description"
+                    displayKey="description"
+                    placeholder="Select Description"
+                    error={itemFormErrors.descriptionOfItem}
+                    className="w-full"
+                    showAllOnFocus={true}
+                    minSearchLength={0}
+                    filterUnique={true}
+                    disabled={isItemLoading}
+                    loading={isItemLoading}
+                    zIndex={1980}
+                  />
+                ) : (
+                  <div className="group relative">
+                    <div className="text-gray-700 text-sm leading-relaxed line-clamp-2 break-words">
+                      {item.descriptionOfItem}
                     </div>
+                    {item.descriptionOfItem && item.descriptionOfItem.length > 60 && (
+                      <div className="absolute hidden group-hover:block bg-gray-800 text-white text-sm p-2 rounded-lg shadow-lg z-50 top-0 left-0 min-w-max max-w-sm">
+                        {item.descriptionOfItem}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </td>
+              
+              {/* Actions Column */}
+              <td className="py-3 px-4 text-center">
+                {editingItemId === item.id ? (
+                  // Edit mode actions
+                  <div className="flex justify-center items-center space-x-2">
+                    <button
+                      onClick={() => saveItem(true)}
+                      disabled={isItemLoading || !itemForm.itemNo?.trim() || !itemForm.category?.trim() || !itemForm.descriptionOfItem?.trim()}
+                      className="bg-orange-600 text-white px-3 py-1.5 rounded hover:bg-orange-700 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed"
+                      title="Save Changes"
+                    >
+                      {isItemLoading ? (
+                        <FontAwesomeIcon icon={faSpinner} spin />
+                      ) : (
+                        <FontAwesomeIcon icon={faSave} />
+                      )}
+                    </button>
+                    <button
+                      onClick={() => {
+                        setEditingItemId(null);
+                        resetItemForm();
+                      }}
+                      disabled={isItemLoading}
+                      className="bg-gray-600 text-white px-3 py-1.5 rounded hover:bg-gray-700 transition-colors disabled:bg-gray-400"
+                      title="Cancel Edit"
+                    >
+                      <FontAwesomeIcon icon={faTimes} />
+                    </button>
+                  </div>
+                ) : (
+                  // Display mode actions
+                  <div className="flex justify-center space-x-3">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        editItem(item);
+                      }}
+                      className="text-amber-600 hover:text-amber-800 transition-colors"
+                      title="Edit"
+                    >
+                      <FontAwesomeIcon icon={faEdit} />
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        deleteItem(item.id);
+                      }}
+                      className="text-red-600 hover:text-red-800 transition-colors"
+                      title="Delete"
+                    >
+                      <FontAwesomeIcon icon={faTrash} />
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        viewItemDetails(item);
+                      }}
+                      className="text-gray-600 hover:text-gray-800 transition-colors"
+                      title="View Details"
+                    >
+                      <FontAwesomeIcon icon={faInfoCircle} />
+                    </button>
+                  </div>
+                )}
+              </td>
+            </tr>
+            
+            {/* Measurements row - only show if expanded */}
+            {visibleMeasurements[item.id] && (
+              <>
+                <tr>
+                  <td colSpan="5" className="p-0">
+                    {/* Measurement section with controlled z-index */}
+                    <div className="relative" style={{ zIndex: 1 }}>
+                      <div className="p-4 bg-gray-50 border-t">
+                        <div className="flex justify-between items-center mb-3">
+                          <h5 className="text-md font-medium text-gray-700">
+                            Measurements for: {item.itemNo}
+                          </h5>
+                          <button
+                            onClick={() => setVisibleMeasurements(prev => ({
+                              ...prev,
+                              [item.id]: false
+                            }))}
+                            className="text-gray-500 hover:text-gray-700"
+                            title="Hide Measurements"
+                          >
+                            <FontAwesomeIcon icon={faTimes} />
+                          </button>
+                        </div>
+                        
+                        <MeasurementTable 
+                          itemId={item.id} 
+                          token={jwtToken} 
+                          unitLabel={item.smallUnit || "Cu.M."} 
+                          multifloor={parseInt(workOrderInfo.multifloor) === 1}
+                          fkSsrId={parseInt(workOrderInfo.fkSsrId) || 0} 
+                          itemsFromParent={(() => {
+                            const currentSubworkItems = items[subwork.id] || [];
+                            const previousItems = [];
+                            for (const subItem of currentSubworkItems) {
+                              if (subItem.id === item.id) break;
+                              previousItems.push(subItem);
+                            }
+                            return previousItems;
+                          })()}
+                          completedRate={item.completedRate || 0}
+                          onQuantityUpdate={(totalQuantity) => {
+                            setItemTotalQuantities(prev => ({
+                              ...prev,
+                              [item.id]: totalQuantity
+                            }));
+                          }}
+                          onCollapseChange={(isCollapsed) => handleMeasurementCollapseChange(item.id, isCollapsed)}
+                          // *** NEW PROP: Callback for when measurement is added and auto-saved ***
+                          onMeasurementAdded={(itemId) => {
+                            console.log('Measurement added for item:', itemId, '- Auto-collapsing...');
+                            // Auto-collapse measurements section when measurement is added
+                            setVisibleMeasurements(prev => ({
+                              ...prev,
+                              [itemId]: false
+                            }));
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              </>
+            )}
+          </React.Fragment>
+        ))}
+
+      
+      {/* Add new item section - Show + icon or form based on state */}
+    {!editingItemId && (
+  <>
+    {!showNewItemForm[subwork.id] ? (
+      // Show + icon button with proper positioning and tooltip
+      <tr className="transition-colors">
+        <td colSpan="5" className="py-4 px-6">
+          <div className="flex justify-start ml-16">
+            <div className="relative inline-block group">
+              <button
+                onClick={() => handleShowNewItemForm(subwork.id)}
+                className="flex items-center justify-center w-10 h-10 bg-orange-500 text-white rounded-full hover:bg-orange-600 hover:scale-110 transform transition-all duration-200 shadow-lg hover:shadow-xl"
+                title="Add New Item"
+              >
+                <FontAwesomeIcon icon={faPlus} className="text-lg" />
+              </button>
+              
+              {/* Attractive Tooltip */}
+              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 bg-orange-600 text-white text-sm rounded-lg shadow-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none whitespace-nowrap z-10">
+                <span className="font-medium">Add New Item</span>
+                {/* Tooltip Arrow */}
+                <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-orange-600"></div>
+              </div>
+            </div>
+          </div>
+        </td>
+      </tr>
+    ) : (
+            // Show new item form
+            <tr className="bg-slate-50 border-2 border-slate-200 hover:bg-slate-100 transition-colors">
+              <td className="py-3 px-4 text-center">
+                <FontAwesomeIcon 
+                  icon={faPlus} 
+                  className="text-slate-600" 
+                />
+              </td>
+              <td className="py-3 px-4 relative">
+                <SearchableDropdown
+                  options={itemOptions}
+                  value={itemForm.itemNo}
+                  onChange={(value, option) => {
+                    handleItemFieldChange('itemNo', value, subwork.id, option);
+                  }}
+                  onKeyDown={handleKeyDown}
+                  searchKey="ssrItemId"
+                  displayKey="ssrItemId"
+                  placeholder="Select Item No"
+                  error={itemFormErrors.itemNo}
+                  className="w-full"
+                  showAllOnFocus={true}
+                  minSearchLength={0}
+                  disabled={isItemLoading}
+                  loading={isItemLoading}
+                  zIndex={1500}
+                />
+              </td>
+              <td className="py-3 px-4 relative">
+                <SearchableDropdown
+                  options={itemOptions}
+                  value={itemForm.category}
+                  onChange={(value, option) => {
+                    handleItemFieldChange('category', value, subwork.id, option);
+                  }}
+                  onKeyDown={handleKeyDown}
+                  searchKey="category"
+                  displayKey="category"
+                  placeholder="Select Category"
+                  error={itemFormErrors.category}
+                  className="w-full"
+                  showAllOnFocus={true}
+                  minSearchLength={0}
+                  filterUnique={true}
+                  disabled={isItemLoading}
+                  loading={isItemLoading}
+                  zIndex={1490}
+                />
+              </td>
+              <td className="py-3 px-4 max-w-xs relative">
+                <SearchableDropdown
+                  options={itemOptions}
+                  value={itemForm.descriptionOfItem}
+                  onChange={(value, option) => {
+                    handleItemFieldChange('descriptionOfItem', value, subwork.id, option);
+                  }}
+                  onKeyDown={handleKeyDown}
+                  searchKey="description"
+                  displayKey="description"
+                  placeholder="Select Description"
+                  error={itemFormErrors.descriptionOfItem}
+                  className="w-full"
+                  showAllOnFocus={true}
+                  minSearchLength={0}
+                  filterUnique={true}
+                  disabled={isItemLoading}
+                  loading={isItemLoading}
+                  zIndex={1480}
+                />
+              </td>
+              <td className="py-3 px-4 text-center">
+                <div className="flex justify-center items-center space-x-2">
+                  {/* Save button - only show when ready */}
+                  {itemForm.itemNo?.trim() && 
+                   itemForm.category?.trim() && 
+                   itemForm.descriptionOfItem?.trim() && 
+                   !autoSaveTimeout && 
+                   !isItemLoading && (
+                    <button
+                      onClick={() => saveItem(true)}
+                      className="bg-green-600 text-white px-3 py-1.5 rounded hover:bg-green-700 transition-colors"
+                      title="Save Item"
+                    >
+                      <FontAwesomeIcon icon={faSave} />
+                    </button>
+                  )}
+                  
+                  {/* Cancel button */}
+                  <button
+                    onClick={() => handleHideNewItemForm(subwork.id)}
+                    className="bg-gray-600 text-white px-3 py-1.5 rounded hover:bg-gray-700 transition-colors"
+                    title="Cancel"
+                  >
+                    <FontAwesomeIcon icon={faTimes} />
+                  </button>
+                  
+                  {/* Status indicators */}
+                  {autoSaveTimeout && (
+                    <div className="flex items-center space-x-1 text-blue-600">
+                      <FontAwesomeIcon icon={faSpinner} spin className="text-sm" />
+                      <span className="text-xs">Auto-saving...</span>
+                    </div>
+                  )}
+                  
+                  {itemForm.itemNo?.trim() && 
+                   itemForm.category?.trim() && 
+                   itemForm.descriptionOfItem?.trim() && 
+                   !autoSaveTimeout && 
+                   !isItemLoading && (
+                    <div className="flex items-center space-x-1 text-green-600">
+                      <FontAwesomeIcon icon={faCheck} className="text-sm" />
+                      <span className="text-xs">Ready</span>
+                    </div>
+                  )}
+                  
+                  {isItemLoading && (
+                    <div className="flex items-center space-x-1 text-orange-600">
+                      <FontAwesomeIcon icon={faSpinner} spin className="text-sm" />
+                      <span className="text-xs">Processing...</span>
+                    </div>
+                  )}
+                </div>
+              </td>
+            </tr>
+          )}
+        </>
+      )}
+    </tbody>
+  </table>
+</div>
+                   
                   </>
                 )}
               </div>
