@@ -13,6 +13,7 @@ const MeasurementComponent = () => {
     preparedBy: '',
     checkedBy: ''
   });
+  const [ssrOptions, setSSROptions] = useState([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [totalCost, setTotalCost] = useState(0);
   const [loadingMts, setLoadingMts] = useState(false);
@@ -28,13 +29,38 @@ const [ssrYear, setSsrYear] = useState('');
     setWorkName(storedWorkName);
   }
   
-  // Load SSR data from localStorage
-  const storedSsr = localStorage.getItem('ssr');
-  if (storedSsr) {
-    setSsrYear(storedSsr);
+  // Load SSR name from localStorage first (if available)
+  const storedSsrName = localStorage.getItem('ssrName');
+  if (storedSsrName) {
+    setSsrYear(storedSsrName);
+  } else {
+    // Fallback to ID if name not available
+    const storedSsr = localStorage.getItem('ssr');
+    if (storedSsr) {
+      setSsrYear(storedSsr);
+    }
   }
 };
 
+useEffect(() => {
+  const updateSSRName = async () => {
+    if (ssrOptions.length > 0) {
+      const storedSsr = localStorage.getItem('ssr');
+      if (storedSsr) {
+        const ssrName = getSSRNameById(storedSsr);
+        if (ssrName) {
+          setSsrYear(ssrName);
+          localStorage.setItem('ssrName', ssrName);
+        }
+      }
+      
+      // Also fetch fresh work order details now that we have SSR options
+      await fetchWorkOrderDetails();
+    }
+  };
+  
+  updateSSRName();
+}, [ssrOptions]);
   // Load signature data from localStorage
   const loadSignatureData = () => {
     try {
@@ -51,7 +77,45 @@ const [ssrYear, setSsrYear] = useState('');
       console.error("Error loading signature data:", error);
     }
   };
+const getSSRNameById = (ssrId) => {
+  if (!ssrId || !ssrOptions.length) return '';
+  const ssrOption = ssrOptions.find(option => option.id === parseInt(ssrId));
+  return ssrOption ? ssrOption.name : '';
+};
+useEffect(() => {
+  const fetchSSROptions = async () => {
+    try {
+      const jwtToken = localStorage.getItem('jwtToken'); // Fixed: removed duplicate line
+      
+      if (!jwtToken) {
+        console.log('No JWT token available for SSR fetch');
+        return;
+      }
+      
+      const response = await fetch(`${API_BASE_URL}/api/ssr`, {
+        method: 'GET',
+        headers: {
+          'Accept': '*/*',
+          'Authorization': `Bearer ${jwtToken}`
+        }
+      });
 
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      setSSROptions(data);
+    } catch (err) {
+      console.error('Error fetching SSR options:', err);
+    }
+  };
+
+  const jwtToken = localStorage.getItem('jwtToken');
+  if (jwtToken) {
+    fetchSSROptions();
+  }
+}, []);
   // Load items from cache
   const loadItemsFromCache = () => {
     try {
@@ -112,7 +176,57 @@ const [ssrYear, setSsrYear] = useState('');
       return [];
     }
   };
+const fetchWorkOrderDetails = async () => {
+  const workOrderId = localStorage.getItem('workorderId') || localStorage.getItem('workOrderId');
+  const jwtToken = localStorage.getItem('jwtToken');
 
+  if (!workOrderId || !jwtToken) {
+    console.log('Missing workOrderId or jwtToken');
+    return null;
+  }
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/workorders/${workOrderId}`, {
+      headers: {
+        "Authorization": `Bearer ${jwtToken}`,
+        "Accept": "*/*"
+      }
+    });
+         
+    if (!response.ok) {
+      throw new Error(`HTTP error! Status: ${response.status}`);
+    }
+         
+    const data = await response.json();
+    
+    // Get SSR name using the function (this is the key fix)
+    const ssrName = getSSRNameById(data.ssr);
+    
+    // Update localStorage with fresh data
+    localStorage.setItem('nameOfWork', data.nameOfWork || '');
+    localStorage.setItem('ssr', data.ssr || '');
+    
+    // Store both SSR name and set state
+    if (ssrName) {
+      localStorage.setItem('ssrName', ssrName);
+      setSsrYear(ssrName); // Set the name, not the ID
+    } else {
+      setSsrYear(data.ssr || ''); // Fallback to ID if name not found
+    }
+    
+    localStorage.setItem('preparedBySignature', data.preparedBySignature || '');
+    
+    return {
+      nameOfWork: data.nameOfWork || '',
+      ssr: data.ssr || '',
+      ssrName: ssrName,
+      preparedBySignature: data.preparedBySignature || ''
+    };
+  } catch (error) {
+    console.error("Error fetching work order details:", error);
+    return null;
+  }
+};
   
 // 1. BULK FETCH ALL ITEM PROPERTIES AT ONCE
 const fetchAllItemProperties = async (itemIds) => {
@@ -389,6 +503,9 @@ const loadData = async () => {
     // Load basic data
     loadWorkName();
     loadSignatureData();
+       if (ssrOptions.length > 0) {
+      await fetchWorkOrderDetails();
+    }
     
     // Load items from cache
     const cachedItems = loadItemsFromCache();
@@ -640,7 +757,7 @@ const MeasurementPreviewModal = () => {
                               {item.description}
                             </div>
                             <div className="text-xs text-gray-500">
-                                     SSR OF {ssrYear} ITEM NO. {item.itemNo} PAGE NO. {item.pageNo || 'N/A'} 
+                                     SSR OF {ssrYear || 'N/A'} ITEM NO. {item.itemNo} PAGE NO. {item.pageNo || 'N/A'} 
                             </div>
                           </div>
                         </td>

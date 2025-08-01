@@ -843,8 +843,7 @@ const triggerDownload = (blob, fileName) => {
     throw error;
   }
 };
-// Fixed generateAbstractPDFBlob function with correct formatting and centering
-// Fixed generateAbstractPDFBlob function with proper signature management and page numbers
+
 const generateAbstractPDFBlob = async () => {
   try {
     // Load auxiliary works and GST from localStorage

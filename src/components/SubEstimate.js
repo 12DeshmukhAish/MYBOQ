@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -2674,7 +2673,7 @@ const fetchMeasurementsForItem = async (itemId) => {
   }
 };
   // Save item
-const saveItem = async (isManualSave = false) => {
+  const saveItem = async (isManualSave = false) => {
   // Prevent multiple saves from running simultaneously
   if (isItemLoading) {
     console.log('Save already in progress, skipping...');
@@ -2806,10 +2805,11 @@ const saveItem = async (isManualSave = false) => {
     }
 
     let savedItemId = null;
+    let savedItem = null;
 
     // Update local state only once with the server response
     if (responseData && typeof responseData === 'object') {
-      const savedItem = responseData.data || responseData;
+      savedItem = responseData.data || responseData;
       savedItemId = savedItem.id;
       
       if (editingItemId) {
@@ -2844,6 +2844,12 @@ const saveItem = async (isManualSave = false) => {
           };
         });
       }
+    }
+
+    // *** NEW: CREATE MATERIALS AUTOMATICALLY AFTER SUCCESSFUL SAVE ***
+    if (savedItemId && isNewItem) {
+      console.log('Creating materials for newly saved item:', savedItemId);
+      await createMaterialsForItem(savedItemId, savedItem);
     }
 
     // *** AUTO-EXPAND MEASUREMENTS FOR NEW ITEMS ***
@@ -2883,10 +2889,11 @@ const saveItem = async (isManualSave = false) => {
       });
     }
 
-    return true; // Success
-    
     // *** TRIGGER DATA UPDATE ***
     triggerDataUpdate();
+
+    return true; // Success
+    
   } catch (error) {
     console.error("Error saving item:", error);
     
@@ -2910,6 +2917,173 @@ const saveItem = async (isManualSave = false) => {
     return false; // Failure
   } finally {
     setIsItemLoading(false);
+  }
+};
+
+// *** NEW HELPER FUNCTION: Create materials for an item ***
+const createMaterialsForItem = async (itemId, itemData) => {
+  try {
+    console.log('Starting material creation for item:', itemId);
+
+    // Find detailed item from master data
+    let detailedItemId = null;
+    let consumptionMaterials = [];
+
+    try {
+      const detailedItem = itemOptions.find(opt => opt.ssrItemId === itemData.itemNo);
+      
+      if (detailedItem) {
+        console.log("Found detailed master item:", detailedItem);
+        detailedItemId = detailedItem.detailedItemId;
+        
+        // Store page number in localStorage when found
+        if (detailedItem.pageNo) {
+          storePageNumberForItem(itemData.itemNo, detailedItem.pageNo);
+        }
+        
+        // Fetch consumption materials if we have detailedItemId
+        if (detailedItemId) {
+          const materialsResponse = await fetch(
+            `${API_BASE_URL}/api/master/consumptionMaterialAndRoad/getDetailedItemId?detailedItemId=${detailedItemId}`, 
+            {
+              headers: {
+                "Authorization": `Bearer ${jwtToken}`,
+                "Accept": "*/*"
+              }
+            }
+          );
+          
+          if (materialsResponse.ok) {
+            const materialsData = await materialsResponse.json();
+            consumptionMaterials = Array.isArray(materialsData) ? materialsData : [];
+            console.log("Found consumption materials:", consumptionMaterials.length);
+          } else {
+            console.warn("Failed to fetch consumption materials:", materialsResponse.status);
+          }
+        }
+      } else {
+        console.warn(`No detailed item found for itemNo: ${itemData.itemNo}`);
+        return; // Exit early if no detailed item found
+      }
+    } catch (detailError) {
+      console.warn("Error finding detailed item:", detailError);
+      return; // Exit early on error
+    }
+
+    // Create transaction item properties from consumption materials
+    if (consumptionMaterials.length > 0) {
+      console.log("Creating transaction item properties from consumption materials...");
+      
+      const propertyCreationPromises = consumptionMaterials.map(async (material, index) => {
+        // Validate material data before creating property
+        if (!material.materialName || material.constant === null || material.constant === undefined) {
+          console.warn(`Invalid material data at index ${index}:`, material);
+          return { error: true, material: material.materialName || `Material ${index + 1}`, errorDetails: 'Invalid material data' };
+        }
+        
+        const propertyData = {
+          txnItemId: itemId,
+          material: material.materialName.trim(),
+          materialConstant: parseFloat(material.constant) || 0,
+          materialUnit: material.materialUnit ? material.materialUnit.trim() : "Unit"
+        };
+        
+        console.log(`Creating property ${index + 1}:`, propertyData);
+        
+        try {
+          const createResponse = await fetch(`${API_BASE_URL}/api/txn-item-properties`, {
+            method: 'POST',
+            headers: {
+              "Authorization": `Bearer ${jwtToken}`,
+              "Accept": "application/json",
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify(propertyData)
+          });
+          
+          if (createResponse.ok) {
+            const createdProperty = await createResponse.json();
+            console.log(`Successfully created property ${index + 1}:`, createdProperty);
+            return createdProperty;
+          } else {
+            // Get detailed error information
+            let errorDetails = '';
+            try {
+              const errorResponse = await createResponse.json();
+              errorDetails = errorResponse.message || errorResponse.error || createResponse.statusText;
+            } catch {
+              errorDetails = await createResponse.text() || createResponse.statusText;
+            }
+            
+            console.error(`Failed to create property for material ${material.materialName}:`, {
+              status: createResponse.status,
+              statusText: createResponse.statusText,
+              errorDetails: errorDetails,
+              requestData: propertyData
+            });
+            
+            return {
+              error: true,
+              material: material.materialName,
+              errorDetails: errorDetails,
+              status: createResponse.status
+            };
+          }
+        } catch (createError) {
+          console.error(`Network error creating property for material ${material.materialName}:`, createError);
+          return {
+            error: true,
+            material: material.materialName,
+            errorDetails: createError.message,
+            networkError: true
+          };
+        }
+      });
+      
+      const createdPropertiesResults = await Promise.allSettled(propertyCreationPromises);
+      const successfulProperties = [];
+      const failedProperties = [];
+      
+      createdPropertiesResults.forEach((result, index) => {
+        if (result.status === 'fulfilled' && result.value !== null) {
+          if (result.value.error) {
+            failedProperties.push({
+              material: result.value.material,
+              error: result.value.errorDetails,
+              index: index + 1
+            });
+          } else {
+            successfulProperties.push(result.value);
+          }
+        } else {
+          failedProperties.push({
+            material: consumptionMaterials[index]?.materialName || `Material ${index + 1}`,
+            error: result.reason?.message || 'Unknown error',
+            index: index + 1
+          });
+        }
+      });
+      
+      // Log results
+      if (successfulProperties.length > 0) {
+        console.log(`Successfully created ${successfulProperties.length} material properties for item ${itemId}`);
+        
+        if (failedProperties.length > 0) {
+          console.warn(`Failed to create ${failedProperties.length} properties:`, failedProperties);
+        }
+      } else {
+        console.error("Failed to create any material properties for item:", itemId);
+        if (failedProperties.length > 0) {
+          const errorSummary = failedProperties.map(f => `${f.material}: ${f.error}`).join('; ');
+          console.error("Creation failures summary:", errorSummary);
+        }
+      }
+    } else {
+      console.log("No consumption materials found for item:", itemId);
+    }
+    
+  } catch (error) {
+    console.error("Error in createMaterialsForItem:", error);
   }
 };
 const triggerDataUpdate = () => {
