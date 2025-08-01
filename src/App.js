@@ -25,6 +25,8 @@ import MeasurementComponent from "./components/MeasurementComponent";
 import MaterialSummaryComponent from "./components/MaterialSummary";
 import SSLCertificateInstallation from "./components/SSL_Certificate";
 import PaymentPage from "./components/PaymentPage";
+import { PDFPageEmbedder } from "pdf-lib";
+
 
 // Footer Component
 function Footer() {
@@ -182,7 +184,7 @@ function App() {
               </Layout>
             }
           />
-            
+             
           <Route
             path="/cover"
             element={

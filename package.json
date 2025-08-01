@@ -14,8 +14,11 @@
     "@testing-library/user-event": "^13.5.0",
     "antd": "^5.24.3",
     "axios": "^1.8.1",
+    "exceljs": "^4.4.0",
+    "file-saver": "^2.0.5",
     "framer-motion": "^12.4.10",
     "html2pdf.js": "^0.10.3",
+    "jimp": "^1.6.0",
     "jspdf": "^3.0.1",
     "jspdf-autotable": "^5.0.2",
     "lucide-react": "^0.477.0",
@@ -29,7 +32,9 @@
     "react-scripts": "5.0.1",
     "react-select": "^5.10.1",
     "react-toastify": "^11.0.5",
-    "web-vitals": "^2.1.4"
+    "web-vitals": "^2.1.4",
+    "xlsx": "^0.18.5",
+    "xlsx-js-style": "^1.2.0"
   },
   "scripts": {
     "start": "react-scripts start",

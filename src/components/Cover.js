@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Download, ArrowLeft, Edit2, Save, Plus } from 'lucide-react';
+import ExcelJS from 'exceljs';
+import { saveAs } from 'file-saver';
 import { API_BASE_URL } from '../config';
 const CoverPageGenerator = () => {
   const [showModal, setShowModal] = useState(false);
@@ -143,6 +145,252 @@ const fetchWorkOrderDetails = async () => {
   } finally {
     setIsLoadingWorkOrder(false);
   }
+};
+
+
+// Remove the loadSheetJSLibrary function entirely and replace handleDownloadExcel with this:
+
+// Updated Excel download function with centered logo
+const handleDownloadExcel = async () => {
+  try {
+    console.log('Creating Excel file with centered logo...');
+    
+    // Create a new workbook using ExcelJS
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet('Cover Page');
+    
+    // Set column width for better layout - make it wider for centering
+    worksheet.getColumn(1).width = 100; // Increased width for better centering
+    
+    // Add logo if present
+    let logoRowOffset = 0;
+    if (formData.companyLogo) {
+      try {
+        console.log('Adding centered logo to Excel...');
+        
+        // Convert base64 to buffer
+        const logoBuffer = base64ToBuffer(formData.companyLogo);
+        
+        // Add image to workbook
+        const logoImageId = workbook.addImage({
+          buffer: logoBuffer,
+          extension: 'png', // or 'jpeg' based on your image
+        });
+        
+        // Calculate center position for logo
+        // Excel column width is approximately 7 pixels per unit
+        // So for column width 100, we have ~700 pixels
+        // Center a 200px wide image: (700 - 200) / 2 = 250 pixels offset
+        const logoWidth = 200;
+        const logoHeight = 100;
+        const columnWidthInPixels = 700; // Approximate pixel width for column width 100
+        const centerOffsetX = (columnWidthInPixels - logoWidth) / 2;
+        
+        // Insert image at centered position
+        worksheet.addImage(logoImageId, {
+          tl: { 
+            col: 0, 
+            row: 1,
+            colOff: centerOffsetX, // Horizontal offset to center the image
+            rowOff: 10 // Small vertical padding from top
+          },
+          ext: { 
+            width: logoWidth, 
+            height: logoHeight 
+          },
+          editAs: 'oneCell'
+        });
+        
+        logoRowOffset = 8; // More space for larger centered logo
+      } catch (logoError) {
+        console.error('Error adding logo:', logoError);
+        logoRowOffset = 2; // Still add some space even if logo fails
+      }
+    }
+    
+    // Define row positions with logo offset
+    const rowPos = {
+      companyName: 5 + logoRowOffset,
+      address: 6 + logoRowOffset,
+      contact: 7 + logoRowOffset,
+      estimateTitle: 10 + logoRowOffset,
+      nameOfWork: 13 + logoRowOffset,
+      workName: 14 + logoRowOffset,
+      clientName: 15 + logoRowOffset,
+      property: 17 + logoRowOffset,
+      estimateCost: 19 + logoRowOffset,
+      sorDetails: 21 + logoRowOffset,
+      preparedBy: 25 + logoRowOffset
+    };
+    
+    // Company Name - Centered
+    const companyNameCell = worksheet.getCell(`A${rowPos.companyName}`);
+    companyNameCell.value = (formData.companyName || '').toUpperCase();
+    companyNameCell.font = { bold: true, size: 24, color: { argb: 'FF000000' } };
+    companyNameCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    companyNameCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
+    worksheet.getRow(rowPos.companyName).height = 35;
+    
+    // Company Address - Centered
+    const addressCell = worksheet.getCell(`A${rowPos.address}`);
+    addressCell.value = (formData.address || '').toUpperCase();
+    addressCell.font = { size: 14, color: { argb: 'FF000000' } };
+    addressCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    worksheet.getRow(rowPos.address).height = 25;
+    
+    // Contact Number - Centered
+    const contactCell = worksheet.getCell(`A${rowPos.contact}`);
+    contactCell.value = `Contact: ${formatContactNumber(formData.contactNo || '')}`;
+    contactCell.font = { size: 14, color: { argb: 'FF000000' } };
+    contactCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    worksheet.getRow(rowPos.contact).height = 25;
+    
+    // Add empty row for spacing
+    worksheet.getRow(rowPos.contact + 1).height = 20;
+    
+    // ESTIMATE Title with border - Centered
+    const estimateCell = worksheet.getCell(`A${rowPos.estimateTitle}`);
+    estimateCell.value = 'ESTIMATE';
+    estimateCell.font = { bold: true, size: 28, color: { argb: 'FF0000FF' } };
+    estimateCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    estimateCell.border = {
+      top: { style: 'thick', color: { argb: 'FF000000' } },
+      left: { style: 'thick', color: { argb: 'FF000000' } },
+      bottom: { style: 'thick', color: { argb: 'FF000000' } },
+      right: { style: 'thick', color: { argb: 'FF000000' } }
+    };
+    estimateCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
+    worksheet.getRow(rowPos.estimateTitle).height = 50;
+    
+    // Add empty rows for spacing
+    worksheet.getRow(rowPos.estimateTitle + 1).height = 20;
+    worksheet.getRow(rowPos.estimateTitle + 2).height = 20;
+    
+    // NAME OF WORK - Centered
+    const nameOfWorkCell = worksheet.getCell(`A${rowPos.nameOfWork}`);
+    nameOfWorkCell.value = 'NAME OF WORK';
+    nameOfWorkCell.font = { bold: true, size: 16, color: { argb: 'FFFF0000' } };
+    nameOfWorkCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    worksheet.getRow(rowPos.nameOfWork).height = 30;
+    
+    // Work Name - Centered
+    const workNameForExcel = formData.workName || localStorage.getItem('abstractWorkName') || localStorage.getItem('nameOfWork') || '';
+    const workNameCell = worksheet.getCell(`A${rowPos.workName}`);
+    workNameCell.value = `"${workNameForExcel.toUpperCase()}" FOR`;
+    workNameCell.font = { bold: true, size: 16, color: { argb: 'FFFF0000' } };
+    workNameCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    worksheet.getRow(rowPos.workName).height = 30;
+    
+    // Client Name - Centered
+    const clientNameCell = worksheet.getCell(`A${rowPos.clientName}`);
+    clientNameCell.value = (formData.clientName || '').toUpperCase();
+    clientNameCell.font = { bold: true, size: 16, color: { argb: 'FFFF0000' } };
+    clientNameCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    worksheet.getRow(rowPos.clientName).height = 35;
+    
+    // Add empty row for spacing
+    worksheet.getRow(rowPos.clientName + 1).height = 20;
+    
+    // Property Details - Centered
+    const propertyCell = worksheet.getCell(`A${rowPos.property}`);
+    propertyCell.value = `PROPERTY NO ${(formData.propertyNo || '').toUpperCase()}, ${(formData.propertyAddress || '').toUpperCase()}`;
+    propertyCell.font = { size: 14, color: { argb: 'FF000000' } };
+    propertyCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    worksheet.getRow(rowPos.property).height = 30;
+    
+    // Add empty row for spacing
+    worksheet.getRow(rowPos.property + 1).height = 20;
+    
+    // Estimate Cost - Centered
+    const formattedCost = grandTotal ? 
+      `Rs. ${grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 
+      'Rs. 0.00';
+    const costCell = worksheet.getCell(`A${rowPos.estimateCost}`);
+    costCell.value = `ESTIMATE COST : ${formattedCost}`;
+    costCell.font = { bold: true, size: 18, color: { argb: 'FF000000' } };
+    costCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    worksheet.getRow(rowPos.estimateCost).height = 35;
+    
+    // Add empty row for spacing
+    worksheet.getRow(rowPos.estimateCost + 1).height = 20;
+    
+    // SOR Details - Centered
+    const ssrName = localStorage.getItem('ssrName') || '';
+    const ssrText = ssrName ? ssrName.toUpperCase() : (formData.year || '').toUpperCase();
+    const sorCell = worksheet.getCell(`A${rowPos.sorDetails}`);
+    sorCell.value = `ADOPTED SOR OF ${ssrText}`;
+    sorCell.font = { size: 14, color: { argb: 'FF000000' } };
+    sorCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    worksheet.getRow(rowPos.sorDetails).height = 25;
+    
+    // Add empty rows for spacing
+    worksheet.getRow(rowPos.sorDetails + 1).height = 20;
+    worksheet.getRow(rowPos.sorDetails + 2).height = 20;
+    worksheet.getRow(rowPos.sorDetails + 3).height = 20;
+    
+    // Prepared By - Centered
+    const preparedByCell = worksheet.getCell(`A${rowPos.preparedBy}`);
+    preparedByCell.value = `Prepared By: ${formData.preparedBy || ''}`;
+    preparedByCell.font = { bold: true, size: 14, color: { argb: 'FF000000' } };
+    preparedByCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    worksheet.getRow(rowPos.preparedBy).height = 30;
+    
+    // Set page setup for better printing
+    worksheet.pageSetup = {
+      orientation: 'portrait',
+      paperSize: 9, // A4
+      fitToPage: true,
+      fitToHeight: 1,
+      fitToWidth: 1,
+      margins: {
+        left: 0.75,
+        right: 0.75,
+        top: 1.0,
+        bottom: 1.0,
+        header: 0.3,
+        footer: 0.3
+      }
+    };
+    
+    // Generate filename
+    const workNameForFile = formData.workName || 'CoverPage';
+    const sanitizedWorkName = workNameForFile.replace(/[^a-z0-9\s]/gi, '').replace(/\s+/g, '_');
+    const timestamp = new Date().toISOString().split('T')[0];
+    const filename = `${sanitizedWorkName}_CoverPage_${timestamp}.xlsx`;
+    
+    console.log('Writing Excel file with centered logo...');
+    
+    // Generate Excel file buffer
+    const buffer = await workbook.xlsx.writeBuffer();
+    
+    // Create blob and download
+    const blob = new Blob([buffer], { 
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' 
+    });
+    
+    // Use the imported saveAs function
+    saveAs(blob, filename);
+    
+    alert('Professional Excel file with centered logo downloaded successfully!');
+    
+  } catch (error) {
+    console.error('Excel export error:', error);
+    alert(`Failed to generate Excel file: ${error.message}\n\nPlease make sure the exceljs and file-saver packages are installed.`);
+  }
+};
+
+const base64ToBuffer = (base64String) => {
+  // Remove data URL prefix if present
+  const base64Data = base64String.replace(/^data:image\/[a-z]+;base64,/, '');
+  // Convert base64 to binary string
+  const binaryString = atob(base64Data);
+  // Create buffer
+  const buffer = new ArrayBuffer(binaryString.length);
+  const view = new Uint8Array(buffer);
+  for (let i = 0; i < binaryString.length; i++) {
+    view[i] = binaryString.charCodeAt(i);
+  }
+  return buffer;
 };
 
   const validateContactNumber = (contactNo) => {
@@ -446,6 +694,8 @@ const handleSave = () => {
   // Load data specifically from estimate (not from saved cover page)
   const loadDataFromEstimate = async () => {
   try {
+    setIsLoadingWorkOrder(true);
+    
     // First try to get work order data from localStorage
     let workName = localStorage.getItem('abstractWorkName') || localStorage.getItem('nameOfWork') || '';
     let ssrYear = localStorage.getItem('ssr') || '';
@@ -462,52 +712,36 @@ const handleSave = () => {
         ssrYear = apiData.ssr || ssrYear;
         ssrName = apiData.ssrName || ssrName;
         preparedBy = apiData.preparedBySignature || preparedBy;
+        
+        console.log('API data loaded:', apiData);
+      } else {
+        console.warn('Failed to fetch work order data from API');
       }
     }
 
+    // Load construction estimate and calculate grand total
     const constructionEstimate = localStorage.getItem('constructionEstimate');
-    
-    // Calculate estimate cost
-    let grandTotal = '';
+    let grandTotalAmount = 0;
     
     if (constructionEstimate) {
-      const parsedEstimateData = JSON.parse(constructionEstimate);
-      if (parsedEstimateData && parsedEstimateData.grandTotal) {
-        grandTotal = parsedEstimateData.grandTotal.toFixed(2);
+      try {
+        const parsedEstimateData = JSON.parse(constructionEstimate);
+        if (parsedEstimateData && parsedEstimateData.grandTotal) {
+          grandTotalAmount = parseFloat(parsedEstimateData.grandTotal);
+        }
+      } catch (parseError) {
+        console.error('Error parsing construction estimate:', parseError);
       }
     }
     
     // If no grandTotal from constructionEstimate, try calculating from items
-    if (!grandTotal) {
-      const abstractItems = localStorage.getItem('abstractItems');
-      const auxiliaryWorks = localStorage.getItem('auxiliaryWorks');
-      
-      if (abstractItems) {
-        const parsedItems = JSON.parse(abstractItems);
-        if (Array.isArray(parsedItems) && parsedItems.length > 0) {
-          const baseTotal = parsedItems.reduce((sum, item) => {
-            const quantity = parseFloat(item.quantity) || 0;
-            const rate = parseFloat(item.completedRate) || 0;
-            return sum + (quantity * rate);
-          }, 0);
-          
-          let totalWithAux = baseTotal;
-          if (auxiliaryWorks) {
-            const parsedAux = JSON.parse(auxiliaryWorks);
-            if (Array.isArray(parsedAux)) {
-              parsedAux.forEach(aux => {
-                const percentage = parseFloat(aux.percentage) || 0;
-                totalWithAux += baseTotal * (percentage / 100);
-              });
-            }
-          }
-          
-          grandTotal = totalWithAux.toFixed(2);
-        }
-      }
+    if (!grandTotalAmount) {
+      grandTotalAmount = await calculateGrandTotalFromItems();
     }
     
-    setOriginalEstimateCost(grandTotal);
+    // Update grand total state
+    setGrandTotal(grandTotalAmount);
+    setOriginalEstimateCost(grandTotalAmount.toString());
     
     // Format SSR year if needed
     if (ssrYear && !ssrYear.includes('-')) {
@@ -519,17 +753,25 @@ const handleSave = () => {
     setFormData(prev => ({
       ...prev,
       workName: workName,
-      estimateCost: grandTotal,
+      estimateCost: grandTotalAmount.toString(),
       year: ssrName || ssrYear, // Use SSR name if available, otherwise use year
       preparedBy: preparedBy
     }));
 
+    console.log('Data loaded successfully:', {
+      workName,
+      grandTotal: grandTotalAmount,
+      ssrName: ssrName || ssrYear,
+      preparedBy
+    });
+
   } catch (error) {
     console.error("Error loading estimate data:", error);
-    alert("Failed to load estimate data");
+    alert("Failed to load estimate data. Please check your connection and try again.");
+  } finally {
+    setIsLoadingWorkOrder(false);
   }
 };
-
   const handleDownload = () => {
     if (!coverPageRef.current) return;
     
@@ -581,6 +823,57 @@ const handleSave = () => {
     });
   };
 
+const calculateGrandTotalFromItems = async () => {
+  try {
+    const abstractItems = localStorage.getItem('abstractItems');
+    const auxiliaryWorks = localStorage.getItem('auxiliaryWorks');
+    
+    if (!abstractItems) {
+      console.log('No abstract items found');
+      return 0;
+    }
+    
+    const parsedItems = JSON.parse(abstractItems);
+    if (!Array.isArray(parsedItems) || parsedItems.length === 0) {
+      console.log('No valid items found');
+      return 0;
+    }
+    
+    // Calculate base total from items
+    const baseTotal = parsedItems.reduce((sum, item) => {
+      const quantity = parseFloat(item.quantity) || 0;
+      const rate = parseFloat(item.completedRate) || parseFloat(item.rate) || 0;
+      return sum + (quantity * rate);
+    }, 0);
+    
+    console.log('Base total calculated:', baseTotal);
+    
+    // Add auxiliary works if available
+    let totalWithAux = baseTotal;
+    if (auxiliaryWorks) {
+      try {
+        const parsedAux = JSON.parse(auxiliaryWorks);
+        if (Array.isArray(parsedAux)) {
+          parsedAux.forEach(aux => {
+            const percentage = parseFloat(aux.percentage) || 0;
+            const auxAmount = baseTotal * (percentage / 100);
+            totalWithAux += auxAmount;
+            console.log(`Added auxiliary work: ${aux.name} (${percentage}%) = ${auxAmount}`);
+          });
+        }
+      } catch (auxError) {
+        console.error('Error parsing auxiliary works:', auxError);
+      }
+    }
+    
+    console.log('Total with auxiliary works:', totalWithAux);
+    return totalWithAux;
+    
+  } catch (error) {
+    console.error('Error calculating grand total from items:', error);
+    return 0;
+  }
+};
   const handleBackToEstimate = () => {
     if (hasUnsavedChanges) {
       const confirmLeave = window.confirm("You have unsaved changes. Are you sure you want to leave?");
@@ -711,7 +1004,14 @@ const GrandTotalDisplay = () => (
               >
                 Edit 
               </button>
-             
+              {/* <button 
+    onClick={handleDownloadExcel}
+    className="bg-green-600 text-white py-2 px-4 rounded-md hover:bg-green-700 transition-colors flex items-center gap-2 shadow-md"
+    title="Download as professional Excel format"
+  >
+    <Download size={18} /> 
+    Excel
+  </button> */}
             </div>
           </div>
           
