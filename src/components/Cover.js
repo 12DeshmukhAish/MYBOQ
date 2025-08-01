@@ -222,6 +222,14 @@ const checkGrandTotalUpdate = () => {
   }
 };
 useEffect(() => {
+  if (grandTotal && grandTotal > 0) {
+    setFormData(prev => ({
+      ...prev,
+      estimateCost: grandTotal.toString()
+    }));
+  }
+}, [grandTotal]);
+useEffect(() => {
   // Initial load
   fetchGrandTotalFromStorage();
   
@@ -323,9 +331,8 @@ useEffect(() => {
       reader.readAsDataURL(file);
     }
   };
-
-  const handleSave = () => {
-    const contactError = validateContactNumber(formData.contactNo);
+const handleSave = () => {
+  const contactError = validateContactNumber(formData.contactNo);
   if (contactError) {
     setValidationErrors(prev => ({
       ...prev,
@@ -334,47 +341,61 @@ useEffect(() => {
     alert(`Contact Number Error: ${contactError}`);
     return;
   }
-    // Validate required fields
-    const requiredFields = ['companyName', 'address', 'contactNo','workName', 'clientName', 'propertyNo', 'propertyAddress', 'estimateCost', 'year','preparedBy'];
-    const missingFields = requiredFields.filter(field => !formData[field]);
-    
-    if (missingFields.length > 0) {
-      alert(`Please fill in all required fields: ${missingFields.join(', ')}`);
-      return;
-    }
-    setValidationErrors({});
-  
-    // Save to localStorage with all necessary keys for PDF generation
-    localStorage.setItem('coverPageData', JSON.stringify(formData));
-    localStorage.setItem('coverPageGenerated', 'true');
-    
-    // Also save individual items for PDF generation compatibility
-    localStorage.setItem('abstractWorkName', formData.workName);
-    localStorage.setItem('abstractWorkOrderId', localStorage.getItem('workOrderId') );
-    localStorage.setItem('abstractArea', localStorage.getItem('area') );
-    localStorage.setItem('abstractSSR', formData.year);
-    
-    // Ensure construction estimate is available for PDF
-    const existingEstimate = localStorage.getItem('constructionEstimate');
-    if (!existingEstimate) {
-      const constructionEstimate = {
-        grandTotal: parseFloat(formData.estimateCost) ,
-        workOrderId: localStorage.getItem('workOrderId'),
-        workName: formData.workName,
-        area: localStorage.getItem('area') ,
-        ssr: formData.year,
-        items: 0,
-        revisionNumber: localStorage.getItem('revisionNumber') 
-      };
-      localStorage.setItem('constructionEstimate', JSON.stringify(constructionEstimate));
-    }
-    
-    setPageGenerated(true);
-    setShowModal(false);
-    setHasUnsavedChanges(false);
-    alert("Cover page saved successfully!");
+
+  // Create a copy of formData with the current grandTotal as estimateCost
+  const dataToValidate = {
+    ...formData,
+    estimateCost: grandTotal ? grandTotal.toString() : formData.estimateCost
   };
 
+  // Validate required fields
+  const requiredFields = ['companyName', 'address', 'contactNo','workName', 'clientName', 'propertyNo', 'propertyAddress', 'estimateCost', 'year','preparedBy'];
+  const missingFields = requiredFields.filter(field => !dataToValidate[field] || dataToValidate[field].toString().trim() === '');
+  
+  if (missingFields.length > 0) {
+    alert(`Please fill in all required fields: ${missingFields.join(', ')}`);
+    return;
+  }
+  setValidationErrors({});
+
+  // Update formData with current grandTotal before saving
+  const finalFormData = {
+    ...formData,
+    estimateCost: grandTotal ? grandTotal.toString() : formData.estimateCost
+  };
+
+  // Save to localStorage with all necessary keys for PDF generation
+  localStorage.setItem('coverPageData', JSON.stringify(finalFormData));
+  localStorage.setItem('coverPageGenerated', 'true');
+  
+  // Also save individual items for PDF generation compatibility
+  localStorage.setItem('abstractWorkName', finalFormData.workName);
+  localStorage.setItem('abstractWorkOrderId', localStorage.getItem('workOrderId') );
+  localStorage.setItem('abstractArea', localStorage.getItem('area') );
+  localStorage.setItem('abstractSSR', finalFormData.year);
+  
+  // Ensure construction estimate is available for PDF
+  const existingEstimate = localStorage.getItem('constructionEstimate');
+  if (!existingEstimate) {
+    const constructionEstimate = {
+      grandTotal: parseFloat(finalFormData.estimateCost) || 0,
+      workOrderId: localStorage.getItem('workOrderId'),
+      workName: finalFormData.workName,
+      area: localStorage.getItem('area') ,
+      ssr: finalFormData.year,
+      items: 0,
+      revisionNumber: localStorage.getItem('revisionNumber') 
+    };
+    localStorage.setItem('constructionEstimate', JSON.stringify(constructionEstimate));
+  }
+  
+  // Update the component state with final data
+  setFormData(finalFormData);
+  setPageGenerated(true);
+  setShowModal(false);
+  setHasUnsavedChanges(false);
+  alert("Cover page saved successfully!");
+};
   const handleCancel = () => {
     if (hasUnsavedChanges) {
       const confirmCancel = window.confirm("You have unsaved changes. Are you sure you want to cancel?");

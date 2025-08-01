@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { RefreshCw, Plus, Trash2, Download, FileText, X, Check, AlertTriangle, RotateCcw,Eye } from 'lucide-react';
 import { API_BASE_URL} from '../config';
@@ -13,6 +12,7 @@ const ConstructionEstimateComponent = () => {
   const [showPreview, setShowPreview] = useState(false);
   const [lastFetchTime, setLastFetchTime] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  
   const [autoRefreshInterval, setAutoRefreshInterval] = useState(null);
  const [signatures, setSignatures] = useState({
   preparedBy: '',
