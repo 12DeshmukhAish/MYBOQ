@@ -2478,7 +2478,178 @@ useEffect(() => {
           continue;
         }
       }
+toast.dismiss(measurementsToast);
+const materialsToast = toast.loading("Duplicating materials data...");
 
+let successfulMaterials = 0;
+let failedMaterials = 0;
+const allSourceMaterials = [];
+
+// First, fetch all materials for source items
+for (const sourceItem of allSourceItems) {
+  try {
+    const materialsResponse = await fetch(
+      `${API_BASE_URL}/api/txn-item-properties/serchByTxnItemId/${sourceItem.originalId}`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${currentToken}`,
+          "Content-Type": "application/json",
+        },
+      }
+    );
+
+    if (materialsResponse.ok) {
+      const materialsData = await materialsResponse.json();
+      
+      if (Array.isArray(materialsData) && materialsData.length > 0) {
+        console.log(`Found ${materialsData.length} materials for item ${sourceItem.itemNo}`);
+        
+        // Add item reference to each material and prepare for duplication
+        const materialsWithRef = materialsData.map((material) => ({
+          ...material,
+          originalId: material.id,
+          id: null, // Reset ID so new ones will be generated
+          originalItemId: sourceItem.originalId,
+          itemNo: sourceItem.itemNo,
+          newItemId: itemMapping[sourceItem.originalId], // Map to new item ID
+        }));
+
+        allSourceMaterials.push(...materialsWithRef);
+      }
+    } else if (materialsResponse.status === 401) {
+      toast.dismiss(materialsToast);
+      toast.error("Session expired. Please login again.");
+      localStorage.clear();
+      navigate("/signin");
+      return;
+    } else {
+      console.warn(`No materials found for item ${sourceItem.itemNo}`);
+    }
+  } catch (error) {
+    console.error(`Error fetching materials for item ${sourceItem.itemNo}:`, error);
+  }
+}
+
+console.log(`Total source materials to duplicate: ${allSourceMaterials.length}`);
+
+// Now create duplicate materials
+for (const sourceMaterial of allSourceMaterials) {
+  try {
+    const newItemId = sourceMaterial.newItemId;
+    
+    if (!newItemId) {
+      console.warn(`No mapping found for item ID ${sourceMaterial.originalItemId}`);
+      failedMaterials++;
+      continue;
+    }
+
+    const newMaterialPayload = {
+      txnItemId: newItemId,
+      material: sourceMaterial.material || "",
+      materialConstant: parseFloat(sourceMaterial.materialConstant) || 0,
+      materialUnit: sourceMaterial.materialUnit || "Unit"
+    };
+
+    // Validate the payload
+    if (!newMaterialPayload.material || newMaterialPayload.material.trim() === "") {
+      console.warn(`Invalid material name for item ${sourceMaterial.itemNo}`);
+      failedMaterials++;
+      continue;
+    }
+
+    console.log(`Creating material: ${newMaterialPayload.material} for item ${sourceMaterial.itemNo}`);
+
+    const createMaterialResponse = await fetch(
+      `${API_BASE_URL}/api/txn-item-properties`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${currentToken}`,
+        },
+        body: JSON.stringify(newMaterialPayload),
+      }
+    );
+
+    if (!createMaterialResponse.ok) {
+      if (createMaterialResponse.status === 401) {
+        toast.dismiss(materialsToast);
+        toast.error("Session expired. Please login again.");
+        localStorage.clear();
+        navigate("/signin");
+        return;
+      }
+
+      const errorText = await createMaterialResponse.text();
+      console.error(`Failed to create material ${sourceMaterial.material}:`, {
+        status: createMaterialResponse.status,
+        error: errorText,
+        payload: newMaterialPayload,
+      });
+
+      failedMaterials++;
+      continue;
+    }
+
+    const newMaterialData = await createMaterialResponse.json();
+    console.log(`✓ Created material: ${sourceMaterial.material} (ID: ${newMaterialData.id})`);
+    successfulMaterials++;
+    
+  } catch (error) {
+    console.error(`Error creating material ${sourceMaterial.material}:`, error);
+    failedMaterials++;
+    continue;
+  }
+}
+
+// Step 5: For items that don't have existing materials, create them from consumption materials
+toast.dismiss(materialsToast);
+const autoMaterialsToast = toast.loading("Creating missing materials from consumption data...");
+
+let autoCreatedMaterials = 0;
+let autoFailedMaterials = 0;
+
+// Get items that don't have materials
+const itemsWithoutMaterials = allSourceItems.filter(sourceItem => {
+  const hasExistingMaterials = allSourceMaterials.some(material => 
+    material.originalItemId === sourceItem.originalId
+  );
+  return !hasExistingMaterials && itemMapping[sourceItem.originalId];
+});
+
+console.log(`Found ${itemsWithoutMaterials.length} items without materials, will auto-create from consumption data`);
+
+for (const itemWithoutMaterials of itemsWithoutMaterials) {
+  try {
+    const newItemId = itemMapping[itemWithoutMaterials.originalId];
+    
+    if (!newItemId) {
+      console.warn(`No new item ID found for ${itemWithoutMaterials.itemNo}`);
+      continue;
+    }
+
+    // Create materials using the existing createMaterialsForItem function
+    const materialCreationResult = await createMaterialsForItem(newItemId, {
+      id: newItemId,
+      itemNo: itemWithoutMaterials.itemNo,
+      category: itemWithoutMaterials.category,
+      descriptionOfItem: itemWithoutMaterials.descriptionOfItem || itemWithoutMaterials.description
+    });
+
+    if (materialCreationResult.success) {
+      autoCreatedMaterials += materialCreationResult.successfulCreations;
+      console.log(`✓ Auto-created ${materialCreationResult.successfulCreations} materials for ${itemWithoutMaterials.itemNo}`);
+    } else {
+      autoFailedMaterials++;
+      console.log(`⚠️ Could not auto-create materials for ${itemWithoutMaterials.itemNo}: ${materialCreationResult.reason}`);
+    }
+    
+  } catch (error) {
+    console.error(`Error auto-creating materials for ${itemWithoutMaterials.itemNo}:`, error);
+    autoFailedMaterials++;
+  }
+}
       // 12. Store duplication summary in localStorage
       const duplicationSummary = {
         sourceRevisionId: revisionToCopy.id,
@@ -2489,6 +2660,12 @@ useEffect(() => {
         duplicatedItems: Object.keys(itemMapping).length,
         duplicatedMeasurements: successfulMeasurements,
         failedMeasurements: failedMeasurements,
+         duplicatedMaterials: successfulMaterials,
+  failedMaterials: failedMaterials,
+  totalSourceMaterials: allSourceMaterials.length,
+  autoCreatedMaterials: autoCreatedMaterials,
+  autoFailedMaterials: autoFailedMaterials,
+  totalMaterials: successfulMaterials + autoCreatedMaterials,
         totalSourceMeasurements: allSourceMeasurements.length,
         duplicationDate: new Date().toISOString(),
       };

@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 
 import Select from 'react-select';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCheck, faSpinner, faHourglassHalf, faFlagCheckered, faStar, faPlus } from '@fortawesome/free-solid-svg-icons';
+import {  faPlus } from '@fortawesome/free-solid-svg-icons';
 import { FaWhatsapp } from "react-icons/fa";
 import Stepper from './Stepper';
 import toast, { Toaster } from 'react-hot-toast';
@@ -555,28 +555,7 @@ useEffect(() => {
     return `${year}-${month}-${day}T${hours}:${minutes}:${seconds}`;
   };
 
-  const updateRevision = async (revisionId, updateFields) => {
-    toast.loading('Updating revision...');
-    try {
-      const payload = {
-        ...updateFields, // fields you want to update
-        updatedDate: getFormattedDate(),
-        updatedBy: Number(userId)
-      };
-      const response = await fetch(`${API_BASE_URL}/api/workorder-revisions/${revisionId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${jwtToken}` },
-        body: JSON.stringify(payload)
-      });
-      if (!response.ok) throw new Error("Failed to update revision");
-      toast.dismiss();
-      toast.success("Revision updated!");
-      // Optionally: redirect or update local state
-    } catch (err) {
-      toast.dismiss();
-      toast.error(err.message || "Failed to update revision");
-    }
-  };
+  
   
   const getNextRevisionNumber = async (workorderId) => {
     try {
@@ -634,70 +613,6 @@ useEffect(() => {
     }
   };
 
-  const createInitialRevision = async (workorderId) => {
-    const revisionPayload = {
-      workorderId: Number(workorderId),
-      reviseNumber: "1.0", // Always start new work order with 1.0 revision
-      createdDate: getFormattedDate(),
-      createdBy: Number(userId),
-      updatedDate: getFormattedDate(),
-      updatedBy: Number(userId),
-      currentFlag: false,
-      pdfLocation: "",
-      revisionStage: "started",
-      revisionStatus: "pending",
-      deletedFlag: "no"
-    };
-    const response = await fetch(`${API_BASE_URL}/api/workorder-revisions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${jwtToken}` },
-      body: JSON.stringify(revisionPayload)
-    });
-    if (!response.ok) throw new Error("Failed to create revision");
-    const data = await response.json();
-    localStorage.setItem("reviseId", data.id);
-    localStorage.setItem("reviseno", data.reviseNumber);
-    return data;
-  };
-  
-
-  const duplicateRevision = async (workorderId, prevRevisionId) => {
-    toast.loading('Duplicating revision...');
-    try {
-      const nextRev = await getNextRevisionNumber(workorderId);
-  
-      const payload = {
-        workorderId: Number(workorderId),
-        reviseNumber: nextRev,
-        createdDate: getFormattedDate(),
-        createdBy: Number(userId),
-        updatedDate: getFormattedDate(),
-        updatedBy: Number(userId),
-        currentFlag: false,
-        pdfLocation: "",
-        revisionStage: "started",
-        revisionStatus: "pending",
-        deletedFlag: "no"
-        // Optionally copy data from previous revision (fetch with prevRevisionId if you want)
-      };
-      const response = await fetch(`${API_BASE_URL}/api/workorder-revisions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${jwtToken}` },
-        body: JSON.stringify(payload)
-      });
-      if (!response.ok) throw new Error("Failed to duplicate revision");
-      const data = await response.json();
-      // Save as "active" revision
-      localStorage.setItem("reviseId", data.id);
-      localStorage.setItem("reviseno", data.reviseNumber);
-      toast.dismiss();
-      toast.success(`Revision ${nextRev} created`);
-      window.location.href = "/subestimate"; // or wherever your edit form is
-    } catch (err) {
-      toast.dismiss();
-      toast.error(err.message || "Failed to duplicate revision");
-    }
-  };
   
   
   
@@ -870,54 +785,7 @@ const addWork = async () => {
 };
 
 
-  // Function to send data to another API (workorder-revisions)
-  const sendToAnotherAPI = async (workorderId, forcedRevision = null) => {
-    try {
-      const revisionToast = toast.loading('Creating work order revision...');
-      const userId = localStorage.getItem("Id") ;
-      const currentDate = getFormattedDate();
-  
-      const reviseNumber = forcedRevision || await getNextRevisionNumber(workorderId);
-  
-      const revisionPayload = {
-        workorderId: Number(workorderId),
-        reviseNumber: reviseNumber,
-        createdDate: currentDate,
-        createdBy: Number(userId),
-        updatedDate: currentDate,
-        updatedBy: Number(userId),
-        currentFlag: false,
-        pdfLocation: "",
-        revisionStage: "started",
-        revisionStatus: "pending",
-        deletedFlag: "no"
-      };
-  
-      const revisionResponse = await fetch(`${API_BASE_URL}/api/workorder-revisions`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${jwtToken}`
-        },
-        body: JSON.stringify(revisionPayload)
-      });
-  
-      if (!revisionResponse.ok) {
-        const errorText = await revisionResponse.text();
-        throw new Error(`Failed to create revision: ${revisionResponse.status} ${errorText}`);
-      }
-  
-      const revisionData = await revisionResponse.json();
-      localStorage.setItem("reviseId", revisionData.id);
-      localStorage.setItem("reviseno", revisionData.reviseNumber);
-  
-      toast.dismiss(revisionToast);
-      toast.success("Work order revision created successfully!");
-    } catch (error) {
-      console.error("Error creating revision:", error);
-      toast.error(`Failed to create revision: ${error.message}`);
-    }
-  };
+
   
   
   return (

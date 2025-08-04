@@ -473,14 +473,14 @@ export const MeasurementComponentPDF = ({
               <View style={styles.signatureLine} />
               <Text style={styles.signatureLabel}>Prepared By</Text>
               <Text style={styles.signatureName}>
-                {signatures.preparedBy || 'Aishwarya'}
+                {signatures.preparedBy || 'N/A'}
               </Text>
             </View>
             <View style={styles.signature}>
               <View style={styles.signatureLine} />
               <Text style={styles.signatureLabel}>Checked By</Text>
               <Text style={styles.signatureName}>
-                {signatures.checkedBy || 'Aishwarya'}
+                {signatures.checkedBy || 'N/A'}
               </Text>
             </View>
           </View>

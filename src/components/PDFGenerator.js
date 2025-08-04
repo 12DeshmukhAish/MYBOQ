@@ -29,7 +29,7 @@ import MeasurementComponent from './MeasurementComponent';
 import { MeasurementComponentPDF } from './ComponentPDF';
 import MaterialSummaryComponent from './MaterialSummary';
 // const API_BASE_URL = 'https://24.101.103.87:8082/api';
-
+import { MaterialSummaryPDF } from './SummaryPDF';
 const BackEstimate = () => {
   const navigate = useNavigate();
   const [items, setItems] = useState([]);
@@ -51,7 +51,11 @@ const [selectedComponents, setSelectedComponents] = useState({
   materialData: {},
   materialTotals: {}
 });
-
+const [materialSummaryData, setMaterialSummaryData] = useState({
+  materials: [],
+  totals: {},
+  summary: {}
+});
   const [abstractItems, setAbstractItems] = useState([]);
   const [workName, setWorkName] = useState('');
 const [selectedState, setSelectedState] = useState('');
@@ -118,6 +122,235 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
       console.error('Error loading abstract items:', err);
     }
   };
+  const loadMaterialSummaryData = async () => {
+  try {
+    console.log('Loading material summary data...');
+    
+    // Load items from cache
+    const storedItems = localStorage.getItem("subRecordCache");
+    if (!storedItems) {
+      console.log('No stored items found');
+      setMaterialSummaryData({
+        materials: [],
+        totals: {},
+        summary: {}
+      });
+      return;
+    }
+    
+    const itemsObject = JSON.parse(storedItems);
+    const itemsArray = Object.values(itemsObject).flat();
+    
+    // Process items with material details
+    const itemsWithDetails = await Promise.all(
+      itemsArray.map(async (item, index) => {
+        const processedItem = {
+          id: item.id || `local-${index}`,
+          itemNo: item.itemNo || item.itemNumber || 'N/A',
+          description: item.descriptionOfItem || item.description || 'No description',
+          quantity: 0,
+          unit: item.smallUnit || item.fullUnit || item.unit || 'Nos',
+          rate: parseFloat(item.completedRate) || 0,
+          rawItem: item
+        };
+        
+        // Fetch item details
+        const details = await fetchItemDetails(processedItem);
+        return {
+          ...processedItem,
+          materials: details.itemProperties || [],
+          consumptionMaterials: details.consumptionMaterials || []
+        };
+      })
+    );
+
+    // Get unique materials with IDs
+    const uniqueMaterials = getAllUniqueMaterials(itemsWithDetails);
+    
+    // Fetch MTS data for quantities
+    const itemsWithQuantities = await Promise.all(
+      itemsWithDetails.map(async (item) => {
+        const itemId = item.rawItem?.id || item.id;
+        if (itemId) {
+          const mtsData = await fetchMtsForItem(itemId);
+          const totalQuantity = calculateTotalQuantity(mtsData);
+          return {
+            ...item,
+            quantity: totalQuantity,
+            amount: totalQuantity * item.rate
+          };
+        }
+        return item;
+      })
+    );
+
+    // Calculate material summary
+    const summary = await calculateMaterialSummary(itemsWithQuantities, uniqueMaterials);
+    
+    setMaterialSummaryData({
+      materials: uniqueMaterials,
+      totals: {},
+      summary: summary
+    });
+
+    console.log('Material summary data loaded:', {
+      materials: uniqueMaterials.length,
+      summary: summary.length
+    });
+    
+  } catch (error) {
+    console.error('Error loading material summary data:', error);
+    setMaterialSummaryData({
+      materials: [],
+      totals: {},
+      summary: {}
+    });
+  }
+};
+const getAllUniqueMaterials = (itemsWithMaterials) => {
+  const materialsMap = new Map();
+  
+  itemsWithMaterials.forEach((item) => {
+    // Check consumption materials first (priority)
+    if (item.consumptionMaterials && Array.isArray(item.consumptionMaterials)) {
+      item.consumptionMaterials.forEach((material) => {
+        if (material.materialName && material.fkMaterialId) {
+          const materialName = material.materialName.trim();
+          const materialId = parseInt(material.fkMaterialId);
+          
+          if (!materialsMap.has(materialName)) {
+            materialsMap.set(materialName, {
+              name: materialName,
+              id: materialId,
+              unit: material.materialUnit || 'Unit',
+              source: 'consumption'
+            });
+          }
+        }
+      });
+    }
+    
+    // Check transaction materials as fallback
+    if (item.materials && Array.isArray(item.materials)) {
+      item.materials.forEach((material) => {
+        if (material.material) {
+          const materialName = material.material.trim();
+          
+          if (!materialsMap.has(materialName)) {
+            materialsMap.set(materialName, {
+              name: materialName,
+              id: material.materialId || null,
+              unit: material.materialUnit || 'Unit',
+              source: 'transaction'
+            });
+          }
+        }
+      });
+    }
+  });
+  
+  return Array.from(materialsMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+};
+
+const calculateMaterialSummary = async (itemsWithQuantities, materials) => {
+  const summary = [];
+  
+  for (let i = 0; i < materials.length; i++) {
+    const material = materials[i];
+    let totalQuantity = 0;
+    
+    // Calculate total quantity for this material
+    itemsWithQuantities.forEach(item => {
+      if (!item.quantity || item.quantity <= 0) return;
+      
+      let materialConstant = 0;
+      
+      // Check consumption materials first
+      if (item.consumptionMaterials && Array.isArray(item.consumptionMaterials)) {
+        const materialMatch = item.consumptionMaterials.find(mat => 
+          mat.materialName && mat.materialName.trim().toLowerCase() === material.name.trim().toLowerCase()
+        );
+        
+        if (materialMatch) {
+          materialConstant = parseFloat(materialMatch.constant) || 0;
+        }
+      }
+      
+      // Fallback to item materials
+      if (materialConstant === 0 && item.materials && Array.isArray(item.materials)) {
+        const materialMatch = item.materials.find(mat => 
+          mat.material && mat.material.trim().toLowerCase() === material.name.trim().toLowerCase()
+        );
+        
+        if (materialMatch) {
+          materialConstant = parseFloat(materialMatch.materialConstant) || 0;
+        }
+      }
+      
+      if (materialConstant > 0) {
+        totalQuantity += materialConstant * item.quantity;
+      }
+    });
+
+    // Fetch royalty information if material ID exists
+    let royaltyFlag = 'NO';
+    let royaltyQuantity = '-';
+    
+    if (material.id && material.id > 0) {
+      try {
+        const materialDetails = await fetchMaterialDetails(material.id);
+        royaltyFlag = materialDetails.royalty;
+        
+        if (royaltyFlag === 'YES') {
+          royaltyQuantity = totalQuantity > 0 ? totalQuantity.toFixed(3) : '0.000';
+        }
+      } catch (error) {
+        console.error(`Error fetching royalty for material ${material.name}:`, error);
+      }
+    }
+
+    summary.push({
+      srNo: i + 1,
+      materialName: material.name,
+      totalQuantity: totalQuantity.toFixed(3),
+      royaltyQuantity: royaltyQuantity,
+      unit: material.unit,
+      remarks: '-',
+      royaltyFlag: royaltyFlag,
+      materialId: material.id
+    });
+  }
+  
+  return summary;
+};
+const fetchMaterialDetails = async (materialId) => {
+  if (!jwtToken || !materialId || materialId <= 0) {
+    return { royalty: 'NO' };
+  }
+  
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/materials/${materialId}`, {
+      method: 'GET',
+      headers: {
+        "Authorization": `Bearer ${jwtToken}`,
+        "Accept": "application/json"
+      }
+    });
+    
+    if (response.ok) {
+      const materialDetails = await response.json();
+      return { 
+        royalty: materialDetails?.royalty || 'NO'
+      };
+    } else {
+      return { royalty: 'NO' };
+    }
+  } catch (error) {
+    console.error(`Error fetching material details for ID ${materialId}:`, error);
+    return { royalty: 'NO' };
+  }
+};
+
  
    const loadSignatureData = () => {
     try {
@@ -140,6 +373,7 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
     loadAbstractItems();
     loadSignatureData(); 
     loadMeasurementData(); 
+    loadMaterialSummaryData();
     fetchItems();
   }, []);
   const base64ToArrayBuffer = (base64) => {
@@ -182,10 +416,88 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
   
   setCurrentStep(step);
 };
+const loadMaterialSummaryData = async () => {
+  try {
+    console.log('Loading material summary data...');
+    
+    // Use the existing measurementData to calculate material summary
+    if (measurementData && measurementData.materialTotals) {
+      const materialsArray = Object.entries(measurementData.materialTotals).map(([material, total]) => ({
+        name: material,
+        total: total,
+        unit: 'Unit' // You might want to get this from materialData if available
+      }));
+
+      const summary = {
+        totalMaterials: materialsArray.length,
+        totalQuantity: materialsArray.reduce((sum, mat) => sum + mat.total, 0)
+      };
+
+      setMaterialSummaryData({
+        materials: materialsArray,
+        totals: measurementData.materialTotals,
+        summary
+      });
+
+      console.log('Material summary data loaded:', {
+        materials: materialsArray.length,
+        summary
+      });
+    }
+  } catch (error) {
+    console.error('Error loading material summary data:', error);
+    setMaterialSummaryData({
+      materials: [],
+      totals: {},
+      summary: {}
+    });
+  }
+};
+const generateMaterialSummaryPDFBlob = async () => {
+  try {
+    console.log('Generating material summary PDF...');
+    
+    // Debug the data being passed
+    const summaryData = materialSummaryData.summary || [];
+    console.log('Material summary data for PDF:', {
+      summaryLength: summaryData.length,
+      sampleData: summaryData.slice(0, 2),
+      materialSummaryDataState: materialSummaryData
+    });
+    
+    if (!summaryData || summaryData.length === 0) {
+      console.warn('No material summary data available, check data loading');
+      // Still generate PDF but with empty message
+    }
+    
+    const materialSummaryPDF = (
+      <MaterialSummaryPDF
+        workName={workName || workInfo.nameOfWork || 'Material Summary'}
+        materialSummary={summaryData} // This should be the array from calculateMaterialSummary
+        signatures={signatures}
+        ssrYear={workInfo.ssr || ''}
+        loadingRoyalty={false}
+        loadingMts={false}
+      />
+    );
+
+    const blob = await pdf(materialSummaryPDF).toBlob();
+    console.log(`Material summary PDF generated: ${blob.size} bytes`);
+    
+    if (!blob || blob.size === 0) {
+      throw new Error('Generated material summary PDF is empty');
+    }
+    
+    return blob;
+  } catch (error) {
+    console.error('Error generating material summary PDF:', error);
+    throw new Error(`Material summary PDF generation failed: ${error.message}`);
+  }
+};
 const fetchItemDetails = async (item) => {
   if (!jwtToken) {
     console.error('No auth token available');
-    return { itemProperties: [] };
+    return { itemProperties: [], consumptionMaterials: [] };
   }
 
   try {
@@ -200,16 +512,59 @@ const fetchItemDetails = async (item) => {
       }
     );
 
+    let itemProperties = [];
     if (propertiesResponse.ok) {
       const properties = await propertiesResponse.json();
-      return { itemProperties: Array.isArray(properties) ? properties : [] };
-    } else {
-      // If no properties exist, try to create them from consumption materials
-      return await createPropertiesFromConsumption(item);
+      itemProperties = Array.isArray(properties) ? properties : [];
     }
+
+    // Get consumption materials from cache or API
+    let consumptionMaterials = getConsumptionMaterialsFromCache(item.itemNo);
+    
+    return { 
+      itemProperties,
+      consumptionMaterials: consumptionMaterials || []
+    };
   } catch (error) {
     console.error(`Error fetching item details for ${item.id}:`, error);
-    return { itemProperties: [] };
+    return { itemProperties: [], consumptionMaterials: [] };
+  }
+};
+const getConsumptionMaterialsFromCache = (itemNo) => {
+  try {
+    const cacheKey = 'consumptionMaterialsCache';
+    const cache = localStorage.getItem(cacheKey);
+    
+    if (!cache) return null;
+    
+    const parsedCache = JSON.parse(cache);
+    if (parsedCache[itemNo]) {
+      return parsedCache[itemNo].consumptionMaterials;
+    }
+    
+    return null;
+  } catch (error) {
+    console.error('Error getting consumption materials from cache:', error);
+    return null;
+  }
+};
+const fetchMtsForItem = async (itemId) => {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/txn-items-mts/ByItemId/${itemId}`, {
+      method: "GET",
+      headers: {
+        "Authorization": `Bearer ${jwtToken}`,
+        "Content-Type": "application/json"
+      }
+    });
+    
+    if (!response.ok) return [];
+    
+    const mtsData = await response.json();
+    return mtsData;
+  } catch (error) {
+    console.error(`Error fetching MTS for item ${itemId}:`, error);
+    return [];
   }
 };
 // Function to fetch MTS data for all items
@@ -581,6 +936,13 @@ const extractEssentialData = (key, value) => {
         // Skip heavy materialData object
         materialData: {}
       };
+       case 'materialSummaryData':
+      return {
+        materials: value.materials ? value.materials.slice(0, 100) : [],
+        totals: value.totals || {},
+        summary: value.summary || {}
+      };
+       
     
     case 'abstractItems':
       return Array.isArray(value) ? value.slice(0, 50) : value; // Limit array size
@@ -843,6 +1205,48 @@ const triggerDownload = (blob, fileName) => {
     throw error;
   }
 };
+const fetchSubworkNamesForPDF = async (subworkIds) => {
+  if (!jwtToken || !subworkIds.length) {
+    return {};
+  }
+
+  try {
+    console.log('Fetching subwork names for PDF:', subworkIds);
+    
+    const subworkNames = {};
+    
+    // Fetch each subwork's details
+    const subworkPromises = subworkIds.map(async (subworkId) => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/subwork/${subworkId}`, {
+          headers: {
+            "Authorization": `Bearer ${jwtToken}`,
+            "Accept": "*/*"
+          }
+        });
+
+        if (response.ok) {
+          const subworkData = await response.json();
+          const subwork = Array.isArray(subworkData) ? subworkData[0] : subworkData;
+          subworkNames[subworkId] = subwork?.subworkName || `SubWork ${subworkId}`;
+        } else {
+          subworkNames[subworkId] = `SubWork ${subworkId}`;
+        }
+      } catch (error) {
+        console.error(`Error fetching subwork ${subworkId}:`, error);
+        subworkNames[subworkId] = `SubWork ${subworkId}`;
+      }
+    });
+
+    await Promise.all(subworkPromises);
+    console.log('Fetched subwork names for PDF:', subworkNames);
+    return subworkNames;
+    
+  } catch (error) {
+    console.error('Error fetching subwork names for PDF:', error);
+    return {};
+  }
+};
 
 const generateAbstractPDFBlob = async () => {
   try {
@@ -850,42 +1254,86 @@ const generateAbstractPDFBlob = async () => {
     const auxiliaryWorks = loadAuxiliaryWorks();
     const gstPercentage = loadGstPercentage();
     
-    // Prepare items data from abstractItems
-    const pdfItems = abstractItems.map((item, index) => ({
-      srNo: index + 1,
-      description: item.descriptionOfItem || item.description || 'No description',
-      itemNo: item.itemNo || item.itemNumber || 'N/A',
-      quantity: item.quantity || 0,
-      rate: item.completedRate || item.rate || 0,
-      unit: item.smallUnit || 'Nos', // Updated to use smallUnit as requested
-      amount: (item.quantity || 0) * (item.completedRate || item.rate || 0)
-    }));
-
-    // Calculate totals
-    const calculateTotals = () => {
-      const itemsTotal = pdfItems.reduce((sum, item) => sum + item.amount, 0);
+    // Get subwork IDs from abstractItems and fetch their names
+    const subworkIds = [...new Set(
+      abstractItems
+        .map(item => item.fkSubworkId)
+        .filter(id => id !== undefined && id !== null)
+    )];
+    
+    console.log('Found subwork IDs for PDF:', subworkIds);
+    
+    // Fetch subwork names
+    const subworkNames = await fetchSubworkNamesForPDF(subworkIds);
+    
+    // Group items by subwork
+    const groupedItems = {};
+    abstractItems.forEach(item => {
+      const subworkId = item.fkSubworkId || 'unknown';
+      const subworkName = subworkNames[subworkId] || `SubWork ${subworkId}`;
       
-      const processedAuxWorks = auxiliaryWorks.map(aux => ({
+      if (!groupedItems[subworkId]) {
+        groupedItems[subworkId] = {
+          name: subworkName,
+          items: []
+        };
+      }
+      groupedItems[subworkId].items.push(item);
+    });
+
+    // Create flat array with subwork info for PDF
+    const pdfItems = [];
+    let serialNumber = 1;
+    
+    Object.entries(groupedItems).forEach(([subworkId, subworkData]) => {
+      // Add subwork header
+      pdfItems.push({
+        isSubworkHeader: true,
+        subworkName: subworkData.name,
+        itemCount: subworkData.items.length
+      });
+      
+      // Add items for this subwork
+      subworkData.items.forEach(item => {
+        pdfItems.push({
+          isSubworkHeader: false,
+          srNo: serialNumber++,
+          description: item.descriptionOfItem || item.description || 'No description',
+          itemNo: item.itemNo || item.itemNumber || 'N/A',
+          quantity: item.quantity || 0,
+          rate: item.completedRate || item.rate || 0,
+          unit: item.smallUnit || 'Nos',
+          amount: (item.quantity || 0) * (item.completedRate || item.rate || 0)
+        });
+      });
+    });
+
+    // Calculate totals (only from non-header items)
+    const calculateTotals = () => {
+  const itemsTotal = pdfItems
+    .filter(item => !item.isSubworkHeader)
+    .reduce((sum, item) => sum + item.amount, 0);
+  
+  // Process auxiliary works - keep original amounts for fixed amounts
+  const processedAuxWorks = auxiliaryWorks.map(aux => ({
         ...aux,
         amount: aux.isPercentage ? (itemsTotal * aux.percentage) / 100 : aux.amount
       }));
-      
-      const auxTotal = processedAuxWorks.reduce((sum, aux) => sum + aux.amount, 0);
-      const subtotal = itemsTotal + auxTotal;
-      const gstAmount = (subtotal * gstPercentage) / 100;
-      const grandTotal = subtotal + gstAmount;
-      
-      return {
-        itemsTotal,
-        auxTotal,
-        subtotal,
-        gstAmount,
-        grandTotal,
-        processedAuxWorks
-      };
-    };
-
-    // Helper function to format currency properly
+  const auxTotal = processedAuxWorks.reduce((sum, aux) => sum + aux.amount, 0);
+  const subtotal = itemsTotal + auxTotal;
+  const gstAmount = (subtotal * gstPercentage) / 100;
+  const grandTotal = subtotal + gstAmount;
+  
+  return {
+    itemsTotal,
+    auxTotal,
+    subtotal,
+    gstAmount,
+    grandTotal,
+    processedAuxWorks
+  };
+};
+     // Helper function to format currency properly
     const formatCurrency = (amount) => {
       const formattedAmount = amount.toLocaleString('en-IN', { 
         minimumFractionDigits: 2,
@@ -898,7 +1346,7 @@ const generateAbstractPDFBlob = async () => {
     const formatPercentage = (percentage) => {
       return parseFloat(percentage).toFixed(2);
     };
-
+    
     const totals = calculateTotals();
     const { nameOfWork, workOrderId, revisionNumber } = workInfo;
     
@@ -983,53 +1431,79 @@ const generateAbstractPDFBlob = async () => {
             </View>
             
             {/* Table Body */}
-            {pdfItems.map((item, index) => (
-              <View key={index} style={{ 
-                flexDirection: 'row', 
-                borderBottom: '1pt solid #000' 
-              }}>
-                <Text style={{ 
-                  width: '6%', 
-                  padding: 4, 
-                  textAlign: 'center', 
-                  borderRight: '1pt solid #000' 
-                }}>{item.srNo}</Text>
-                <Text style={{ 
-                  width: '32%', 
-                  padding: 4, 
-                  borderRight: '1pt solid #000' 
-                }}>{item.description}</Text>
-                <Text style={{ 
-                  width: '10%', 
-                  padding: 4, 
-                  textAlign: 'center', 
-                  borderRight: '1pt solid #000' 
-                }}>{item.itemNo}</Text>
-                <Text style={{ 
-                  width: '9%', 
-                  padding: 4, 
-                  textAlign: 'right', 
-                  borderRight: '1pt solid #000' 
-                }}>{parseFloat(item.quantity).toFixed(2)}</Text>
-                <Text style={{ 
-                  width: '11%', 
-                  padding: 4, 
-                  textAlign: 'right', 
-                  borderRight: '1pt solid #000' 
-                }}>{parseFloat(item.rate).toFixed(2)}</Text>
-                <Text style={{ 
-                  width: '7%', 
-                  padding: 4, 
-                  textAlign: 'center', 
-                  borderRight: '1pt solid #000' 
-                }}>{item.unit}</Text>
-                <Text style={{ 
-                  width: '25%', 
-                  padding: 4, 
-                  textAlign: 'right' 
-                }}>{formatCurrency(item.amount)}</Text>
-              </View>
-            ))}
+            
+            {pdfItems.map((item, index) => {
+              if (item.isSubworkHeader) {
+                // Subwork Header Row
+                return (
+                  <View key={`subwork-${index}`} style={{ 
+                    flexDirection: 'row', 
+                   
+                     backgroundColor: '#e5e7eb' ,
+                    borderBottom: '1pt solid #000' 
+                  }}>
+                    <Text style={{ 
+                      width: '100%', 
+                      padding: 6, 
+                      textAlign: 'left',
+                      fontWeight: 'bold',
+                      fontSize: 11
+                    }}>
+                      SubWork: {item.subworkName} 
+                    </Text>
+                  </View>
+                );
+              } else {
+                // Regular Item Row
+                return (
+                  <View key={index} style={{ 
+                    flexDirection: 'row', 
+                    borderBottom: '1pt solid #000' 
+                  }}>
+                    <Text style={{ 
+                      width: '6%', 
+                      padding: 4, 
+                      textAlign: 'center', 
+                      borderRight: '1pt solid #000' 
+                    }}>{item.srNo}</Text>
+                    <Text style={{ 
+                      width: '32%', 
+                      padding: 4, 
+                      borderRight: '1pt solid #000' 
+                    }}>{item.description}</Text>
+                    <Text style={{ 
+                      width: '10%', 
+                      padding: 4, 
+                      textAlign: 'center', 
+                      borderRight: '1pt solid #000' 
+                    }}>{item.itemNo}</Text>
+                    <Text style={{ 
+                      width: '9%', 
+                      padding: 4, 
+                      textAlign: 'right', 
+                      borderRight: '1pt solid #000' 
+                    }}>{parseFloat(item.quantity).toFixed(2)}</Text>
+                    <Text style={{ 
+                      width: '11%', 
+                      padding: 4, 
+                      textAlign: 'right', 
+                      borderRight: '1pt solid #000' 
+                    }}>{parseFloat(item.rate).toFixed(2)}</Text>
+                    <Text style={{ 
+                      width: '7%', 
+                      padding: 4, 
+                      textAlign: 'center', 
+                      borderRight: '1pt solid #000' 
+                    }}>{item.unit}</Text>
+                    <Text style={{ 
+                      width: '25%', 
+                      padding: 4, 
+                      textAlign: 'right' 
+                    }}>{formatCurrency(item.amount)}</Text>
+                  </View>
+                );
+              }
+            })}
             
             {/* Table Footer */}
             <View style={{ 
@@ -1053,32 +1527,32 @@ const generateAbstractPDFBlob = async () => {
             </View>
             
             {/* Auxiliary Works (B) Title Row and Items - Only show if there are auxiliary works */}
-            {totals.processedAuxWorks.length > 0 && (
-              <>
-                <View style={{ 
-                  flexDirection: 'row', 
-                  backgroundColor: '#f0f9ff', 
-                  borderBottom: '1pt solid #000' 
-                }}>
-                  <Text style={{ 
-                    width: '75%', 
-                    padding: 6, 
-                    textAlign: 'right', 
-                    borderRight: '1pt solid #000',
-                    fontWeight: 'bold',
-                    fontSize: 11
-                  }}>Auxiliary Works (B)</Text>
-                  <Text style={{ 
-                    width: '25%', 
-                    padding: 6, 
-                    textAlign: 'right',
-                    fontWeight: 'bold',
-                    fontSize: 11
-                  }}></Text>
-                </View>
-                
-                {/* Auxiliary Works Items */}
-                {totals.processedAuxWorks.map((aux, index) => (
+           {totals.processedAuxWorks.length > 0 && (
+  <>
+    <View style={{ 
+      flexDirection: 'row', 
+      backgroundColor: '#f0f9ff', 
+      borderBottom: '1pt solid #000' 
+    }}>
+      <Text style={{ 
+        width: '75%', 
+        padding: 6, 
+        textAlign: 'right', 
+        borderRight: '1pt solid #000',
+        fontWeight: 'bold',
+        fontSize: 11
+      }}>Auxiliary Works (B)</Text>
+      <Text style={{ 
+        width: '25%', 
+        padding: 6, 
+        textAlign: 'right',
+        fontWeight: 'bold',
+        fontSize: 11
+      }}></Text>
+    </View>
+    
+    {/* Auxiliary Works Items - Fixed display logic */}
+  {totals.processedAuxWorks.map((aux, index) => (
                   <View key={index} style={{ 
                     flexDirection: 'row', 
                     backgroundColor: '#f9fafb', 
@@ -1099,8 +1573,8 @@ const generateAbstractPDFBlob = async () => {
                     }}>{formatCurrency(aux.amount)}</Text>
                   </View>
                 ))}
-              </>
-            )}
+  </>
+)}
             
             <View style={{ 
               flexDirection: 'row', 
@@ -1354,6 +1828,16 @@ const processImageData = (imageData) => {
   return null;
 };
 
+const calculateTotalQuantity = (measurements) => {
+  if (!measurements || measurements.length === 0) return 0;
+  
+  const total = measurements.reduce((sum, measurement) => {
+    const qty = measurement.quantity || measurement.totalQuantity || measurement.qty || 0;
+    return sum + (parseFloat(qty) || 0);
+  }, 0);
+  
+  return parseFloat(total.toFixed(2));
+};
 
 // 6. Function to merge PDFs
 const mergePDFs = async (pdfBlobs) => {
@@ -1666,7 +2150,7 @@ const generateCombinedPDF = async () => {
     // First, refresh all data to ensure we have the latest items
     await refreshAllData();
     await loadMeasurementData(); // Add this line
-    
+      await loadMaterialSummaryData();
     // Wait a moment for state to update
     await new Promise(resolve => setTimeout(resolve, 500));
     
@@ -1697,7 +2181,7 @@ const generateCombinedPDF = async () => {
     await new Promise(resolve => setTimeout(resolve, 300));
     
     // Validate selections
-     if (!selectedComponents.abstract && !selectedComponents.coverPage && !selectedComponents.componentPage) {
+     if (!selectedComponents.abstract && !selectedComponents.coverPage && !selectedComponents.componentPage  && !selectedComponents.materialPage) {
     toast.error("Please select at least one component to include in the PDF");
       return;
     }
@@ -1780,7 +2264,22 @@ const generateCombinedPDF = async () => {
           throw measurementError;
         }
       }
-
+ if (selectedComponents.materialPage) {
+        console.log('Generating material summary PDF...');
+        try {
+          const materialSummaryBlob = await generateMaterialSummaryPDFBlob();
+          if (materialSummaryBlob && materialSummaryBlob.size > 0) {
+            pdfBlobs.push(materialSummaryBlob);
+            console.log(`Material summary generated (${materialSummaryBlob.size} bytes)`);
+          } else {
+            throw new Error('Material summary blob is empty');
+          }
+        } catch (materialError) {
+          console.error('Material summary generation failed:', materialError);
+          toast.error(`Material summary generation failed: ${materialError.message}`);
+          throw materialError;
+        }
+      }
       // Check if we have any PDFs to work with
       if (pdfBlobs.length === 0) {
         throw new Error('No PDF components were successfully generated');
@@ -1943,7 +2442,7 @@ const generateSimpleCoverPageBlob = async () => {
     console.error('Simple cover page generation failed:', error);
     throw error;
   }
-};
+}; 
 const syncAuxiliaryWorksWithCache = () => {
   try {
     const subRecordCache = localStorage.getItem('subRecordCache');
@@ -2531,6 +3030,10 @@ useEffect(() => {
     if (selectedComponents.componentPage) {
       loadMeasurementData().catch(console.error);
     }
+     
+    if (selectedComponents.materialPage) {
+      loadMaterialSummaryData().catch(console.error);
+    }
   }
 }, [selectedComponents, items, currentStep]);
 
@@ -2748,8 +3251,68 @@ useEffect(() => {
               </div>
             )}
           </div>
-        </div>
+        
 
+          {/*  Material Summary Page Card */}
+          <div 
+            className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
+              selectedComponents.materialPage
+                ? 'border-orange-500 bg-green-50 shadow-lg' 
+                : 'border-gray-200 bg-white hover:border-orange-300 hover:shadow-md'
+            }`}
+            onClick={() => handleComponentToggle('materialPage')}
+          >
+            <div className="p-4 relative">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <div className={`p-2 rounded-md ${selectedComponents.materialPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                    <FileCheck className={`${selectedComponents.materialPage ? 'text-white' : 'text-gray-600'}`} size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-900">Material Summary Page</h3>
+                  </div>
+                </div>
+                <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
+                  selectedComponents.materialPage ? 'bg-orange-500' : 'bg-gray-300'
+                }`}>
+                  {selectedComponents.materialPage && <Check size={14} className="text-white" />}
+                </div>
+              </div>
+            </div>
+            
+            {/* Tooltip */}
+            <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+              <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
+                <div className="space-y-1">
+                  <div className="flex items-center space-x-2">
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <span>Material Summary Details</span>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <span>Component breakdown</span>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                    <span>Technical specifications</span>
+                  </div>
+                </div>
+                {/* Arrow */}
+                <div className="absolute top-full left-1/2 transform -translate-x-1/2">
+                  <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+                </div>
+              </div>
+            </div>
+            
+            {selectedComponents.materialPage && (
+              <div className="absolute top-1 right-1">
+                <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
+                  Selected
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
 
         {/* Preview Sections */}
         <div className="space-y-6">
@@ -2813,7 +3376,7 @@ useEffect(() => {
         <button 
     onClick={() => setShowBankEstimateConfirmDialog(true)} // Show confirmation dialog
     className="group relative bg-gradient-to-r from-orange-600 to-orange-600 text-white py-4 px-8 rounded-xl hover:from-orange-700 hover:to-orange-700 transition-all duration-300 flex items-center justify-center text-base shadow-lg hover:shadow-xl transform hover:-translate-y-1"
-    disabled={loading || (!selectedComponents.coverPage && !selectedComponents.abstract && !selectedComponents.componentPage)}
+    disabled={loading || (!selectedComponents.coverPage && !selectedComponents.abstract && !selectedComponents.componentPage && !selectedComponents.materialPage)}
   >
     <Download className="mr-3 group-hover:animate-bounce" size={20} />
     <span className="font-semibold">Generate Bank Estimate PDF</span>

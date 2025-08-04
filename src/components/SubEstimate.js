@@ -801,9 +801,10 @@ const copySubworkWithItems = async (originalSubwork, newWorkOrderId, newRevision
     console.error(`Error copying subwork ${originalSubwork.subworkName}:`, error);
     throw error;
   }
-};
-const copyItemWithMeasurements = async (originalItem, newSubworkId) => {
+};const copyItemWithMeasurements = async (originalItem, newSubworkId) => {
   try {
+    console.log(`Copying item: ${originalItem.itemNo}`);
+    
     const itemPayload = {
       itemNo: originalItem.itemNo,
       category: originalItem.category,
@@ -811,6 +812,15 @@ const copyItemWithMeasurements = async (originalItem, newSubworkId) => {
       unitId: originalItem.unitId,
       rate: originalItem.rate,
       fkSubworkId: newSubworkId,
+      fkWorkorderId: originalItem.fkWorkorderId,
+      completedRate: originalItem.completedRate || 0,
+      labourRate: originalItem.labourRate || 0,
+      scadaFlag: originalItem.scadaFlag || false,
+      smallUnit: originalItem.smallUnit || "",
+      fullUnit: originalItem.fullUnit || "",
+      additionalSpecification: originalItem.additionalSpecification || "",
+      floorLiftRise: originalItem.floorLiftRise || "Ground floor",
+      detailedItemId: originalItem.detailedItemId,
       createdBy: parseInt(localStorage.getItem("Id") || "92"),
       createdDate: new Date().toISOString(),
       updatedBy: parseInt(localStorage.getItem("Id") || "92"),
@@ -832,15 +842,83 @@ const copyItemWithMeasurements = async (originalItem, newSubworkId) => {
     }
 
     const newItem = await itemResponse.json();
+    console.log(`✓ Created new item with ID: ${newItem.id}`);
     
-    // Copy measurements for the item
-    await copyMeasurementsForItem(originalItem.id, newItem.id);
+    // *** COPY BOTH MEASUREMENTS AND MATERIALS ***
+    await Promise.all([
+      copyMeasurementsForItem(originalItem.id, newItem.id),
+      copyMaterialsForItem(originalItem, newItem)
+    ]);
 
   } catch (error) {
     console.error(`Error copying item ${originalItem.itemNo}:`, error);
     throw error;
   }
 };
+const copyMaterialsForItem = async (originalItem, newItem) => {
+  try {
+    console.log(`Copying materials for item: ${originalItem.itemNo}`);
+    
+    // First, try to fetch existing materials from the original item
+    const existingMaterialsResponse = await fetch(`${API_BASE_URL}/api/txn-item-properties/serchByTxnItemId/${originalItem.id}`, {
+      headers: {
+        "Authorization": `Bearer ${jwtToken}`,
+        "Accept": "application/json"
+      }
+    });
+
+    let materialsCopied = false;
+
+    if (existingMaterialsResponse.ok) {
+      const existingMaterials = await existingMaterialsResponse.json();
+      
+      if (Array.isArray(existingMaterials) && existingMaterials.length > 0) {
+        console.log(`Found ${existingMaterials.length} existing materials to copy`);
+        
+        // Copy existing materials
+        for (const material of existingMaterials) {
+          const materialPayload = {
+            txnItemId: newItem.id,
+            material: material.material,
+            materialConstant: material.materialConstant,
+            materialUnit: material.materialUnit || "Unit"
+          };
+
+          await fetch(`${API_BASE_URL}/api/txn-item-properties`, {
+            method: 'POST',
+            headers: {
+              "Authorization": `Bearer ${jwtToken}`,
+              "Accept": "application/json",
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify(materialPayload)
+          });
+        }
+        
+        materialsCopied = true;
+        console.log(`✓ Successfully copied ${existingMaterials.length} materials`);
+      }
+    }
+
+    // If no existing materials were found or copied, create new ones from consumption materials
+    if (!materialsCopied) {
+      console.log(`No existing materials found, creating new materials for item: ${originalItem.itemNo}`);
+      
+      const materialCreationResult = await createMaterialsForItem(newItem.id, originalItem);
+      
+      if (materialCreationResult.success) {
+        console.log(`✓ Created ${materialCreationResult.successfulCreations} new materials from consumption data`);
+      } else {
+        console.log(`⚠️ No materials created: ${materialCreationResult.reason || 'Unknown reason'}`);
+      }
+    }
+
+  } catch (error) {
+    console.error(`Error copying materials for item ${originalItem.itemNo}:`, error);
+    // Don't throw error for materials - continue with other items
+  }
+};
+
 const copyMeasurementsForItem = async (originalItemId, newItemId) => {
   try {
     // Fetch original measurements
@@ -1629,6 +1707,7 @@ const viewItemDetails = async (item) => {
     let combinedDetails = { ...item };
     let detailedItemId = null;
     
+    let cachedConsumptionMaterials = getConsumptionMaterialsFromCache(item.itemNo);
     // Parallel API calls for better performance
     const apiCalls = [];
     
@@ -1671,9 +1750,13 @@ const viewItemDetails = async (item) => {
           referenceNo: detailedItem.referenceNo || "N/A",
           detailedItemId: detailedItemId
         };
+        if (!cachedConsumptionMaterials) {
+          cachedConsumptionMaterials = getConsumptionMaterialsFromCache(item.itemNo, detailedItemId);
+        }
         
         // Add consumption materials API call with correct URL format
-        if (detailedItemId) {
+         if (!cachedConsumptionMaterials && detailedItemId) {
+          console.log("Fetching fresh consumption materials from API");
           apiCalls.push(
             fetch(`${API_BASE_URL}/api/master/consumptionMaterialAndRoad/getDetailedItemId?detailedItemId=${detailedItemId}`, {
               headers: {
@@ -1682,7 +1765,9 @@ const viewItemDetails = async (item) => {
               }
             }).then(response => ({ type: 'materials', response }))
           );
-        }
+        }} else if (cachedConsumptionMaterials) {
+          console.log("Using cached consumption materials:", cachedConsumptionMaterials.length);
+        
       } else {
         console.warn(`No detailed item found for itemNo: ${item.itemNo}`);
       }
@@ -1705,11 +1790,13 @@ const viewItemDetails = async (item) => {
     
     // Process API results
     let existingProperties = [];
-    let consumptionMaterials = [];
+        let consumptionMaterials = cachedConsumptionMaterials || [];
+   
     
     for (const result of results) {
       if (result.status === 'fulfilled') {
-        const { type, response } = result.value;
+
+         const { type, response, detailedItemId: apiDetailedItemId } = result.value;
         
         try {
           if (response.ok) {
@@ -1722,8 +1809,18 @@ const viewItemDetails = async (item) => {
                 break;
                 
               case 'materials':
-                console.log("Consumption materials data:", data);
-                consumptionMaterials = Array.isArray(data) ? data : [];
+                console.log("Fresh consumption materials data:", data);
+                const freshMaterials = Array.isArray(data) ? data : [];
+                const validMaterials = freshMaterials.filter(mat => 
+                  mat.materialName && mat.fkMaterialId && mat.fkMaterialId > 0
+                );
+                
+                if (validMaterials.length > 0) {
+                  consumptionMaterials = validMaterials;
+                  // Cache the fresh data
+                  storeConsumptionMaterialsInCache(item.itemNo, apiDetailedItemId, validMaterials);
+                  console.log("✓ Cached fresh consumption materials");
+                }
                 break;
                 
               case 'properties':
@@ -1930,6 +2027,55 @@ const viewItemDetails = async (item) => {
     toast.error(`Failed to load item details: ${error.message}`);
   } finally {
     setIsLoading(false);
+  }
+};
+const preloadConsumptionMaterials = async () => {
+  try {
+    console.log("Preloading consumption materials for better performance...");
+    
+    if (typeof itemOptions !== 'undefined' && Array.isArray(itemOptions)) {
+      const itemsToPreload = itemOptions.filter(item => item.detailedItemId && !getConsumptionMaterialsFromCache(item.ssrItemId));
+      
+      console.log(`Preloading ${itemsToPreload.length} items`);
+      
+      // Process in batches to avoid overwhelming the server
+      const batchSize = 10;
+      for (let i = 0; i < itemsToPreload.length; i += batchSize) {
+        const batch = itemsToPreload.slice(i, i + batchSize);
+        
+        const promises = batch.map(async (item) => {
+          try {
+            const response = await fetch(`${API_BASE_URL}/api/master/consumptionMaterialAndRoad/getDetailedItemId?detailedItemId=${item.detailedItemId}`, {
+              headers: {
+                "Authorization": `Bearer ${jwtToken}`,
+                "Accept": "*/*"
+              }
+            });
+            
+            if (response.ok) {
+              const materials = await response.json();
+              if (Array.isArray(materials) && materials.length > 0) {
+                storeConsumptionMaterialsInCache(item.ssrItemId, item.detailedItemId, materials);
+              }
+            }
+          } catch (error) {
+            console.warn(`Failed to preload materials for ${item.ssrItemId}:`, error);
+          }
+        });
+        
+        await Promise.allSettled(promises);
+        
+        // Small delay between batches
+        if (i + batchSize < itemsToPreload.length) {
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+      }
+      
+      console.log("✓ Consumption materials preloading completed");
+      getConsumptionMaterialsCacheStats();
+    }
+  } catch (error) {
+    console.error("Error preloading consumption materials:", error);
   }
 };
 // Add these functions inside your SubEstimateForm component, after your existing state declarations
@@ -2672,8 +2818,8 @@ const fetchMeasurementsForItem = async (itemId) => {
     return [];
   }
 };
-  // Save item
-  const saveItem = async (isManualSave = false) => {
+  // Save item// *** UPDATED SAVE ITEM FUNCTION WITH ENHANCED AUTOMATIC MATERIAL CREATION ***
+const saveItem = async (isManualSave = false) => {
   // Prevent multiple saves from running simultaneously
   if (isItemLoading) {
     console.log('Save already in progress, skipping...');
@@ -2846,10 +2992,84 @@ const fetchMeasurementsForItem = async (itemId) => {
       }
     }
 
-    // *** NEW: CREATE MATERIALS AUTOMATICALLY AFTER SUCCESSFUL SAVE ***
+    // *** AUTOMATIC MATERIAL CREATION FOR NEW ITEMS ***
     if (savedItemId && isNewItem) {
-      console.log('Creating materials for newly saved item:', savedItemId);
-      await createMaterialsForItem(savedItemId, savedItem);
+      console.log('\n=== AUTOMATIC MATERIAL CREATION FOR NEW ITEM ===');
+      console.log(`Item ID: ${savedItemId}, Item No: ${savedItem.itemNo}`);
+      
+      // Update loading toast to show material creation progress
+      if (loadingToast) {
+        toast.dismiss(loadingToast);
+      }
+      const materialLoadingToast = isManualSave ? toast.loading('Creating materials automatically...') : null;
+      
+      try {
+        // Call the material creation function
+        const materialCreationResult = await createMaterialsForItem(savedItemId, savedItem);
+        
+        if (materialLoadingToast) {
+          toast.dismiss(materialLoadingToast);
+        }
+        
+        // Show detailed result based on material creation outcome
+        if (materialCreationResult.success) {
+          const cacheStatus = materialCreationResult.usedCache ? 'from cache' : 'from API';
+          const message = `Item added successfully! Created ${materialCreationResult.successfulCreations} materials ${cacheStatus}.`;
+          
+          if (isManualSave) {
+            toast.success(message, {
+              icon: '✅',
+              duration: 4000
+            });
+          }
+          
+          console.log(`✓ Automatic material creation completed: ${materialCreationResult.successfulCreations}/${materialCreationResult.totalMaterials} successful`);
+          
+          // Log cache usage for debugging
+          if (materialCreationResult.usedCache) {
+            console.log('✓ Materials were loaded from cache - faster processing');
+          } else {
+            console.log('✓ Materials were fetched from API and cached for future use');
+          }
+          
+          if (materialCreationResult.failedCreations > 0) {
+            console.warn(`⚠️ Some materials failed to create: ${materialCreationResult.failedCreations} failures`);
+            if (isManualSave) {
+              toast.warning(`${materialCreationResult.failedCreations} materials failed to create`, {
+                duration: 3000
+              });
+            }
+          }
+        } else {
+          const errorMsg = materialCreationResult.reason || materialCreationResult.error || 'Unknown error';
+          console.warn(`⚠️ Automatic material creation failed: ${errorMsg}`);
+          
+          if (isManualSave) {
+            if (errorMsg === 'No consumption materials available') {
+              toast.info('Item added successfully. No materials found for this item.', {
+                duration: 3000
+              });
+            } else {
+              toast.warning(`Item added but automatic material creation failed: ${errorMsg}`, {
+                duration: 4000
+              });
+            }
+          }
+        }
+        
+      } catch (materialError) {
+        console.error('Error during automatic material creation:', materialError);
+        
+        if (materialLoadingToast) {
+          toast.dismiss(materialLoadingToast);
+        }
+        
+        if (isManualSave) {
+          toast.warning(`Item added but automatic material creation failed: ${materialError.message}`, {
+            duration: 4000
+          });
+        }
+      }
     }
 
     // *** AUTO-EXPAND MEASUREMENTS FOR NEW ITEMS ***
@@ -2879,12 +3099,12 @@ const fetchMeasurementsForItem = async (itemId) => {
       setCurrentSubworkId(subworkId);
     }, 100);
 
-    if (loadingToast) {
-      toast.dismiss(loadingToast);
-    }
-    
-    if (isManualSave) {
-      toast.success(`Item ${editingItemId ? "updated" : "added"} successfully!`, {
+    // Show success message for updates (new items already handled above with materials)
+    if (isManualSave && editingItemId) {
+      if (loadingToast) {
+        toast.dismiss(loadingToast);
+      }
+      toast.success('Item updated successfully!', {
         icon: '✅'
       });
     }
@@ -2919,60 +3139,272 @@ const fetchMeasurementsForItem = async (itemId) => {
     setIsItemLoading(false);
   }
 };
+const getConsumptionMaterialsFromCache = (itemNo, detailedItemId = null) => {
+  try {
+    const cacheKey = 'consumptionMaterialsCache';
+    const cache = localStorage.getItem(cacheKey);
+    
+    if (!cache) {
+      return null;
+    }
+    
+    const parsedCache = JSON.parse(cache);
+    
+    // Try to find by itemNo first
+    if (parsedCache[itemNo]) {
+      console.log(`✓ Found cached consumption materials for itemNo: ${itemNo}`);
+      return parsedCache[itemNo].consumptionMaterials;
+    }
+    
+    // Try to find by detailedItemId
+    if (detailedItemId && parsedCache[`detailed_${detailedItemId}`]) {
+      console.log(`✓ Found cached consumption materials for detailedItemId: ${detailedItemId}`);
+      return parsedCache[`detailed_${detailedItemId}`].consumptionMaterials;
+    }
+    
+    console.log(`No cached consumption materials found for ${itemNo}/${detailedItemId}`);
+    return null;
+    
+  } catch (error) {
+    console.error('Error getting consumption materials from cache:', error);
+    return null;
+  }
+};
 
+// Function to get material ID from mapping cache
+const getMaterialIdFromCache = (materialName) => {
+  try {
+    const mappingCacheKey = 'materialIdMappingCache';
+    const cache = localStorage.getItem(mappingCacheKey);
+    
+    if (!cache) {
+      return null;
+    }
+    
+    const parsedCache = JSON.parse(cache);
+    const materialKey = materialName.trim().toUpperCase();
+    
+    if (parsedCache[materialKey]) {
+      console.log(`✓ Found cached material ID for ${materialName}: ${parsedCache[materialKey].fkMaterialId}`);
+      return parsedCache[materialKey];
+    }
+    
+    return null;
+    
+  } catch (error) {
+    console.error('Error getting material ID from cache:', error);
+    return null;
+  }
+};
+
+// Function to clear consumption materials cache (call this when needed)
+const clearConsumptionMaterialsCache = () => {
+  try {
+    localStorage.removeItem('consumptionMaterialsCache');
+    localStorage.removeItem('materialIdMappingCache');
+    console.log('✓ Cleared consumption materials cache');
+  } catch (error) {
+    console.error('Error clearing consumption materials cache:', error);
+  }
+};
+const updateMaterialIdMappingCache = (consumptionMaterials) => {
+  try {
+    const mappingCacheKey = 'materialIdMappingCache';
+    let mappingCache = {};
+    
+    // Get existing mapping cache
+    const existingMapping = localStorage.getItem(mappingCacheKey);
+    if (existingMapping) {
+      mappingCache = JSON.parse(existingMapping);
+    }
+    
+    // Add new mappings
+    consumptionMaterials.forEach(material => {
+      if (material.materialName && material.fkMaterialId && material.fkMaterialId > 0) {
+        const materialKey = material.materialName.trim().toUpperCase();
+        mappingCache[materialKey] = {
+          fkMaterialId: material.fkMaterialId,
+          materialName: material.materialName,
+          materialUnit: material.materialUnit,
+          constant: material.constant,
+          lastUpdated: Date.now()
+        };
+      }
+    });
+    
+    localStorage.setItem(mappingCacheKey, JSON.stringify(mappingCache));
+    console.log(`✓ Updated material ID mapping cache with ${consumptionMaterials.length} materials`);
+    
+  } catch (error) {
+    console.error('Error updating material ID mapping cache:', error);
+  }
+};
+// Function to get cache statistics
+const getConsumptionMaterialsCacheStats = () => {
+  try {
+    const cacheKey = 'consumptionMaterialsCache';
+    const mappingCacheKey = 'materialIdMappingCache';
+    
+    const cache = localStorage.getItem(cacheKey);
+    const mappingCache = localStorage.getItem(mappingCacheKey);
+    
+    const stats = {
+      itemsCached: 0,
+      materialMappings: 0,
+      cacheSize: 0,
+      mappingCacheSize: 0
+    };
+    
+    if (cache) {
+      const parsedCache = JSON.parse(cache);
+      stats.itemsCached = Object.keys(parsedCache).length;
+      stats.cacheSize = cache.length;
+    }
+    
+    if (mappingCache) {
+      const parsedMappingCache = JSON.parse(mappingCache);
+      stats.materialMappings = Object.keys(parsedMappingCache).length;
+      stats.mappingCacheSize = mappingCache.length;
+    }
+    
+    console.log('Cache statistics:', stats);
+    return stats;
+    
+  } catch (error) {
+    console.error('Error getting cache statistics:', error);
+    return null;
+  }
+};
+const storeConsumptionMaterialsInCache = (itemNo, detailedItemId, consumptionMaterials) => {
+  try {
+    const cacheKey = 'consumptionMaterialsCache';
+    let cache = {};
+    
+    // Try to get existing cache
+    const existingCache = localStorage.getItem(cacheKey);
+    if (existingCache) {
+      cache = JSON.parse(existingCache);
+    }
+    
+    // Store by both itemNo and detailedItemId for flexible lookup
+    const materialData = {
+      itemNo,
+      detailedItemId,
+      consumptionMaterials: Array.isArray(consumptionMaterials) ? consumptionMaterials : [],
+      timestamp: Date.now(),
+      version: '1.0'
+    };
+    
+    cache[itemNo] = materialData;
+    if (detailedItemId) {
+      cache[`detailed_${detailedItemId}`] = materialData;
+    }
+    
+    localStorage.setItem(cacheKey, JSON.stringify(cache));
+    console.log(`✓ Cached consumption materials for ${itemNo}:`, consumptionMaterials.length, 'materials');
+    
+    // Also create a material name to fkMaterialId mapping cache
+    updateMaterialIdMappingCache(consumptionMaterials);
+    
+  } catch (error) {
+    console.error('Error storing consumption materials in cache:', error);
+  }
+};
 // *** NEW HELPER FUNCTION: Create materials for an item ***
 const createMaterialsForItem = async (itemId, itemData) => {
   try {
     console.log('Starting material creation for item:', itemId);
 
-    // Find detailed item from master data
     let detailedItemId = null;
     let consumptionMaterials = [];
 
-    try {
-      const detailedItem = itemOptions.find(opt => opt.ssrItemId === itemData.itemNo);
+    // First, try to get from cache
+    console.log(`Checking cache for consumption materials for item: ${itemData.itemNo}`);
+    const cachedMaterials = getConsumptionMaterialsFromCache(itemData.itemNo);
+    
+    if (cachedMaterials && cachedMaterials.length > 0) {
+      console.log(`✓ Found ${cachedMaterials.length} cached consumption materials for ${itemData.itemNo}`);
+      consumptionMaterials = cachedMaterials;
+    } else {
+      console.log(`No cached materials found for ${itemData.itemNo}, fetching from API...`);
       
-      if (detailedItem) {
-        console.log("Found detailed master item:", detailedItem);
-        detailedItemId = detailedItem.detailedItemId;
+      try {
+        const detailedItem = itemOptions.find(opt => opt.ssrItemId === itemData.itemNo);
         
-        // Store page number in localStorage when found
-        if (detailedItem.pageNo) {
-          storePageNumberForItem(itemData.itemNo, detailedItem.pageNo);
-        }
-        
-        // Fetch consumption materials if we have detailedItemId
-        if (detailedItemId) {
-          const materialsResponse = await fetch(
-            `${API_BASE_URL}/api/master/consumptionMaterialAndRoad/getDetailedItemId?detailedItemId=${detailedItemId}`, 
-            {
-              headers: {
-                "Authorization": `Bearer ${jwtToken}`,
-                "Accept": "*/*"
-              }
-            }
-          );
+        if (detailedItem) {
+          console.log("Found detailed master item:", detailedItem);
+          detailedItemId = detailedItem.detailedItemId;
           
-          if (materialsResponse.ok) {
-            const materialsData = await materialsResponse.json();
-            consumptionMaterials = Array.isArray(materialsData) ? materialsData : [];
-            console.log("Found consumption materials:", consumptionMaterials.length);
-          } else {
-            console.warn("Failed to fetch consumption materials:", materialsResponse.status);
+          // Store page number in localStorage when found
+          if (detailedItem.pageNo) {
+            storePageNumberForItem(itemData.itemNo, detailedItem.pageNo);
           }
+          
+          // Fetch consumption materials if we have detailedItemId
+          if (detailedItemId) {
+            console.log(`Fetching consumption materials from API for detailedItemId: ${detailedItemId}`);
+            const materialsResponse = await fetch(
+              `${API_BASE_URL}/api/master/consumptionMaterialAndRoad/getDetailedItemId?detailedItemId=${detailedItemId}`, 
+              {
+                headers: {
+                  "Authorization": `Bearer ${jwtToken}`,
+                  "Accept": "*/*"
+                }
+              }
+            );
+            
+            if (materialsResponse.ok) {
+              const materialsData = await materialsResponse.json();
+              const rawMaterials = Array.isArray(materialsData) ? materialsData : [];
+              
+              // Filter and validate materials
+              const validMaterials = rawMaterials.filter(material => {
+                const isValid = material.materialName && 
+                               material.fkMaterialId && 
+                               material.fkMaterialId > 0 &&
+                               material.constant !== null && 
+                               material.constant !== undefined;
+                
+                if (!isValid) {
+                  console.warn(`Invalid material data filtered out:`, material);
+                }
+                return isValid;
+              });
+              
+              if (validMaterials.length > 0) {
+                consumptionMaterials = validMaterials;
+                
+                // *** CACHE THE FETCHED MATERIALS ***
+                console.log(`✓ Caching ${validMaterials.length} valid consumption materials for ${itemData.itemNo}`);
+                storeConsumptionMaterialsInCache(itemData.itemNo, detailedItemId, validMaterials);
+                
+                console.log("Cached materials details:");
+                validMaterials.forEach((mat, idx) => {
+                  console.log(`  ${idx + 1}. ${mat.materialName} (fkMaterialId: ${mat.fkMaterialId}, constant: ${mat.constant})`);
+                });
+              } else {
+                console.warn(`No valid consumption materials found for ${itemData.itemNo}`);
+                console.log("Raw materials received:", rawMaterials);
+              }
+            } else {
+              console.warn("Failed to fetch consumption materials:", materialsResponse.status, materialsResponse.statusText);
+            }
+          } else {
+            console.warn(`No detailedItemId found for ${itemData.itemNo}`);
+          }
+        } else {
+          console.warn(`No detailed item found for itemNo: ${itemData.itemNo}`);
+          return; // Exit early if no detailed item found
         }
-      } else {
-        console.warn(`No detailed item found for itemNo: ${itemData.itemNo}`);
-        return; // Exit early if no detailed item found
+      } catch (detailError) {
+        console.warn("Error finding detailed item:", detailError);
+        return; // Exit early on error
       }
-    } catch (detailError) {
-      console.warn("Error finding detailed item:", detailError);
-      return; // Exit early on error
     }
 
     // Create transaction item properties from consumption materials
     if (consumptionMaterials.length > 0) {
-      console.log("Creating transaction item properties from consumption materials...");
+      console.log(`Creating ${consumptionMaterials.length} transaction item properties from consumption materials...`);
       
       const propertyCreationPromises = consumptionMaterials.map(async (material, index) => {
         // Validate material data before creating property
@@ -2988,7 +3420,7 @@ const createMaterialsForItem = async (itemId, itemData) => {
           materialUnit: material.materialUnit ? material.materialUnit.trim() : "Unit"
         };
         
-        console.log(`Creating property ${index + 1}:`, propertyData);
+        console.log(`Creating property ${index + 1}/${consumptionMaterials.length}:`, propertyData);
         
         try {
           const createResponse = await fetch(`${API_BASE_URL}/api/txn-item-properties`, {
@@ -3003,7 +3435,7 @@ const createMaterialsForItem = async (itemId, itemData) => {
           
           if (createResponse.ok) {
             const createdProperty = await createResponse.json();
-            console.log(`Successfully created property ${index + 1}:`, createdProperty);
+            console.log(`✓ Successfully created property ${index + 1}:`, createdProperty);
             return createdProperty;
           } else {
             // Get detailed error information
@@ -3015,7 +3447,7 @@ const createMaterialsForItem = async (itemId, itemData) => {
               errorDetails = await createResponse.text() || createResponse.statusText;
             }
             
-            console.error(`Failed to create property for material ${material.materialName}:`, {
+            console.error(`✗ Failed to create property for material ${material.materialName}:`, {
               status: createResponse.status,
               statusText: createResponse.statusText,
               errorDetails: errorDetails,
@@ -3030,7 +3462,7 @@ const createMaterialsForItem = async (itemId, itemData) => {
             };
           }
         } catch (createError) {
-          console.error(`Network error creating property for material ${material.materialName}:`, createError);
+          console.error(`✗ Network error creating property for material ${material.materialName}:`, createError);
           return {
             error: true,
             material: material.materialName,
@@ -3040,6 +3472,8 @@ const createMaterialsForItem = async (itemId, itemData) => {
         }
       });
       
+      // Execute all property creation requests
+      console.log("Executing property creation requests...");
       const createdPropertiesResults = await Promise.allSettled(propertyCreationPromises);
       const successfulProperties = [];
       const failedProperties = [];
@@ -3064,26 +3498,76 @@ const createMaterialsForItem = async (itemId, itemData) => {
         }
       });
       
-      // Log results
+      // *** ENHANCED RESULT LOGGING ***
+      console.log('\n=== MATERIAL PROPERTY CREATION RESULTS ===');
+      console.log(`Total materials processed: ${consumptionMaterials.length}`);
+      console.log(`Successful creations: ${successfulProperties.length}`);
+      console.log(`Failed creations: ${failedProperties.length}`);
+      
       if (successfulProperties.length > 0) {
-        console.log(`Successfully created ${successfulProperties.length} material properties for item ${itemId}`);
+        console.log(`✓ Successfully created ${successfulProperties.length} material properties for item ${itemId}`);
+        console.log('Created properties:', successfulProperties.map(p => p.material || 'Unknown'));
         
         if (failedProperties.length > 0) {
-          console.warn(`Failed to create ${failedProperties.length} properties:`, failedProperties);
+          console.warn(`⚠️ Failed to create ${failedProperties.length} properties:`);
+          failedProperties.forEach(failed => {
+            console.warn(`  - ${failed.material}: ${failed.error}`);
+          });
         }
+        
+        // *** UPDATE CACHE STATISTICS ***
+        console.log('\n=== CACHE STATISTICS AFTER CREATION ===');
+        const cacheStats = getConsumptionMaterialsCacheStats();
+        if (cacheStats) {
+          console.log(`Items in cache: ${cacheStats.itemsCached}`);
+          console.log(`Material mappings: ${cacheStats.materialMappings}`);
+        }
+        
       } else {
-        console.error("Failed to create any material properties for item:", itemId);
+        console.error("✗ Failed to create any material properties for item:", itemId);
         if (failedProperties.length > 0) {
           const errorSummary = failedProperties.map(f => `${f.material}: ${f.error}`).join('; ');
           console.error("Creation failures summary:", errorSummary);
         }
       }
+      
+      // *** RETURN CREATION SUMMARY ***
+      return {
+        success: successfulProperties.length > 0,
+        totalMaterials: consumptionMaterials.length,
+        successfulCreations: successfulProperties.length,
+        failedCreations: failedProperties.length,
+        successfulProperties,
+        failedProperties,
+        usedCache: cachedMaterials && cachedMaterials.length > 0
+      };
+      
     } else {
-      console.log("No consumption materials found for item:", itemId);
+      console.log("⚠️ No consumption materials found for item:", itemId);
+      return {
+        success: false,
+        totalMaterials: 0,
+        successfulCreations: 0,
+        failedCreations: 0,
+        successfulProperties: [],
+        failedProperties: [],
+        usedCache: false,
+        reason: 'No consumption materials available'
+      };
     }
     
   } catch (error) {
-    console.error("Error in createMaterialsForItem:", error);
+    console.error("✗ Error in createMaterialsForItem:", error);
+    return {
+      success: false,
+      totalMaterials: 0,
+      successfulCreations: 0,
+      failedCreations: 0,
+      successfulProperties: [],
+      failedProperties: [],
+      usedCache: false,
+      error: error.message
+    };
   }
 };
 const triggerDataUpdate = () => {
@@ -3175,7 +3659,7 @@ useEffect(() => {
 }, [itemForm.itemNo, itemForm.category, itemForm.descriptionOfItem, currentSubworkId]);
 
   // Edit item
-  const editItem = (item) => {
+const editItem = async (item) => {
   console.log('Editing item:', item);
   
   // Close all open measurement sections when starting to edit
@@ -3200,8 +3684,8 @@ useEffect(() => {
   setEditingItemId(item.id);
   setItemFormErrors({});
 
-  const selectedItem = itemOptions.find(option => 
-    option.ssrItemId === item.itemNo || 
+  const selectedItem = itemOptions.find(option =>
+    option.ssrItemId === item.itemNo ||
     (option.description === item.descriptionOfItem && option.category === item.category)
   );
   
@@ -3210,7 +3694,58 @@ useEffect(() => {
   }
 
   console.log('Edit mode activated for item:', item.id);
+  
+  // *** CHECK AND CREATE MATERIALS IF MISSING ***
+  try {
+    console.log('Checking if materials exist for item:', item.id);
+    
+    const existingMaterialsResponse = await fetch(`${API_BASE_URL}/api/txn-item-properties/serchByTxnItemId/${item.id}`, {
+      headers: {
+        "Authorization": `Bearer ${jwtToken}`,
+        "Accept": "application/json"
+      }
+    });
+
+    let hasExistingMaterials = false;
+
+    if (existingMaterialsResponse.ok) {
+      const existingMaterials = await existingMaterialsResponse.json();
+      hasExistingMaterials = Array.isArray(existingMaterials) && existingMaterials.length > 0;
+      
+      if (hasExistingMaterials) {
+        console.log(`✓ Item ${item.itemNo} already has ${existingMaterials.length} materials`);
+      }
+    }
+
+    // If no materials exist, create them automatically
+    if (!hasExistingMaterials) {
+      console.log(`No materials found for item ${item.itemNo}, creating them automatically...`);
+      
+      const materialCreationResult = await createMaterialsForItem(item.id, item);
+      
+      if (materialCreationResult.success) {
+        console.log(`✓ Created ${materialCreationResult.successfulCreations} materials for item during edit`);
+        toast.success(`Created ${materialCreationResult.successfulCreations} materials for this item`, {
+          duration: 3000
+        });
+      } else {
+        const reason = materialCreationResult.reason || 'Unknown error';
+        console.log(`⚠️ Could not create materials for item: ${reason}`);
+        
+        if (reason !== 'No consumption materials available') {
+          toast.info('No materials found for this item', {
+            duration: 3000
+          });
+        }
+      }
+    }
+    
+  } catch (error) {
+    console.error('Error checking/creating materials during edit:', error);
+    // Don't block editing if material creation fails
+  }
 };
+
   // Delete item
   const deleteItem = async (itemId) => {
     // Show confirmation toast

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { RefreshCw, Plus, Trash2, Download, FileText, X, Check, AlertTriangle, RotateCcw,Eye } from 'lucide-react';
+import { RefreshCw, Plus,  FileText, X, AlertTriangle, Eye } from 'lucide-react';
 import { API_BASE_URL} from '../config';
+import { FaSpinner } from "react-icons/fa";
 const ConstructionEstimateComponent = () => {
   const [items, setItems] = useState([]);
   const [totalCost, setTotalCost] = useState(0);
@@ -777,9 +778,56 @@ const generatePDF = () => {
 };
 
   // Function to load items from localStorage (subRecordCache)
-  const loadItemsFromCache = () => {
+ const fetchSubworkNames = async (subworkIds) => {
+  if (!jwtToken || !subworkIds.length) {
+    return {};
+  }
+
   try {
-    console.log('Loading items from localStorage...');
+    console.log('Fetching subwork names for IDs:', subworkIds);
+    
+    // Create a map to store subwork names
+    const subworkNames = {};
+    
+    // Fetch each subwork's details
+    const subworkPromises = subworkIds.map(async (subworkId) => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/subwork/${subworkId}`, {
+          headers: {
+            "Authorization": `Bearer ${jwtToken}`,
+            "Accept": "*/*"
+          }
+        });
+
+        if (response.ok) {
+          const subworkData = await response.json();
+          // Handle both single object and array responses
+          const subwork = Array.isArray(subworkData) ? subworkData[0] : subworkData;
+          subworkNames[subworkId] = subwork?.subworkName || `SubWork ${subworkId}`;
+        } else {
+          console.warn(`Failed to fetch subwork ${subworkId}: ${response.status}`);
+          subworkNames[subworkId] = `SubWork ${subworkId}`;
+        }
+      } catch (error) {
+        console.error(`Error fetching subwork ${subworkId}:`, error);
+        subworkNames[subworkId] = `SubWork ${subworkId}`;
+      }
+    });
+
+    await Promise.all(subworkPromises);
+    console.log('Fetched subwork names:', subworkNames);
+    return subworkNames;
+    
+  } catch (error) {
+    console.error('Error fetching subwork names:', error);
+    return {};
+  }
+};
+
+// Updated loadItemsFromCache function to include subwork names
+const loadItemsFromCacheWithSubworks = async () => {
+  try {
+    console.log('Loading items from localStorage with subwork names...');
     
     const storedItems = localStorage.getItem("subRecordCache");
     
@@ -802,6 +850,18 @@ const generatePDF = () => {
       console.log("No items in cached data");
       return false;
     }
+
+    // Extract unique subwork IDs from items
+    const subworkIds = [...new Set(
+      itemsArray
+        .map(item => item.fkSubworkId)
+        .filter(id => id !== undefined && id !== null)
+    )];
+
+    console.log('Found subwork IDs in items:', subworkIds);
+
+    // Fetch subwork names
+    const subworkNames = await fetchSubworkNames(subworkIds);
     
     const formattedItems = itemsArray.map((item, index) => ({
       id: item.id || `local-${index}`,
@@ -809,14 +869,17 @@ const generatePDF = () => {
       itemNo: item.itemNo || item.itemNumber || 'N/A',
       description: item.descriptionOfItem || item.description || 'No description',
       quantity: 0, // Will be calculated from MTS data
-      rate: parseFloat(item.completedRate  || item.rate) || 0,
+      rate: parseFloat(item.completedRate || item.rate) || 0,
       unit: item.smallUnit || item.fullUnit || item.unit || 'Nos',
       amount: 0, // Will be calculated after MTS fetch
-      rawItem: item // Keep original item for MTS fetching
+      rawItem: {
+        ...item,
+        subworkName: subworkNames[item.fkSubworkId] || `SubWork ${item.fkSubworkId}` // Add subwork name
+      }
     }));
     
     setItems(formattedItems);
-    console.log(`Successfully loaded ${formattedItems.length} items from localStorage`);
+    console.log(`Successfully loaded ${formattedItems.length} items with subwork names from localStorage`);
     
     // Fetch MTS data for all items
     fetchAllMtsData(formattedItems);
@@ -824,7 +887,7 @@ const generatePDF = () => {
     return true;
     
   } catch (error) {
-    console.error("Error loading items from cache:", error);
+    console.error("Error loading items from cache with subworks:", error);
     return false;
   }
 };
@@ -918,15 +981,15 @@ const fetchAllMtsData = async (itemsList) => {
     setLoadingMts(false);
   }
 };
-  // Main data loading function
-const refreshData = async () => {
-  console.log('Refreshing estimate data...');
+// Updated refreshData function to use the new loading method
+const refreshDataWithSubworks = async () => {
+  console.log('Refreshing estimate data with subwork names...');
   setLoading(true);
   setError(null);
   
   try {
-    // Load items from cache first
-    const itemsLoaded = loadItemsFromCache();
+    // Load items from cache with subwork names
+    const itemsLoaded = await loadItemsFromCacheWithSubworks();
     
     if (itemsLoaded) {
       loadGstPercentage();
@@ -939,14 +1002,13 @@ const refreshData = async () => {
         console.log('Previous grand total loaded:', storedGrandTotal);
       }
       
-      // UPDATED: Remove the setTimeout and let fetchAllMtsData handle auxiliary works loading
-      console.log('Data refreshed from localStorage');
+      console.log('Data refreshed from localStorage with subwork names');
       return true;
     } else {
       console.log('No cached data available');
       setItems([]);
       setTotalCost(0);
-      setAuxiliaryWorks([]); // Clear auxiliary works if no items
+      setAuxiliaryWorks([]);
       
       // Clear grand total if no items
       try {
@@ -959,7 +1021,7 @@ const refreshData = async () => {
     }
     
   } catch (error) {
-    console.error('Error refreshing data:', error);
+    console.error('Error refreshing data with subworks:', error);
     setError('Failed to load data');
     return false;
   } finally {
@@ -971,7 +1033,7 @@ const refreshData = async () => {
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
     try {
-      await refreshData();
+      await refreshDataWithSubworks();
     } finally {
       setIsRefreshing(false);
     }
@@ -997,13 +1059,13 @@ useEffect(() => {
   const handleVisibilityChange = () => {
     if (!document.hidden) {
       console.log('Page became visible, refreshing data...');
-      refreshData();
+      refreshDataWithSubworks();
     }
   };
 
   const handleFocus = () => {
     console.log('Page focused, refreshing data...');
-    refreshData();
+    refreshDataWithSubworks();
   };
 
   // Listen for visibility changes and focus events
@@ -1161,24 +1223,17 @@ const PreviewModal = () => {
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-xl font-bold">Abstract Preview</h2>
             <div className="flex gap-2">
-             {/* <button
-  onClick={generatePDF}
-  className="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded flex items-center gap-2"
->
-  <Download size={16} /> Generate PDF
-</button> */}
               <button
                 onClick={() => setShowPreview(false)}
                 className="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded"
               >
                 Close Preview
               </button>
-              
             </div>
           </div>
           
           <div className="border border-gray-300 p-6 bg-white relative" style={{minHeight: '600px'}}>
-            {/* Demo Watermark - Properly centered and visible over content */}
+            {/* Demo Watermark */}
             <div 
               className="absolute inset-0 pointer-events-none flex items-center justify-center"
               style={{zIndex: 999}}
@@ -1222,7 +1277,6 @@ const PreviewModal = () => {
               <thead className="bg-gray-100">
                 <tr>
                   <th className="border border-gray-300 p-2" style={{backgroundColor: '#f3f4f6'}}>Sr. No.</th>
-                  
                   <th className="border border-gray-300 p-2" style={{backgroundColor: '#f3f4f6'}}>Item of work</th>
                   <th className="border border-gray-300 p-2" style={{backgroundColor: '#f3f4f6'}}>SSRItem No.</th>
                   <th className="border border-gray-300 p-2" style={{backgroundColor: '#f3f4f6'}}>Qty</th>
@@ -1232,35 +1286,107 @@ const PreviewModal = () => {
                 </tr>
               </thead>
               <tbody>
-                {items.map((item, index) => (
-                  <tr key={item.id}>
-                    <td className="border border-gray-300 p-2 text-center" style={{backgroundColor: 'white'}}>{item.srNo}</td>
-   
-                    <td className="border border-gray-300 p-2" style={{backgroundColor: 'white'}}>{item.description}</td>
-                                     <td className="border border-gray-300 p-2 text-center" style={{backgroundColor: 'white'}}>{item.itemNo}</td>
-                    <td className="border border-gray-300 p-2 text-right" style={{backgroundColor: 'white'}}>{parseFloat(item.quantity).toFixed(2)}</td>
-                    <td className="border border-gray-300 p-2 text-right" style={{backgroundColor: 'white'}}>{parseFloat(item.rate).toFixed(2)}</td>
-                    <td className="border border-gray-300 p-2 text-center" style={{backgroundColor: 'white'}}>{item.unit}</td>
-                    <td className="border border-gray-300 p-2 text-right" style={{backgroundColor: 'white'}}>{item.amount.toFixed(2)}</td>
-                  </tr>
-                ))}
+                {(() => {
+                  // Group items by subwork (same logic as main table)
+                  const groupedItems = {};
+                  const subworkNames = {};
+                  
+                  items.forEach(item => {
+                    const subworkId = item.rawItem?.fkSubworkId || 'unknown';
+                    const subworkName = item.rawItem?.subworkName || `SubWork ${subworkId}`;
+                    
+                    if (!groupedItems[subworkId]) {
+                      groupedItems[subworkId] = [];
+                      subworkNames[subworkId] = subworkName;
+                    }
+                    groupedItems[subworkId].push(item);
+                  });
+
+                  let serialNumber = 1;
+                  
+                  return Object.entries(groupedItems).map(([subworkId, subworkItems]) => (
+                    <React.Fragment key={`preview-subwork-${subworkId}`}>
+                      {/* Subwork Header Row */}
+                      <tr className="bg-blue-50 border-b-2 border-blue-200">
+                        <td colSpan="7" className="border border-gray-300 p-3 font-semibold text-black-800 text-left" style={{backgroundColor: '#f3f4f6'}}>
+                          <div className="flex items-center gap-2">
+                            <span className=" text-black-800 px-2 py-1 text-base">
+                              SubWork
+                            </span>
+                            <span>{subworkNames[subworkId]}</span>
+                          </div>
+                        </td>
+                      </tr>
+                      
+                      {/* Items for this subwork */}
+                      {subworkItems.map((item, index) => {
+                        const quantity = item.quantity || (mtsData[item.id]?.totalQuantity) || 0;
+                        const rate = item.rate || parseFloat(item.rawItem?.completedRate) || 0;
+                        const unit = item.unit || item.rawItem?.smallUnit || item.rawItem?.fullUnit || 'Nos';
+                        const amount = quantity * rate;
+                        
+                        return (
+                          <tr key={`preview-${item.id || `${subworkId}-${index}`}`}>
+                            <td className="border border-gray-300 p-2 text-center" style={{backgroundColor: 'white'}}>
+                              {serialNumber++}
+                            </td>
+                            <td className="border border-gray-300 p-2" style={{backgroundColor: 'white'}}>
+                              {item.description || item.rawItem?.descriptionOfItem || 'No description'}
+                            </td>
+                            <td className="border border-gray-300 p-2 text-center" style={{backgroundColor: 'white'}}>
+                              {item.itemNo || item.rawItem?.itemNo || 'N/A'}
+                            </td>
+                            <td className="border border-gray-300 p-2 text-right" style={{backgroundColor: 'white'}}>
+                              {parseFloat(quantity).toFixed(2)}
+                            </td>
+                            <td className="border border-gray-300 p-2 text-right" style={{backgroundColor: 'white'}}>
+                              {parseFloat(rate).toFixed(2)}
+                            </td>
+                            <td className="border border-gray-300 p-2 text-center" style={{backgroundColor: 'white'}}>
+                              {unit}
+                            </td>
+                            <td className="border border-gray-300 p-2 text-right" style={{backgroundColor: 'white'}}>
+                              {amount.toFixed(2)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </React.Fragment>
+                  ));
+                })()}
               </tbody>
               <tfoot className="bg-gray-50">
                 <tr>
-                  <td colSpan="6" className="border border-gray-300 p-2 text-right font-bold" style={{backgroundColor: '#f9fafb'}}>Main Items Total:</td>
+                  <td colSpan="6" className="border border-gray-300 p-2 text-right font-bold" style={{backgroundColor: '#f9fafb'}}>Total (A):</td>
                   <td className="border border-gray-300 p-2 text-right font-bold" style={{backgroundColor: '#f9fafb'}}>{formatIndianCurrency(totals.itemsTotal)}</td>
                 </tr>
-                {auxiliaryWorks.map((aux, index) => (
-                  <tr key={`aux-preview-${index}`}>
-                    <td colSpan="6" className="border border-gray-300 p-2 text-right" style={{backgroundColor: '#f9fafb'}}>
-                      {aux.description === 'Other' ? aux.customDescription : aux.description}
-                      {aux.isPercentage ? ` (${aux.percentage}%)` : ' (Fixed Amount)'}:
-                    </td>
-                    <td className="border border-gray-300 p-2 text-right" style={{backgroundColor: '#f9fafb'}}>{formatIndianCurrency(aux.amount)}</td>
-                  </tr>
-                ))}
+               {/* Only show Auxiliary Work section if there are auxiliary works */}
+{auxiliaryWorks.length > 0 && (
+  <>
+   
+    {/* Display existing auxiliary works */}
+    {auxiliaryWorks.length > 0 && (
+      <tr>
+        <td colSpan="7" className="border border-gray-300 p-2 text-right font-bold">
+          Auxiliary Work (B):
+        </td>
+      </tr>
+    )}
+    {auxiliaryWorks.map((aux, index) => (
+      <tr key={`aux-display-${index}`}>
+        <td colSpan="6" className="border border-gray-300 p-2 text-right">
+          {aux.description === 'Other' ? aux.customDescription : aux.description} 
+          {aux.isPercentage ? ` (${aux.percentage}%)` : ' (Fixed Amount)'}:
+        </td>
+        <td className="border border-gray-300 p-2 text-right">
+          {formatIndianCurrency(aux.amount)}
+        </td>
+      </tr>
+    ))}
+  </>
+)}
                 <tr>
-                  <td colSpan="6" className="border border-gray-300 p-2 text-right font-bold" style={{backgroundColor: '#f9fafb'}}>Subtotal:</td>
+                  <td colSpan="6" className="border border-gray-300 p-2 text-right font-bold" style={{backgroundColor: '#f9fafb'}}>Total(A+B):</td>
                   <td className="border border-gray-300 p-2 text-right font-bold" style={{backgroundColor: '#f9fafb'}}>{formatIndianCurrency(totals.subtotal)}</td>
                 </tr>
                 <tr>
@@ -1274,7 +1400,7 @@ const PreviewModal = () => {
               </tfoot>
             </table>
             
-            {/* Signature Section in Preview */}
+            {/* Signature Section */}
             <div className="flex justify-between items-end mt-12 mb-8 relative" style={{zIndex: 10}}>
               <div className="text-center min-w-48 p-2 rounded" style={{backgroundColor: 'white'}}>
                 <div className="border-b border-gray-400 h-16 flex items-end justify-center pb-2 mb-2">
@@ -1299,7 +1425,7 @@ const PreviewModal = () => {
   // Initial data load
   useEffect(() => {
     console.log('Initializing Construction Estimate Component...');
-    refreshData();
+    refreshDataWithSubworks();
   }, []);
 
   // Update auxiliary amounts when total cost changes
@@ -1320,7 +1446,7 @@ const PreviewModal = () => {
     return (
       <div className="flex items-center justify-center min-h-screen bg-gray-50">
         <div className="text-center">
-          <RefreshCw className="animate-spin mx-auto mb-4 h-12 w-12 text-blue-600" />
+         <FaSpinner className="animate-spin mx-auto mb-4 h-10 w-10 text-blue-600" />
           <p className="text-lg text-gray-600">Loading estimate data...</p>
         </div>
       </div>
@@ -1414,89 +1540,138 @@ const PreviewModal = () => {
               <th className="border border-gray-300 p-2">Amount</th>
             </tr>
           </thead>
-          <tbody>
-      {items.length > 0 ? (
-        items.map((item, index) => {
-          // Get quantity from different possible sources
-          const quantity = item.quantity || 
-                          (mtsData[item.id]?.totalQuantity) || 
-                          0;
           
-          const rate = item.rate || 
-                  
-                      parseFloat(item.rawItem?.completedRate) || 
-                      0;
-          
-          const unit = item.unit || 
-                      item.rawItem?.smallUnit || 
-                      item.rawItem?.fullUnit || 
-                      'Nos';
-          
-          const amount = quantity * rate;
-          
-          return (
-            <tr key={item.id || index} className="hover:bg-gray-50">
-              <td className="border border-gray-300 p-2 text-center">
-                {item.srNo || index + 1}
-              </td>
-              <td className="border border-gray-300 p-2">
-                {item.description || item.rawItem?.descriptionOfItem || 'No description'}
-              </td>
-              <td className="border border-gray-300 p-2 text-center">
-                {item.itemNo || item.rawItem?.itemNo || 'N/A'}
-              </td>
-              <td className="border border-gray-300 p-2 text-right">
-                <span className={`${loadingMts ? 'text-blue-500' : 'text-gray-900'}`}>
-                  {loadingMts ? 'Loading...' : parseFloat(quantity).toFixed(2)}
+<tbody>
+  {items.length > 0 ? (
+    (() => {
+      // Group items by subwork
+      const groupedItems = {};
+      const subworkNames = {}; // Store subwork names
+      
+      items.forEach(item => {
+        const subworkId = item.rawItem?.fkSubworkId || 'unknown';
+        const subworkName = item.rawItem?.subworkName || `SubWork ${subworkId}`;
+        
+        if (!groupedItems[subworkId]) {
+          groupedItems[subworkId] = [];
+          subworkNames[subworkId] = subworkName;
+        }
+        groupedItems[subworkId].push(item);
+      });
+
+      let serialNumber = 1;
+      
+      return Object.entries(groupedItems).map(([subworkId, subworkItems]) => (
+        <React.Fragment key={`subwork-${subworkId}`}>
+          {/* Subwork Header Row */}
+          <tr className="bg-gray-50 border-b-2 border-gray-200">
+            <td colSpan="7" className="border border-gray-300 p-3 font-semibold text-black-800 text-left">
+              <div className="flex items-center gap-2">
+                <span className="border-gray-300 text-black px-2 py-1 rounded text-base">
+                  SubWork
                 </span>
-              </td>
-              <td className="border border-gray-300 p-2 text-right">
-                ₹{parseFloat(rate).toLocaleString('en-IN', { 
-                  minimumFractionDigits: 2, 
-                  maximumFractionDigits: 2 
-                })}
-              </td>
-              <td className="border border-gray-300 p-2 text-center">
-                {unit}
-              </td>
-              <td className="border border-gray-300 p-2 text-right">
-                <span className={`${loadingMts ? 'text-blue-500' : 'text-gray-900'}`}>
-                  ₹{amount.toLocaleString('en-IN', { 
+                <span className="text-base text-black-600 ">{subworkNames[subworkId]}</span>
+                <span className="text-sm text-black-600 ml-auto">
+                  {/* ({subworkItems.length} items) */}
+                </span>
+              </div>
+            </td>
+          </tr>
+          
+          {/* Items for this subwork */}
+          {subworkItems.map((item, index) => {
+            // Get quantity from different possible sources
+            const quantity = item.quantity || 
+                            (mtsData[item.id]?.totalQuantity) || 
+                            0;
+            
+            const rate = item.rate || 
+                        parseFloat(item.rawItem?.completedRate) || 
+                        0;
+            
+            const unit = item.unit || 
+                        item.rawItem?.smallUnit || 
+                        item.rawItem?.fullUnit || 
+                        'Nos';
+            
+            const amount = quantity * rate;
+            
+            return (
+              <tr key={item.id || `${subworkId}-${index}`} className="hover:bg-gray-50">
+                <td className="border border-gray-300 p-2 text-center">
+                  {serialNumber++}
+                </td>
+                <td className="border border-gray-300 p-2">
+                  {item.description || item.rawItem?.descriptionOfItem || 'No description'}
+                </td>
+                <td className="border border-gray-300 p-2 text-center">
+                  {item.itemNo || item.rawItem?.itemNo || 'N/A'}
+                </td>
+                <td className="border border-gray-300 p-2 text-right">
+                  <span className={`${loadingMts ? 'text-blue-500' : 'text-gray-900'}`}>
+                    {loadingMts ? 'Loading...' : parseFloat(quantity).toFixed(2)}
+                  </span>
+                </td>
+                <td className="border border-gray-300 p-2 text-right">
+                  ₹{parseFloat(rate).toLocaleString('en-IN', { 
                     minimumFractionDigits: 2, 
                     maximumFractionDigits: 2 
                   })}
-                </span>
-              </td>
-            </tr>
-          );
-        })
-      ) : (
-        <tr>
-          <td colSpan="7" className="border border-gray-300 p-8 text-center text-gray-500">
-            <div className="flex flex-col items-center gap-2">
-              <FileText className="h-8 w-8 text-gray-400" />
-              <span>No items found. Please add items to your estimate.</span>
-            </div>
-          </td>
-        </tr>
-      )}
-    </tbody> <tfoot className="bg-gray-50">
+                </td>
+                <td className="border border-gray-300 p-2 text-center">
+                  {unit}
+                </td>
+                <td className="border border-gray-300 p-2 text-right">
+                  <span className={`${loadingMts ? 'text-blue-500' : 'text-gray-900'}`}>
+                    ₹{amount.toLocaleString('en-IN', { 
+                      minimumFractionDigits: 2, 
+                      maximumFractionDigits: 2 
+                    })}
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
+        </React.Fragment>
+      ));
+    })()
+  ) : (
+    <tr>
+      <td colSpan="7" className="border border-gray-300 p-8 text-center text-gray-500">
+        <div className="flex flex-col items-center gap-2">
+          <FileText className="h-8 w-8 text-gray-400" />
+          <span>No items found. Please add items to your estimate.</span>
+        </div>
+      </td>
+    </tr>
+  )}
+</tbody> <tfoot className="bg-gray-50">
             {/* Main Items Total */}
             <tr>
               <td colSpan="6" className="border border-gray-300 p-2 text-right font-bold">Total (A):</td>
               <td className="border border-gray-300 p-2 text-right font-bold">₹{totals.itemsTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
             </tr>
-            
-            {/* Display existing auxiliary works */}
-            {auxiliaryWorks.map((aux, index) => (
-              <tr key={`aux-display-${index}`}>
-                <td colSpan="6" className="border border-gray-300 p-2 text-right">
-                  {aux.description === 'Other' ? aux.customDescription : aux.description} 
-                  {aux.isPercentage ? ` (${aux.percentage}%)` : ' ( Amount)'}:
-                </td>
-                <td className="border border-gray-300 p-2 text-right">₹{aux.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-              </tr>
-            ))}
+             {auxiliaryWorks.length > 0 && (
+  <>
+    <tr>
+      <td colSpan="7" className="border border-gray-300 p-2 text-right font-bold">
+        Auxiliary Work (B):
+      </td>
+    </tr>
+    {/* Display existing auxiliary works */}
+    {auxiliaryWorks.map((aux, index) => (
+      <tr key={`aux-display-${index}`}>
+        <td colSpan="6" className="border border-gray-300 p-2 text-right">
+          {aux.description === 'Other' ? aux.customDescription : aux.description} 
+          {aux.isPercentage ? ` (${aux.percentage}%)` : ' (Amount)'}:
+        </td>
+        <td className="border border-gray-300 p-2 text-right">
+          ₹{aux.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        </td>
+      </tr>
+    ))}
+  </>
+)}
 
             {/* Subtotal */}
             <tr>
@@ -1504,21 +1679,7 @@ const PreviewModal = () => {
               <td className="border border-gray-300 p-2 text-right font-bold">₹{totals.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
             </tr>
             
-            {/* Add Auxiliary Work Button Row */}
-            {/* <tr>
-              <td colSpan="7" className="border border-gray-300 p-2">
-                <div className="flex justify-start">
-                  <button
-                    onClick={addAuxiliaryWork}
-                    className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 rounded text-sm"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Add Auxiliary Work(B)
-                  </button>
-                </div>
-              </td>
-            </tr> */}
-            
+           
             {/* Auxiliary Works Input Fields */}
               {auxiliaryWorks.map((aux, index) => (
   <tr key={`aux-input-${index}`}>
@@ -1688,7 +1849,7 @@ const PreviewModal = () => {
                   <label>GST:</label>
                   <input
   type="number"
-  step="0.01"
+  // step="0.01"
   value={gstPercentage || ''}
   onChange={(e) => handleGstPercentageChange(e.target.value)}
   className="border border-gray-300 rounded p-1 w-20 text-center"
