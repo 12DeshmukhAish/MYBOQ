@@ -8,6 +8,7 @@ const MaterialSummaryComponent = () => {
   const [materialSummary, setMaterialSummary] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [itemOptions, setItemOptions] = useState([]);
   const [workName, setWorkName] = useState('');
   const [signatures, setSignatures] = useState({
     preparedBy: '',
@@ -78,7 +79,136 @@ const [totalCost, setTotalCost] = useState(0);
       return [];
     }
   };
+  const storePageNumberForItem = (itemNo, pageNo) => {
+    try {
+      const pageNumbersKey = 'itemPageNumbers';
+      let pageNumbers = {};
+      
+      const existing = localStorage.getItem(pageNumbersKey);
+      if (existing) {
+        pageNumbers = JSON.parse(existing);
+      }
+      
+      pageNumbers[itemNo] = pageNo;
+      localStorage.setItem(pageNumbersKey, JSON.stringify(pageNumbers));
+      console.log(`✓ Stored page number ${pageNo} for item ${itemNo}`);
+    } catch (error) {
+      console.error('Error storing page number:', error);
+    }
+  };
 
+  // Function to preload consumption materials
+  const preloadConsumptionMaterials = async () => {
+    if (!jwtToken) {
+      console.warn('No JWT token available for preloading');
+      return;
+    }
+
+    try {
+      console.log('Preloading consumption materials...');
+      
+      // First load itemOptions if not already loaded
+      if (!itemOptions || itemOptions.length === 0) {
+        await loadItemOptions();
+      }
+
+      // Process a batch of items to preload their consumption materials
+      const cachedItems = loadItemsFromCache();
+      const batchSize = 10;
+      
+      for (let i = 0; i < Math.min(cachedItems.length, batchSize); i++) {
+        const item = cachedItems[i];
+        
+        // Check if already cached
+        const cached = getConsumptionMaterialsFromCache(item.itemNo);
+        if (!cached) {
+          // Find detailed item and fetch consumption materials
+          const detailedItem = itemOptions.find(opt => opt.ssrItemId === item.itemNo);
+          
+          if (detailedItem && detailedItem.detailedItemId) {
+            try {
+              const response = await fetch(
+                `${API_BASE_URL}/api/master/consumptionMaterialAndRoad/getDetailedItemId?detailedItemId=${detailedItem.detailedItemId}`,
+                {
+                  headers: {
+                    "Authorization": `Bearer ${jwtToken}`,
+                    "Accept": "*/*"
+                  }
+                }
+              );
+              
+              if (response.ok) {
+                const materialsData = await response.json();
+                const validMaterials = Array.isArray(materialsData) ? 
+                  materialsData.filter(mat => mat.materialName && mat.fkMaterialId && mat.fkMaterialId > 0) : [];
+                
+                if (validMaterials.length > 0) {
+                  storeConsumptionMaterialsInCache(item.itemNo, detailedItem.detailedItemId, validMaterials);
+                }
+              }
+            } catch (error) {
+              console.warn(`Failed to preload materials for ${item.itemNo}:`, error);
+            }
+          }
+        }
+        
+        // Small delay between requests
+        if (i < batchSize - 1) {
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+      }
+      
+      console.log('✓ Preloading completed');
+    } catch (error) {
+      console.error('Error preloading consumption materials:', error);
+    }
+  };
+
+  // Function to load item options (master data)
+  const loadItemOptions = async () => {
+    if (!jwtToken) {
+      console.warn('No JWT token available for loading item options');
+      return;
+    }
+
+    try {
+      // Try to get from localStorage first
+      const cachedOptions = localStorage.getItem('itemOptions');
+      if (cachedOptions) {
+        const parsed = JSON.parse(cachedOptions);
+        setItemOptions(parsed);
+        console.log(`✓ Loaded ${parsed.length} item options from cache`);
+        return;
+      }
+
+      // Fetch from API if not cached
+      console.log('Fetching item options from API...');
+      const response = await fetch(`${API_BASE_URL}/api/master/items`, {
+        headers: {
+          "Authorization": `Bearer ${jwtToken}`,
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        }
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        const itemsArray = Array.isArray(data) ? data : [];
+        
+        setItemOptions(itemsArray);
+        
+        // Cache for future use
+        localStorage.setItem('itemOptions', JSON.stringify(itemsArray));
+        console.log(`✓ Loaded and cached ${itemsArray.length} item options from API`);
+      } else {
+        console.warn('Failed to fetch item options:', response.status);
+        setItemOptions([]);
+      }
+    } catch (error) {
+      console.error('Error loading item options:', error);
+      setItemOptions([]);
+    }
+  };
   // Calculate total quantity from MTS data
    const calculateTotalQuantity = (measurements) => {
     if (!measurements || measurements.length === 0) return 0;
@@ -166,136 +296,141 @@ const fetchMaterialDetails = async (materialId) => {
   }
 };
   // Fetch item details including properties/materials
- 
-const fetchItemDetails = async (item) => {
-  if (!jwtToken) {
-    console.error('No auth token available');
-    return { itemProperties: [], consumptionMaterials: [] };
-  }
-
-  try {
-    console.log(`\n=== Fetching details for item: ${item.itemNo} (ID: ${item.id}) ===`);
-    
-    const apiCalls = [];
-    let detailedItemId = null;
-    let cachedConsumptionMaterials = null;
-    
-    // Try to get consumption materials from cache first
-    cachedConsumptionMaterials = getConsumptionMaterialsFromCache(item.itemNo);
-    
-    // Get existing item properties
-    apiCalls.push(
-      fetch(`${API_BASE_URL}/api/txn-item-properties/serchByTxnItemId/${item.id}`, {
-        method: 'GET',
-        headers: {
-          "Authorization": `Bearer ${jwtToken}`,
-          "Accept": "application/json",
-          "Content-Type": "application/json"
-        }
-      }).then(response => ({ type: 'properties', response }))
-    );
-    
-    // Find detailed item and fetch consumption materials if not cached
-    try {
-      if (typeof itemOptions !== 'undefined' && Array.isArray(itemOptions)) {
-        const detailedItem = itemOptions.find(opt => opt.ssrItemId === item.itemNo);
-        
-        if (detailedItem && detailedItem.detailedItemId) {
-          detailedItemId = detailedItem.detailedItemId;
-          console.log(`Found detailed item for ${item.itemNo}: detailedItemId = ${detailedItemId}`);
-          
-          // Check cache with detailedItemId if not found by itemNo
-          if (!cachedConsumptionMaterials) {
-            cachedConsumptionMaterials = getConsumptionMaterialsFromCache(item.itemNo, detailedItemId);
-          }
-          
-          // Fetch from API if not in cache
-          if (!cachedConsumptionMaterials) {
-            console.log(`No cached data found, fetching from API for detailedItemId: ${detailedItemId}`);
-            apiCalls.push(
-              fetch(`${API_BASE_URL}/api/master/consumptionMaterialAndRoad/getDetailedItemId?detailedItemId=${detailedItemId}`, {
-                headers: {
-                  "Authorization": `Bearer ${jwtToken}`,
-                  "Accept": "*/*"
-                }
-              }).then(response => ({ type: 'materials', response, detailedItemId }))
-            );
-          } else {
-            console.log(`✓ Using cached consumption materials for ${item.itemNo}:`, cachedConsumptionMaterials.length, 'materials');
-          }
-        } else {
-          console.log(`No detailed item found for itemNo: ${item.itemNo} in itemOptions`);
-        }
-      } else {
-        console.warn('itemOptions is not available or not an array');
-      }
-    } catch (error) {
-      console.warn('Error finding detailed item for consumption materials:', error);
+  const fetchItemDetails = async (item) => {
+    if (!jwtToken) {
+      console.error('No auth token available');
+      return { itemProperties: [], consumptionMaterials: [] };
     }
 
-    // Execute all API calls in parallel
-    const results = await Promise.allSettled(apiCalls);
-    
-    let itemProperties = [];
-    let consumptionMaterials = cachedConsumptionMaterials || [];
-    
-    for (const result of results) {
-      if (result.status === 'fulfilled') {
-        const { type, response, detailedItemId: apiDetailedItemId } = result.value;
-        
-        try {
-          if (response.ok) {
-            const data = await response.json();
+    try {
+      console.log(`\n=== Fetching details for item: ${item.itemNo} (ID: ${item.id}) ===`);
+      
+      const apiCalls = [];
+      let detailedItemId = null;
+      let cachedConsumptionMaterials = null;
+      
+      // Try to get consumption materials from cache first
+      cachedConsumptionMaterials = getConsumptionMaterialsFromCache(item.itemNo);
+      
+      // Get existing item properties
+      apiCalls.push(
+        fetch(`${API_BASE_URL}/api/txn-item-properties/serchByTxnItemId/${item.id}`, {
+          method: 'GET',
+          headers: {
+            "Authorization": `Bearer ${jwtToken}`,
+            "Accept": "application/json",
+            "Content-Type": "application/json"
+          }
+        }).then(response => ({ type: 'properties', response }))
+      );
+      
+      // Find detailed item and fetch consumption materials if not cached
+      try {
+        // Ensure itemOptions is loaded
+        if (!itemOptions || itemOptions.length === 0) {
+          await loadItemOptions();
+        }
+
+        if (itemOptions && Array.isArray(itemOptions)) {
+          const detailedItem = itemOptions.find(opt => opt.ssrItemId === item.itemNo);
+          
+          if (detailedItem && detailedItem.detailedItemId) {
+            detailedItemId = detailedItem.detailedItemId;
+            console.log(`Found detailed item for ${item.itemNo}: detailedItemId = ${detailedItemId}`);
             
-            switch (type) {
-              case 'properties':
-                console.log(`✓ Properties for item ${item.itemNo}:`, data);
-                itemProperties = Array.isArray(data) ? data : [];
-                break;
-                
-              case 'materials':
-                console.log(`✓ Fresh consumption materials for item ${item.itemNo}:`, data);
-                const freshMaterials = Array.isArray(data) ? data : [];
-                
-                // Validate and filter materials
-                const validMaterials = freshMaterials.filter(mat => 
-                  mat.materialName && mat.fkMaterialId && mat.fkMaterialId > 0
-                );
-                
-                if (validMaterials.length > 0) {
-                  consumptionMaterials = validMaterials;
-                  // Cache the fresh data
-                  storeConsumptionMaterialsInCache(item.itemNo, apiDetailedItemId, validMaterials);
-                  console.log(`✓ Cached ${validMaterials.length} valid consumption materials`);
-                } else {
-                  console.warn('No valid consumption materials found in API response');
-                }
-                break;
+            // Check cache with detailedItemId if not found by itemNo
+            if (!cachedConsumptionMaterials) {
+              cachedConsumptionMaterials = getConsumptionMaterialsFromCache(item.itemNo, detailedItemId);
+            }
+            
+            // Fetch from API if not in cache
+            if (!cachedConsumptionMaterials) {
+              console.log(`No cached data found, fetching from API for detailedItemId: ${detailedItemId}`);
+              apiCalls.push(
+                fetch(`${API_BASE_URL}/api/master/consumptionMaterialAndRoad/getDetailedItemId?detailedItemId=${detailedItemId}`, {
+                  headers: {
+                    "Authorization": `Bearer ${jwtToken}`,
+                    "Accept": "*/*"
+                  }
+                }).then(response => ({ type: 'materials', response, detailedItemId }))
+              );
+            } else {
+              console.log(`✓ Using cached consumption materials for ${item.itemNo}:`, cachedConsumptionMaterials.length, 'materials');
             }
           } else {
-            const errorText = await response.text();
-            console.warn(`API call failed for ${type} (status: ${response.status}):`, errorText);
+            console.log(`No detailed item found for itemNo: ${item.itemNo} in itemOptions`);
           }
-        } catch (parseError) {
-          console.warn(`Error parsing ${type} response:`, parseError);
+        } else {
+          console.warn('itemOptions is not available or not an array');
         }
-      } else {
-        console.warn(`API call rejected:`, result.reason);
+      } catch (error) {
+        console.warn('Error finding detailed item for consumption materials:', error);
       }
+
+      // Execute all API calls in parallel
+      const results = await Promise.allSettled(apiCalls);
+      
+      let itemProperties = [];
+      let consumptionMaterials = cachedConsumptionMaterials || [];
+      
+      for (const result of results) {
+        if (result.status === 'fulfilled') {
+          const { type, response, detailedItemId: apiDetailedItemId } = result.value;
+          
+          try {
+            if (response.ok) {
+              const data = await response.json();
+              
+              switch (type) {
+                case 'properties':
+                  console.log(`✓ Properties for item ${item.itemNo}:`, data);
+                  itemProperties = Array.isArray(data) ? data : [];
+                  break;
+                  
+                case 'materials':
+                  console.log(`✓ Fresh consumption materials for item ${item.itemNo}:`, data);
+                  const freshMaterials = Array.isArray(data) ? data : [];
+                  
+                  // Validate and filter materials
+                  const validMaterials = freshMaterials.filter(mat => 
+                    mat.materialName && mat.fkMaterialId && mat.fkMaterialId > 0
+                  );
+                  
+                  if (validMaterials.length > 0) {
+                    consumptionMaterials = validMaterials;
+                    // Cache the fresh data
+                    storeConsumptionMaterialsInCache(item.itemNo, apiDetailedItemId, validMaterials);
+                    console.log(`✓ Cached ${validMaterials.length} valid consumption materials`);
+                  } else {
+                    console.warn('No valid consumption materials found in API response');
+                  }
+                  break;
+              }
+            } else {
+              const errorText = await response.text();
+              console.warn(`API call failed for ${type} (status: ${response.status}):`, errorText);
+            }
+          } catch (parseError) {
+            console.warn(`Error parsing ${type} response:`, parseError);
+          }
+        } else {
+          console.warn(`API call rejected:`, result.reason);
+        }
+      }
+      
+      console.log(`Final result for item ${item.itemNo}: ${itemProperties.length} properties, ${consumptionMaterials.length} consumption materials`);
+      
+      return { 
+        itemProperties,
+        consumptionMaterials
+      };
+      
+    } catch (error) {
+      console.error(`Error fetching item details for ${item.id}:`, error);
+      return { itemProperties: [], consumptionMaterials: [] };
     }
-    
-    console.log(`Final result for item ${item.itemNo}: ${itemProperties.length} properties, ${consumptionMaterials.length} consumption materials`);
-    
-    return { 
-      itemProperties,
-      consumptionMaterials
-    };
-    
-  } catch (error) {
-    console.error(`Error fetching item details for ${item.id}:`, error);
-    return { itemProperties: [], consumptionMaterials: [] };
-  }
-};
+  };
+
   // Get all unique materials with their IDs
  
 // Updated function to get all unique materials with their material IDs from consumption data
@@ -862,187 +997,190 @@ const fetchItemProperties = async (itemId) => {
     console.error(`Error fetching properties for item ${itemId}:`, error);
     return [];
   }
-};
+}; const createMaterialsForItem = async (itemId, itemData) => {
+    try {
+      console.log('Starting material creation for item:', itemId);
 
-const createMaterialsForItem = async (itemId, itemData) => {
-  try {
-    console.log('Starting material creation for item:', itemId);
+      let detailedItemId = null;
+      let consumptionMaterials = [];
 
-    let detailedItemId = null;
-    let consumptionMaterials = [];
+      // Try to get from cache first
+      consumptionMaterials = getConsumptionMaterialsFromCache(itemData.itemNo);
 
-    // Try to get from cache first
-    consumptionMaterials = getConsumptionMaterialsFromCache(itemData.itemNo);
+      if (consumptionMaterials && consumptionMaterials.length > 0) {
+        console.log("✓ Using cached consumption materials for material creation:", consumptionMaterials.length);
+      } else {
+        // Ensure itemOptions is loaded
+        if (!itemOptions || itemOptions.length === 0) {
+          await loadItemOptions();
+        }
 
-    if (consumptionMaterials && consumptionMaterials.length > 0) {
-      console.log("✓ Using cached consumption materials for material creation:", consumptionMaterials.length);
-    } else {
-      // Find detailed item from master data
-      try {
-        const detailedItem = itemOptions.find(opt => opt.ssrItemId === itemData.itemNo);
-        
-        if (detailedItem) {
-          console.log("Found detailed master item:", detailedItem);
-          detailedItemId = detailedItem.detailedItemId;
+        // Find detailed item from master data
+        try {
+          const detailedItem = itemOptions.find(opt => opt.ssrItemId === itemData.itemNo);
           
-          // Store page number in localStorage when found
-          if (detailedItem.pageNo) {
-            storePageNumberForItem(itemData.itemNo, detailedItem.pageNo);
-          }
-          
-          // Fetch consumption materials if we have detailedItemId
-          if (detailedItemId) {
-            const materialsResponse = await fetch(
-              `${API_BASE_URL}/api/master/consumptionMaterialAndRoad/getDetailedItemId?detailedItemId=${detailedItemId}`, 
-              {
-                headers: {
-                  "Authorization": `Bearer ${jwtToken}`,
-                  "Accept": "*/*"
-                }
-              }
-            );
+          if (detailedItem) {
+            console.log("Found detailed master item:", detailedItem);
+            detailedItemId = detailedItem.detailedItemId;
             
-            if (materialsResponse.ok) {
-              const materialsData = await materialsResponse.json();
-              const validMaterials = Array.isArray(materialsData) ? 
-                materialsData.filter(mat => mat.materialName && mat.fkMaterialId && mat.fkMaterialId > 0) : [];
-              
-              if (validMaterials.length > 0) {
-                consumptionMaterials = validMaterials;
-                // Cache the materials for future use
-                storeConsumptionMaterialsInCache(itemData.itemNo, detailedItemId, validMaterials);
-                console.log("✓ Fetched and cached consumption materials:", validMaterials.length);
-              }
-            } else {
-              console.warn("Failed to fetch consumption materials:", materialsResponse.status);
+            // Store page number in localStorage when found
+            if (detailedItem.pageNo) {
+              storePageNumberForItem(itemData.itemNo, detailedItem.pageNo);
             }
+            
+            // Fetch consumption materials if we have detailedItemId
+            if (detailedItemId) {
+              const materialsResponse = await fetch(
+                `${API_BASE_URL}/api/master/consumptionMaterialAndRoad/getDetailedItemId?detailedItemId=${detailedItemId}`, 
+                {
+                  headers: {
+                    "Authorization": `Bearer ${jwtToken}`,
+                    "Accept": "*/*"
+                  }
+                }
+              );
+              
+              if (materialsResponse.ok) {
+                const materialsData = await materialsResponse.json();
+                const validMaterials = Array.isArray(materialsData) ? 
+                  materialsData.filter(mat => mat.materialName && mat.fkMaterialId && mat.fkMaterialId > 0) : [];
+                
+                if (validMaterials.length > 0) {
+                  consumptionMaterials = validMaterials;
+                  // Cache the materials for future use
+                  storeConsumptionMaterialsInCache(itemData.itemNo, detailedItemId, validMaterials);
+                  console.log("✓ Fetched and cached consumption materials:", validMaterials.length);
+                }
+              } else {
+                console.warn("Failed to fetch consumption materials:", materialsResponse.status);
+              }
+            }
+          } else {
+            console.warn(`No detailed item found for itemNo: ${itemData.itemNo}`);
+            return;
           }
-        } else {
-          console.warn(`No detailed item found for itemNo: ${itemData.itemNo}`);
+        } catch (detailError) {
+          console.warn("Error finding detailed item:", detailError);
           return;
         }
-      } catch (detailError) {
-        console.warn("Error finding detailed item:", detailError);
-        return;
       }
-    }
 
-    // Create transaction item properties from consumption materials
-    if (consumptionMaterials.length > 0) {
-      console.log("Creating transaction item properties from consumption materials...");
-      
-      const propertyCreationPromises = consumptionMaterials.map(async (material, index) => {
-        // Validate material data before creating property
-        if (!material.materialName || material.constant === null || material.constant === undefined) {
-          console.warn(`Invalid material data at index ${index}:`, material);
-          return { error: true, material: material.materialName || `Material ${index + 1}`, errorDetails: 'Invalid material data' };
-        }
+      // Create transaction item properties from consumption materials
+      if (consumptionMaterials.length > 0) {
+        console.log("Creating transaction item properties from consumption materials...");
         
-        const propertyData = {
-          txnItemId: itemId,
-          material: material.materialName.trim(),
-          materialConstant: parseFloat(material.constant) || 0,
-          materialUnit: material.materialUnit ? material.materialUnit.trim() : "Unit"
-        };
-        
-        console.log(`Creating property ${index + 1}:`, propertyData);
-        
-        try {
-          const createResponse = await fetch(`${API_BASE_URL}/api/txn-item-properties`, {
-            method: 'POST',
-            headers: {
-              "Authorization": `Bearer ${jwtToken}`,
-              "Accept": "application/json",
-              "Content-Type": "application/json"
-            },
-            body: JSON.stringify(propertyData)
-          });
+        const propertyCreationPromises = consumptionMaterials.map(async (material, index) => {
+          // Validate material data before creating property
+          if (!material.materialName || material.constant === null || material.constant === undefined) {
+            console.warn(`Invalid material data at index ${index}:`, material);
+            return { error: true, material: material.materialName || `Material ${index + 1}`, errorDetails: 'Invalid material data' };
+          }
           
-          if (createResponse.ok) {
-            const createdProperty = await createResponse.json();
-            console.log(`Successfully created property ${index + 1}:`, createdProperty);
-            return createdProperty;
-          } else {
-            // Get detailed error information
-            let errorDetails = '';
-            try {
-              const errorResponse = await createResponse.json();
-              errorDetails = errorResponse.message || errorResponse.error || createResponse.statusText;
-            } catch {
-              errorDetails = await createResponse.text() || createResponse.statusText;
-            }
-            
-            console.error(`Failed to create property for material ${material.materialName}:`, {
-              status: createResponse.status,
-              statusText: createResponse.statusText,
-              errorDetails: errorDetails,
-              requestData: propertyData
+          const propertyData = {
+            txnItemId: itemId,
+            material: material.materialName.trim(),
+            materialConstant: parseFloat(material.constant) || 0,
+            materialUnit: material.materialUnit ? material.materialUnit.trim() : "Unit"
+          };
+          
+          console.log(`Creating property ${index + 1}:`, propertyData);
+          
+          try {
+            const createResponse = await fetch(`${API_BASE_URL}/api/txn-item-properties`, {
+              method: 'POST',
+              headers: {
+                "Authorization": `Bearer ${jwtToken}`,
+                "Accept": "application/json",
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify(propertyData)
             });
             
+            if (createResponse.ok) {
+              const createdProperty = await createResponse.json();
+              console.log(`Successfully created property ${index + 1}:`, createdProperty);
+              return createdProperty;
+            } else {
+              // Get detailed error information
+              let errorDetails = '';
+              try {
+                const errorResponse = await createResponse.json();
+                errorDetails = errorResponse.message || errorResponse.error || createResponse.statusText;
+              } catch {
+                errorDetails = await createResponse.text() || createResponse.statusText;
+              }
+              
+              console.error(`Failed to create property for material ${material.materialName}:`, {
+                status: createResponse.status,
+                statusText: createResponse.statusText,
+                errorDetails: errorDetails,
+                requestData: propertyData
+              });
+              
+              return {
+                error: true,
+                material: material.materialName,
+                errorDetails: errorDetails,
+                status: createResponse.status
+              };
+            }
+          } catch (createError) {
+            console.error(`Network error creating property for material ${material.materialName}:`, createError);
             return {
               error: true,
               material: material.materialName,
-              errorDetails: errorDetails,
-              status: createResponse.status
+              errorDetails: createError.message,
+              networkError: true
             };
           }
-        } catch (createError) {
-          console.error(`Network error creating property for material ${material.materialName}:`, createError);
-          return {
-            error: true,
-            material: material.materialName,
-            errorDetails: createError.message,
-            networkError: true
-          };
-        }
-      });
-      
-      const createdPropertiesResults = await Promise.allSettled(propertyCreationPromises);
-      const successfulProperties = [];
-      const failedProperties = [];
-      
-      createdPropertiesResults.forEach((result, index) => {
-        if (result.status === 'fulfilled' && result.value !== null) {
-          if (result.value.error) {
+        });
+        
+        const createdPropertiesResults = await Promise.allSettled(propertyCreationPromises);
+        const successfulProperties = [];
+        const failedProperties = [];
+        
+        createdPropertiesResults.forEach((result, index) => {
+          if (result.status === 'fulfilled' && result.value !== null) {
+            if (result.value.error) {
+              failedProperties.push({
+                material: result.value.material,
+                error: result.value.errorDetails,
+                index: index + 1
+              });
+            } else {
+              successfulProperties.push(result.value);
+            }
+          } else {
             failedProperties.push({
-              material: result.value.material,
-              error: result.value.errorDetails,
+              material: consumptionMaterials[index]?.materialName || `Material ${index + 1}`,
+              error: result.reason?.message || 'Unknown error',
               index: index + 1
             });
-          } else {
-            successfulProperties.push(result.value);
+          }
+        });
+        
+        // Log results
+        if (successfulProperties.length > 0) {
+          console.log(`Successfully created ${successfulProperties.length} material properties for item ${itemId}`);
+          
+          if (failedProperties.length > 0) {
+            console.warn(`Failed to create ${failedProperties.length} properties:`, failedProperties);
           }
         } else {
-          failedProperties.push({
-            material: consumptionMaterials[index]?.materialName || `Material ${index + 1}`,
-            error: result.reason?.message || 'Unknown error',
-            index: index + 1
-          });
-        }
-      });
-      
-      // Log results
-      if (successfulProperties.length > 0) {
-        console.log(`Successfully created ${successfulProperties.length} material properties for item ${itemId}`);
-        
-        if (failedProperties.length > 0) {
-          console.warn(`Failed to create ${failedProperties.length} properties:`, failedProperties);
+          console.error("Failed to create any material properties for item:", itemId);
+          if (failedProperties.length > 0) {
+            const errorSummary = failedProperties.map(f => `${f.material}: ${f.error}`).join('; ');
+            console.error("Creation failures summary:", errorSummary);
+          }
         }
       } else {
-        console.error("Failed to create any material properties for item:", itemId);
-        if (failedProperties.length > 0) {
-          const errorSummary = failedProperties.map(f => `${f.material}: ${f.error}`).join('; ');
-          console.error("Creation failures summary:", errorSummary);
-        }
+        console.log("No consumption materials found for item:", itemId);
       }
-    } else {
-      console.log("No consumption materials found for item:", itemId);
+      
+    } catch (error) {
+      console.error("Error in createMaterialsForItem:", error);
     }
-    
-  } catch (error) {
-    console.error("Error in createMaterialsForItem:", error);
-  }
-};
+  };
 
 const initializeMaterialCache = async () => {
   try {
@@ -1238,6 +1376,9 @@ const getConsumptionMaterialsCacheStats = () => {
     return null;
   }
 };
+  useEffect(() => {
+    loadItemOptions();
+  }, [jwtToken]);
 useEffect(() => {
   initializeMaterialCache();
 }, []);
