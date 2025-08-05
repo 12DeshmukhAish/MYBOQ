@@ -127,9 +127,9 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
       console.error('Error loading abstract items:', err);
     }
   };
-const loadMaterialSummaryData = async () => {
+  const loadMaterialSummaryData = async () => {
   try {
-    console.log('Loading material summary data for MTS...');
+    console.log('Loading material summary data...');
     
     // Load items from cache
     const storedItems = localStorage.getItem("subRecordCache");
@@ -138,7 +138,7 @@ const loadMaterialSummaryData = async () => {
       setMaterialSummaryData({
         materials: [],
         totals: {},
-        summary: []
+        summary: {}
       });
       return;
     }
@@ -159,7 +159,7 @@ const loadMaterialSummaryData = async () => {
           rawItem: item
         };
         
-        // Fetch item details including consumption materials
+        // Fetch item details
         const details = await fetchItemDetails(processedItem);
         return {
           ...processedItem,
@@ -170,7 +170,7 @@ const loadMaterialSummaryData = async () => {
     );
 
     // Get unique materials with IDs
-    const uniqueMaterials = getAllUniqueMaterialsForMTS(itemsWithDetails);
+    const uniqueMaterials = getAllUniqueMaterials(itemsWithDetails);
     
     // Fetch MTS data for quantities
     const itemsWithQuantities = await Promise.all(
@@ -190,7 +190,7 @@ const loadMaterialSummaryData = async () => {
     );
 
     // Calculate material summary
-    const summary = await calculateMaterialSummaryForMTS(itemsWithQuantities, uniqueMaterials);
+    const summary = await calculateMaterialSummary(itemsWithQuantities, uniqueMaterials);
     
     setMaterialSummaryData({
       materials: uniqueMaterials,
@@ -198,27 +198,28 @@ const loadMaterialSummaryData = async () => {
       summary: summary
     });
 
-    console.log('Material summary data loaded for MTS:', {
+    console.log('Material summary data loaded:', {
       materials: uniqueMaterials.length,
       summary: summary.length
     });
     
   } catch (error) {
-    console.error('Error loading material summary data for MTS:', error);
+    console.error('Error loading material summary data:', error);
     setMaterialSummaryData({
       materials: [],
       totals: {},
-      summary: []
+      summary: {}
     });
   }
-};const handleMTSComponentToggle = (componentName) => {
+};
+const handleMTSComponentToggle = (componentName) => {
   setSelectedMTSComponents(prev => ({
     ...prev,
     [componentName]: !prev[componentName]
   }));
 };
 
-const getAllUniqueMaterialsForMTS = (itemsWithMaterials) => {
+const getAllUniqueMaterials = (itemsWithMaterials) => {
   const materialsMap = new Map();
   
   itemsWithMaterials.forEach((item) => {
@@ -262,77 +263,7 @@ const getAllUniqueMaterialsForMTS = (itemsWithMaterials) => {
   
   return Array.from(materialsMap.values()).sort((a, b) => a.name.localeCompare(b.name));
 };
-const calculateMaterialSummaryForMTS = async (itemsWithQuantities, materials) => {
-  const summary = [];
-  
-  for (let i = 0; i < materials.length; i++) {
-    const material = materials[i];
-    let totalQuantity = 0;
-    
-    // Calculate total quantity for this material
-    itemsWithQuantities.forEach(item => {
-      if (!item.quantity || item.quantity <= 0) return;
-      
-      let materialConstant = 0;
-      
-      // Check consumption materials first
-      if (item.consumptionMaterials && Array.isArray(item.consumptionMaterials)) {
-        const materialMatch = item.consumptionMaterials.find(mat => 
-          mat.materialName && mat.materialName.trim().toLowerCase() === material.name.trim().toLowerCase()
-        );
-        
-        if (materialMatch) {
-          materialConstant = parseFloat(materialMatch.constant) || 0;
-        }
-      }
-      
-      // Fallback to item materials
-      if (materialConstant === 0 && item.materials && Array.isArray(item.materials)) {
-        const materialMatch = item.materials.find(mat => 
-          mat.material && mat.material.trim().toLowerCase() === material.name.trim().toLowerCase()
-        );
-        
-        if (materialMatch) {
-          materialConstant = parseFloat(materialMatch.materialConstant) || 0;
-        }
-      }
-      
-      if (materialConstant > 0) {
-        totalQuantity += materialConstant * item.quantity;
-      }
-    });
 
-    // Fetch royalty information if material ID exists
-    let royaltyFlag = 'NO';
-    let royaltyQuantity = '-';
-    
-    if (material.id && material.id > 0) {
-      try {
-        const materialDetails = await fetchMaterialDetails(material.id);
-        royaltyFlag = materialDetails.royalty;
-        
-        if (royaltyFlag === 'YES') {
-          royaltyQuantity = totalQuantity > 0 ? totalQuantity.toFixed(3) : '0.000';
-        }
-      } catch (error) {
-        console.error(`Error fetching royalty for material ${material.name}:`, error);
-      }
-    }
-
-    summary.push({
-      srNo: i + 1,
-      materialName: material.name,
-      totalQuantity: totalQuantity.toFixed(3),
-      royaltyQuantity: royaltyQuantity,
-      unit: material.unit,
-      remarks: '-',
-      royaltyFlag: royaltyFlag,
-      materialId: material.id
-    });
-  }
-  
-  return summary;
-};
 const calculateMaterialSummary = async (itemsWithQuantities, materials) => {
   const summary = [];
   
@@ -497,7 +428,6 @@ const fetchMaterialDetails = async (materialId) => {
   
   setCurrentStep(step);
 };
-
 const generateMTSCombinedPDF = async () => {
   let loadingToast;
   
@@ -505,19 +435,16 @@ const generateMTSCombinedPDF = async () => {
     // First, refresh all data to ensure we have the latest items
     await refreshAllData();
     
-    // Load specific data for selected components
     if (selectedMTSComponents.componentPage) {
-      console.log('Loading measurement data for component page...');
       await loadMeasurementData();
     }
     
     if (selectedMTSComponents.materialPage) {
-      console.log('Loading material summary data for material page...');
       await loadMaterialSummaryData();
     }
     
     // Wait a moment for state to update
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    await new Promise(resolve => setTimeout(resolve, 500));
     
     // Validate selections
     if (!selectedMTSComponents.mtsSheet && !selectedMTSComponents.componentPage && !selectedMTSComponents.materialPage) {
@@ -540,13 +467,11 @@ const generateMTSCombinedPDF = async () => {
       materialPage: selectedMTSComponents.materialPage,
       workOrderId,
       revisionNumber,
-      itemsCount: items.length,
-      measurementItemsCount: measurementData?.items?.length || 0,
-      materialSummaryLength: materialSummaryData?.summary?.length || 0
+      itemsCount: items.length
     });
 
     let finalBlob;
-    let fileName = `${workOrderId}_MTS_${revisionNumber || '1'}.pdf`;
+    let fileName = `${workOrderId}_${revisionNumber || '1'}.pdf`;
     const pdfBlobs = [];
 
     try {
@@ -572,13 +497,6 @@ const generateMTSCombinedPDF = async () => {
       if (selectedMTSComponents.componentPage) {
         console.log('Generating measurement component PDF...');
         try {
-          // Ensure measurement data is loaded
-          if (!measurementData.items || measurementData.items.length === 0) {
-            console.log('Measurement data not loaded, loading now...');
-            await loadMeasurementData();
-            await new Promise(resolve => setTimeout(resolve, 500));
-          }
-          
           const measurementBlob = await generateMeasurementPDFBlob();
           if (measurementBlob && measurementBlob.size > 0) {
             pdfBlobs.push(measurementBlob);
@@ -597,13 +515,6 @@ const generateMTSCombinedPDF = async () => {
       if (selectedMTSComponents.materialPage) {
         console.log('Generating material summary PDF...');
         try {
-          // Ensure material summary data is loaded
-          if (!materialSummaryData.summary || materialSummaryData.summary.length === 0) {
-            console.log('Material summary data not loaded, loading now...');
-            await loadMaterialSummaryData();
-            await new Promise(resolve => setTimeout(resolve, 500));
-          }
-          
           const materialSummaryBlob = await generateMaterialSummaryPDFBlob();
           if (materialSummaryBlob && materialSummaryBlob.size > 0) {
             pdfBlobs.push(materialSummaryBlob);
@@ -637,24 +548,21 @@ const generateMTSCombinedPDF = async () => {
       }
 
       toast.dismiss(loadingToast);
-      console.log(`MTS PDF generated successfully (${finalBlob.size} bytes), attempting upload...`);
+      console.log(`PDF generated successfully (${finalBlob.size} bytes), attempting upload...`);
 
       // Try to upload to server
       try {
         const uploadResult = await uploadPDFToServer(finalBlob, fileName);
-        console.log('MTS PDF uploaded successfully:', uploadResult);
-        toast.success('MTS PDF generated and uploaded successfully!');
+        console.log('PDF uploaded successfully:', uploadResult);
       } catch (uploadError) {
-        console.error("MTS PDF upload failed:", uploadError);
-        // Still provide download if upload fails
-        triggerDownload(finalBlob, fileName);
-        toast.error("Upload failed, but PDF downloaded locally");
+        console.error("Upload failed:", uploadError);
+        throw uploadError;
       }
 
     } catch (generationError) {
       toast.dismiss(loadingToast);
-      console.error("MTS PDF generation error:", generationError);
-      toast.error(`Failed to generate MTS PDF: ${generationError.message}`);
+      console.error("PDF generation error:", generationError);
+      toast.error(`Failed to generate PDF: ${generationError.message}`);
       throw generationError;
     }
     
@@ -671,11 +579,10 @@ const generateMTSCombinedPDF = async () => {
     } else if (error.message.includes('network') || error.message.includes('fetch')) {
       toast.error('Network error during PDF upload. Please check your connection.');
     } else {
-      toast.error(`MTS PDF generation failed: ${error.message}`);
+      toast.error(`PDF generation failed: ${error.message}`);
     }
   }
 };
-
 
 const generateMTSPDFBlob = async () => {
   try {
@@ -705,17 +612,17 @@ const handleMTSComponentToggle = (componentName) => {
 };
 
 // Auto-prepare data when MTS components are selected
-// useEffect(() => {
-//   if (items.length > 0) {
-//     if (selectedMTSComponents.componentPage) {
-//       loadMeasurementData().catch(console.error);
-//     }
+useEffect(() => {
+  if (items.length > 0) {
+    if (selectedMTSComponents.componentPage) {
+      loadMeasurementData().catch(console.error);
+    }
     
-//     if (selectedMTSComponents.materialPage) {
-//       loadMaterialSummaryData().catch(console.error);
-//     }
-//   }
-// }, [selectedMTSComponents, items]);
+    if (selectedMTSComponents.materialPage) {
+      loadMaterialSummaryData().catch(console.error);
+    }
+  }
+}, [selectedMTSComponents, items]);
 const loadMaterialSummaryData = async () => {
   try {
     console.log('Loading material summary data...');
@@ -755,15 +662,7 @@ const loadMaterialSummaryData = async () => {
 };
 const generateMaterialSummaryPDFBlob = async () => {
   try {
-    console.log('Generating material summary PDF for MTS...');
-    
-    // Ensure we have fresh material summary data
-    if (!materialSummaryData.summary || materialSummaryData.summary.length === 0) {
-      console.log('No material summary data, loading fresh data...');
-      await loadMaterialSummaryData();
-      // Wait for state to update
-      await new Promise(resolve => setTimeout(resolve, 500));
-    }
+    console.log('Generating material summary PDF...');
     
     // Debug the data being passed
     const summaryData = materialSummaryData.summary || [];
@@ -773,10 +672,15 @@ const generateMaterialSummaryPDFBlob = async () => {
       materialSummaryDataState: materialSummaryData
     });
     
+    if (!summaryData || summaryData.length === 0) {
+      console.warn('No material summary data available, check data loading');
+      // Still generate PDF but with empty message
+    }
+    
     const materialSummaryPDF = (
       <MaterialSummaryPDF
         workName={workName || workInfo.nameOfWork || 'Material Summary'}
-        materialSummary={summaryData}
+        materialSummary={summaryData} // This should be the array from calculateMaterialSummary
         signatures={signatures}
         ssrYear={workInfo.ssr || ''}
         loadingRoyalty={false}
@@ -797,7 +701,6 @@ const generateMaterialSummaryPDFBlob = async () => {
     throw new Error(`Material summary PDF generation failed: ${error.message}`);
   }
 };
-
 const fetchItemDetails = async (item) => {
   if (!jwtToken) {
     console.error('No auth token available');
@@ -3323,7 +3226,6 @@ const handlePrevStep = (step) => {
   // Auto-prepare data when components are selected
 useEffect(() => {
   if (items.length > 0) {
-    // Bank Estimate components
     if (selectedComponents.abstract) {
       prepareAbstractData().catch(console.error);
     }
@@ -3339,17 +3241,8 @@ useEffect(() => {
     if (selectedComponents.materialPage) {
       loadMaterialSummaryData().catch(console.error);
     }
-
-    // MTS components - separate handling
-    if (selectedMTSComponents.componentPage) {
-      loadMeasurementData().catch(console.error);
-    }
-    
-    if (selectedMTSComponents.materialPage) {
-      loadMaterialSummaryData().catch(console.error);
-    }
   }
-}, [selectedComponents, selectedMTSComponents, items, currentStep]);
+}, [selectedComponents, items, currentStep]);
 
   const renderBankEstimateContent = () => {
     if (loading) {
