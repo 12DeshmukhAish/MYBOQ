@@ -35,6 +35,7 @@ const BackEstimate = () => {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [showMTSConfirmDialog, setShowMTSConfirmDialog] = useState(false);
   const [selectedDocument, setSelectedDocument] = useState('bankEstimate');
   // Updated selectedComponents state to include componentPage
 const [selectedComponents, setSelectedComponents] = useState({
@@ -44,7 +45,11 @@ const [selectedComponents, setSelectedComponents] = useState({
   materialPage :true
 });
 
-
+const [selectedMTSComponents, setSelectedMTSComponents] = useState({
+  mtsSheet: true, // Default to MTS sheet selected
+  componentPage: false,
+  materialPage: false
+});
   const [measurementData, setMeasurementData] = useState({
   items: [],
   allMaterials: [],
@@ -122,9 +127,9 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
       console.error('Error loading abstract items:', err);
     }
   };
-  const loadMaterialSummaryData = async () => {
+const loadMaterialSummaryData = async () => {
   try {
-    console.log('Loading material summary data...');
+    console.log('Loading material summary data for MTS...');
     
     // Load items from cache
     const storedItems = localStorage.getItem("subRecordCache");
@@ -133,7 +138,7 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
       setMaterialSummaryData({
         materials: [],
         totals: {},
-        summary: {}
+        summary: []
       });
       return;
     }
@@ -154,7 +159,7 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
           rawItem: item
         };
         
-        // Fetch item details
+        // Fetch item details including consumption materials
         const details = await fetchItemDetails(processedItem);
         return {
           ...processedItem,
@@ -165,7 +170,7 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
     );
 
     // Get unique materials with IDs
-    const uniqueMaterials = getAllUniqueMaterials(itemsWithDetails);
+    const uniqueMaterials = getAllUniqueMaterialsForMTS(itemsWithDetails);
     
     // Fetch MTS data for quantities
     const itemsWithQuantities = await Promise.all(
@@ -185,7 +190,7 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
     );
 
     // Calculate material summary
-    const summary = await calculateMaterialSummary(itemsWithQuantities, uniqueMaterials);
+    const summary = await calculateMaterialSummaryForMTS(itemsWithQuantities, uniqueMaterials);
     
     setMaterialSummaryData({
       materials: uniqueMaterials,
@@ -193,21 +198,27 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
       summary: summary
     });
 
-    console.log('Material summary data loaded:', {
+    console.log('Material summary data loaded for MTS:', {
       materials: uniqueMaterials.length,
       summary: summary.length
     });
     
   } catch (error) {
-    console.error('Error loading material summary data:', error);
+    console.error('Error loading material summary data for MTS:', error);
     setMaterialSummaryData({
       materials: [],
       totals: {},
-      summary: {}
+      summary: []
     });
   }
+};const handleMTSComponentToggle = (componentName) => {
+  setSelectedMTSComponents(prev => ({
+    ...prev,
+    [componentName]: !prev[componentName]
+  }));
 };
-const getAllUniqueMaterials = (itemsWithMaterials) => {
+
+const getAllUniqueMaterialsForMTS = (itemsWithMaterials) => {
   const materialsMap = new Map();
   
   itemsWithMaterials.forEach((item) => {
@@ -251,7 +262,77 @@ const getAllUniqueMaterials = (itemsWithMaterials) => {
   
   return Array.from(materialsMap.values()).sort((a, b) => a.name.localeCompare(b.name));
 };
+const calculateMaterialSummaryForMTS = async (itemsWithQuantities, materials) => {
+  const summary = [];
+  
+  for (let i = 0; i < materials.length; i++) {
+    const material = materials[i];
+    let totalQuantity = 0;
+    
+    // Calculate total quantity for this material
+    itemsWithQuantities.forEach(item => {
+      if (!item.quantity || item.quantity <= 0) return;
+      
+      let materialConstant = 0;
+      
+      // Check consumption materials first
+      if (item.consumptionMaterials && Array.isArray(item.consumptionMaterials)) {
+        const materialMatch = item.consumptionMaterials.find(mat => 
+          mat.materialName && mat.materialName.trim().toLowerCase() === material.name.trim().toLowerCase()
+        );
+        
+        if (materialMatch) {
+          materialConstant = parseFloat(materialMatch.constant) || 0;
+        }
+      }
+      
+      // Fallback to item materials
+      if (materialConstant === 0 && item.materials && Array.isArray(item.materials)) {
+        const materialMatch = item.materials.find(mat => 
+          mat.material && mat.material.trim().toLowerCase() === material.name.trim().toLowerCase()
+        );
+        
+        if (materialMatch) {
+          materialConstant = parseFloat(materialMatch.materialConstant) || 0;
+        }
+      }
+      
+      if (materialConstant > 0) {
+        totalQuantity += materialConstant * item.quantity;
+      }
+    });
 
+    // Fetch royalty information if material ID exists
+    let royaltyFlag = 'NO';
+    let royaltyQuantity = '-';
+    
+    if (material.id && material.id > 0) {
+      try {
+        const materialDetails = await fetchMaterialDetails(material.id);
+        royaltyFlag = materialDetails.royalty;
+        
+        if (royaltyFlag === 'YES') {
+          royaltyQuantity = totalQuantity > 0 ? totalQuantity.toFixed(3) : '0.000';
+        }
+      } catch (error) {
+        console.error(`Error fetching royalty for material ${material.name}:`, error);
+      }
+    }
+
+    summary.push({
+      srNo: i + 1,
+      materialName: material.name,
+      totalQuantity: totalQuantity.toFixed(3),
+      royaltyQuantity: royaltyQuantity,
+      unit: material.unit,
+      remarks: '-',
+      royaltyFlag: royaltyFlag,
+      materialId: material.id
+    });
+  }
+  
+  return summary;
+};
 const calculateMaterialSummary = async (itemsWithQuantities, materials) => {
   const summary = [];
   
@@ -416,6 +497,225 @@ const fetchMaterialDetails = async (materialId) => {
   
   setCurrentStep(step);
 };
+
+const generateMTSCombinedPDF = async () => {
+  let loadingToast;
+  
+  try {
+    // First, refresh all data to ensure we have the latest items
+    await refreshAllData();
+    
+    // Load specific data for selected components
+    if (selectedMTSComponents.componentPage) {
+      console.log('Loading measurement data for component page...');
+      await loadMeasurementData();
+    }
+    
+    if (selectedMTSComponents.materialPage) {
+      console.log('Loading material summary data for material page...');
+      await loadMaterialSummaryData();
+    }
+    
+    // Wait a moment for state to update
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    
+    // Validate selections
+    if (!selectedMTSComponents.mtsSheet && !selectedMTSComponents.componentPage && !selectedMTSComponents.materialPage) {
+      toast.error("Please select at least one component to include in the PDF");
+      return;
+    }
+
+    // Validate required data
+    if (!workInfo || !workInfo.workOrderId) {
+      toast.error("Missing work order information");
+      return;
+    }
+
+    const { nameOfWork, workOrderId, revisionNumber } = workInfo;
+    loadingToast = toast.loading('Generating MTS PDF...');
+    
+    console.log('Starting MTS PDF generation...', {
+      mtsSheet: selectedMTSComponents.mtsSheet,
+      componentPage: selectedMTSComponents.componentPage,
+      materialPage: selectedMTSComponents.materialPage,
+      workOrderId,
+      revisionNumber,
+      itemsCount: items.length,
+      measurementItemsCount: measurementData?.items?.length || 0,
+      materialSummaryLength: materialSummaryData?.summary?.length || 0
+    });
+
+    let finalBlob;
+    let fileName = `${workOrderId}_MTS_${revisionNumber || '1'}.pdf`;
+    const pdfBlobs = [];
+
+    try {
+      // Generate MTS sheet if selected
+      if (selectedMTSComponents.mtsSheet) {
+        console.log('Generating MTS sheet PDF...');
+        try {
+          const mtsBlob = await generateMTSPDFBlob();
+          if (mtsBlob && mtsBlob.size > 0) {
+            pdfBlobs.push(mtsBlob);
+            console.log(`MTS sheet generated (${mtsBlob.size} bytes)`);
+          } else {
+            throw new Error('MTS sheet blob is empty');
+          }
+        } catch (mtsError) {
+          console.error('MTS sheet generation failed:', mtsError);
+          toast.error(`MTS sheet generation failed: ${mtsError.message}`);
+          throw mtsError;
+        }
+      }
+
+      // Generate measurement component if selected
+      if (selectedMTSComponents.componentPage) {
+        console.log('Generating measurement component PDF...');
+        try {
+          // Ensure measurement data is loaded
+          if (!measurementData.items || measurementData.items.length === 0) {
+            console.log('Measurement data not loaded, loading now...');
+            await loadMeasurementData();
+            await new Promise(resolve => setTimeout(resolve, 500));
+          }
+          
+          const measurementBlob = await generateMeasurementPDFBlob();
+          if (measurementBlob && measurementBlob.size > 0) {
+            pdfBlobs.push(measurementBlob);
+            console.log(`Measurement component generated (${measurementBlob.size} bytes)`);
+          } else {
+            throw new Error('Measurement component blob is empty');
+          }
+        } catch (measurementError) {
+          console.error('Measurement component generation failed:', measurementError);
+          toast.error(`Measurement component generation failed: ${measurementError.message}`);
+          throw measurementError;
+        }
+      }
+
+      // Generate material summary if selected
+      if (selectedMTSComponents.materialPage) {
+        console.log('Generating material summary PDF...');
+        try {
+          // Ensure material summary data is loaded
+          if (!materialSummaryData.summary || materialSummaryData.summary.length === 0) {
+            console.log('Material summary data not loaded, loading now...');
+            await loadMaterialSummaryData();
+            await new Promise(resolve => setTimeout(resolve, 500));
+          }
+          
+          const materialSummaryBlob = await generateMaterialSummaryPDFBlob();
+          if (materialSummaryBlob && materialSummaryBlob.size > 0) {
+            pdfBlobs.push(materialSummaryBlob);
+            console.log(`Material summary generated (${materialSummaryBlob.size} bytes)`);
+          } else {
+            throw new Error('Material summary blob is empty');
+          }
+        } catch (materialError) {
+          console.error('Material summary generation failed:', materialError);
+          toast.error(`Material summary generation failed: ${materialError.message}`);
+          throw materialError;
+        }
+      }
+
+      // Check if we have any PDFs to work with
+      if (pdfBlobs.length === 0) {
+        throw new Error('No PDF components were successfully generated');
+      }
+
+      // Merge or use single PDF
+      if (pdfBlobs.length > 1) {
+        console.log('Merging PDFs...');
+        finalBlob = await mergePDFs(pdfBlobs);
+      } else {
+        finalBlob = pdfBlobs[0];
+      }
+
+      // Validate final blob
+      if (!finalBlob || finalBlob.size === 0) {
+        throw new Error('Generated PDF is empty');
+      }
+
+      toast.dismiss(loadingToast);
+      console.log(`MTS PDF generated successfully (${finalBlob.size} bytes), attempting upload...`);
+
+      // Try to upload to server
+      try {
+        const uploadResult = await uploadPDFToServer(finalBlob, fileName);
+        console.log('MTS PDF uploaded successfully:', uploadResult);
+        toast.success('MTS PDF generated and uploaded successfully!');
+      } catch (uploadError) {
+        console.error("MTS PDF upload failed:", uploadError);
+        // Still provide download if upload fails
+        triggerDownload(finalBlob, fileName);
+        toast.error("Upload failed, but PDF downloaded locally");
+      }
+
+    } catch (generationError) {
+      toast.dismiss(loadingToast);
+      console.error("MTS PDF generation error:", generationError);
+      toast.error(`Failed to generate MTS PDF: ${generationError.message}`);
+      throw generationError;
+    }
+    
+  } catch (error) {
+    if (loadingToast) {
+      toast.dismiss(loadingToast);
+    }
+    console.error("Error in generateMTSCombinedPDF:", error);
+    
+    if (error.name === 'QuotaExceededError') {
+      toast.error('Storage quota exceeded. Please clear your browser cache and try again.');
+    } else if (error.message.includes('Buffer.isBuffer')) {
+      toast.error('PDF generation failed due to browser compatibility. Please try refreshing the page.');
+    } else if (error.message.includes('network') || error.message.includes('fetch')) {
+      toast.error('Network error during PDF upload. Please check your connection.');
+    } else {
+      toast.error(`MTS PDF generation failed: ${error.message}`);
+    }
+  }
+};
+
+
+const generateMTSPDFBlob = async () => {
+  try {
+    const MTSDocument = () => (
+      <Document>
+        <MeasurementPDF
+          workOrderId={workInfo.workOrderId || 'WO-001'}
+          nameOfWork={workInfo.nameOfWork || 'Construction Work'}
+          items={items}
+          signatures={signatures}
+          showWatermark={false}
+        />
+      </Document>
+    );
+    
+    return await pdf(<MTSDocument />).toBlob();
+  } catch (error) {
+    console.error('Error generating MTS PDF blob:', error);
+    throw error;
+  }
+};
+const handleMTSComponentToggle = (componentName) => {
+  setSelectedMTSComponents(prev => ({
+    ...prev,
+    [componentName]: !prev[componentName]
+  }));
+};
+
+// Auto-prepare data when MTS components are selected
+// useEffect(() => {
+//   if (items.length > 0) {
+//     if (selectedMTSComponents.componentPage) {
+//       loadMeasurementData().catch(console.error);
+//     }
+    
+//     if (selectedMTSComponents.materialPage) {
+//       loadMaterialSummaryData().catch(console.error);
+//     }
+//   }
+// }, [selectedMTSComponents, items]);
 const loadMaterialSummaryData = async () => {
   try {
     console.log('Loading material summary data...');
@@ -455,7 +755,15 @@ const loadMaterialSummaryData = async () => {
 };
 const generateMaterialSummaryPDFBlob = async () => {
   try {
-    console.log('Generating material summary PDF...');
+    console.log('Generating material summary PDF for MTS...');
+    
+    // Ensure we have fresh material summary data
+    if (!materialSummaryData.summary || materialSummaryData.summary.length === 0) {
+      console.log('No material summary data, loading fresh data...');
+      await loadMaterialSummaryData();
+      // Wait for state to update
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
     
     // Debug the data being passed
     const summaryData = materialSummaryData.summary || [];
@@ -465,15 +773,10 @@ const generateMaterialSummaryPDFBlob = async () => {
       materialSummaryDataState: materialSummaryData
     });
     
-    if (!summaryData || summaryData.length === 0) {
-      console.warn('No material summary data available, check data loading');
-      // Still generate PDF but with empty message
-    }
-    
     const materialSummaryPDF = (
       <MaterialSummaryPDF
         workName={workName || workInfo.nameOfWork || 'Material Summary'}
-        materialSummary={summaryData} // This should be the array from calculateMaterialSummary
+        materialSummary={summaryData}
         signatures={signatures}
         ssrYear={workInfo.ssr || ''}
         loadingRoyalty={false}
@@ -494,6 +797,7 @@ const generateMaterialSummaryPDFBlob = async () => {
     throw new Error(`Material summary PDF generation failed: ${error.message}`);
   }
 };
+
 const fetchItemDetails = async (item) => {
   if (!jwtToken) {
     console.error('No auth token available');
@@ -3019,6 +3323,7 @@ const handlePrevStep = (step) => {
   // Auto-prepare data when components are selected
 useEffect(() => {
   if (items.length > 0) {
+    // Bank Estimate components
     if (selectedComponents.abstract) {
       prepareAbstractData().catch(console.error);
     }
@@ -3034,8 +3339,17 @@ useEffect(() => {
     if (selectedComponents.materialPage) {
       loadMaterialSummaryData().catch(console.error);
     }
+
+    // MTS components - separate handling
+    if (selectedMTSComponents.componentPage) {
+      loadMeasurementData().catch(console.error);
+    }
+    
+    if (selectedMTSComponents.materialPage) {
+      loadMaterialSummaryData().catch(console.error);
+    }
   }
-}, [selectedComponents, items, currentStep]);
+}, [selectedComponents, selectedMTSComponents, items, currentStep]);
 
   const renderBankEstimateContent = () => {
     if (loading) {
@@ -3422,184 +3736,341 @@ useEffect(() => {
   };
 
  const renderMTSContent = () => {
-    if (loading) {
-      return (
-        <div className="text-center py-12">
-          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-500 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading measurement data...</p>
-        </div>
-      );
-    }
+  if (loading) {
+    return (
+      <div className="text-center py-12">
+        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-orange-500 mx-auto mb-4"></div>
+        <p className="text-gray-600">Loading measurement data...</p>
+      </div>
+    );
+  }
 
-    if (error) {
-      return (
-        <div className="text-center py-8">
-          <div className="bg-red-50 border border-red-200 rounded-lg p-6 max-w-md mx-auto">
-            <div className="text-red-600 mb-4">
-              <X className="mx-auto mb-2" size={32} />
-              <p className="font-medium">{error}</p>
-            </div>
-            <button 
-              onClick={fetchItems} 
-              className="bg-red-600 text-white px-6 py-2 rounded-lg hover:bg-red-700 transition-colors"
-            >
-              Try Again
-            </button>
+  if (error) {
+    return (
+      <div className="text-center py-8">
+        <div className="bg-red-50 border border-red-200 rounded-lg p-6 max-w-md mx-auto">
+          <div className="text-red-600 mb-4">
+            <X className="mx-auto mb-2" size={32} />
+            <p className="font-medium">{error}</p>
           </div>
+          <button 
+            onClick={fetchItems} 
+            className="bg-red-600 text-white px-6 py-2 rounded-lg hover:bg-red-700 transition-colors"
+          >
+            Try Again
+          </button>
         </div>
-      );
-    }
+      </div>
+    );
+  }
 
-    if (!items || items.length === 0) {
-      return (
-        <div className="text-center py-12">
-          <FileText className="mx-auto mb-4 text-gray-400" size={48} />
-          <p className="text-gray-600 text-lg">No measurement data available</p>
-        </div>
-      );
-    }
-   
-   const renderStepperSection = () => (
-  <div className="mb-6">
-    <div className="mb-6 mt-2 p-4 border border-gray-300 rounded bg-white shadow">
-      <StepperPage 
-        currentStep={currentStep}
-        onStepClick={(stepId) => {
-          if (stepId < currentStep) {
-            handlePrevStep(stepId); // Go back freely
-          } else {
-            handleNextStep(stepId); // Apply forward step validation
-          }
-        }} 
-      />
-    </div>
-  </div>
-);
-     return (
-      <div className="space-y-6">
-       
-        <div className="mb-6">
-        </div>
-        
-        <div className="bg-gradient-to-r from-indigo-50 to-blue-50 rounded-xl border border-indigo-200 overflow-hidden">
-          <div className="bg-white border-b border-indigo-200 p-4">
+  if (!items || items.length === 0) {
+    return (
+      <div className="text-center py-12">
+        <FileText className="mx-auto mb-4 text-gray-400" size={48} />
+        <p className="text-gray-600 text-lg">No measurement data available</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-8">
+      {/* Component Selection Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {/* MTS Sheet Card */}
+        <div 
+          className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
+            selectedMTSComponents.mtsSheet 
+              ? 'border-orange-500 bg-indigo-50 shadow-lg' 
+              : 'border-gray-200 bg-white hover:border-indigo-300 hover:shadow-md'
+          }`}
+          onClick={() => handleMTSComponentToggle('mtsSheet')}
+        >
+          <div className="p-4 relative">
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-2">
-                <Eye className="text-indigo-600" size={20} />
-                <h3 className="font-semibold text-gray-800">Measurement Sheet Preview</h3>
+                <div className={`p-2 rounded-md ${selectedMTSComponents.mtsSheet ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                  <FileCheck className={`${selectedMTSComponents.mtsSheet ? 'text-white' : 'text-gray-600'}`} size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900">MTS Sheet</h3>
+                </div>
               </div>
-              
+              <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
+                selectedMTSComponents.mtsSheet ? 'bg-orange-500' : 'bg-gray-300'
+              }`}>
+                {selectedMTSComponents.mtsSheet && <Check size={14} className="text-white" />}
+              </div>
             </div>
           </div>
-          <div className="p-6">
-            <div className="h-[600px] rounded-lg overflow-hidden border border-gray-300 bg-white shadow-inner">
-             <PDFViewer 
-  width="100%" 
-  height="100%" 
-  style={{ 
-    border: 'none', 
-    borderRadius: '8px',
-    backgroundColor: '#ffffff'
-  }}
-  showToolbar={false}
->
-  <Document>
-    <MeasurementPDF 
-      workOrderId={workInfo.workOrderId} 
-      nameOfWork={workInfo.nameOfWork} 
-      items={items} 
-      signatures={signatures}
-      showWatermark={true} // Add this prop for preview
-    />
-  </Document>
-</PDFViewer>
+          
+          {/* Tooltip */}
+          <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+            <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
+              <div className="space-y-1">
+                <div className="flex items-center space-x-2">
+                  <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                  <span>Measurement sheet</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                  <span>Item measurements</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                  <span>Quantity calculations</span>
+                </div>
+              </div>
+              {/* Arrow */}
+              <div className="absolute top-full left-1/2 transform -translate-x-1/2">
+                <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+              </div>
             </div>
           </div>
+          
+          {selectedMTSComponents.mtsSheet && (
+            <div className="absolute top-1 right-1">
+              <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
+                Selected
+              </div>
+            </div>
+          )}
         </div>
-       <button
-  onClick={() => setShowConfirmDialog(true)} // Just show confirmation dialog
-  className="group relative bg-gradient-to-r from-orange-600 to-orange-600 text-white py-2 px-4 rounded-lg hover:from-orange-700 hover:to-orange-700 transition-all duration-300 flex items-center shadow-lg hover:shadow-xl"
-  disabled={loading}
->
-  <Download className="mr-2 group-hover:animate-bounce" size={16} />
-  <span className="font-medium">Download MTS PDF</span>
-</button>
-{showConfirmDialog && (
-  <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-    <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-2xl">
-      <h3 className="text-lg font-semibold text-gray-800 mb-4">
-        Confirm Download
-      </h3>
-      <p className="text-gray-600 mb-6">
-        Are you sure you want to download the MTS PDF?
-      </p>
-      <div className="flex justify-end space-x-4">
-        <button
-          onClick={() => setShowConfirmDialog(false)}
-          className="px-4 py-2 text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+
+        {/* Material Component Page Card */}
+        <div 
+          className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
+            selectedMTSComponents.componentPage 
+              ? 'border-orange-500 bg-green-50 shadow-lg' 
+              : 'border-gray-200 bg-white hover:border-indigo-300 hover:shadow-md'
+          }`}
+          onClick={() => handleMTSComponentToggle('componentPage')}
         >
-          Cancel
-        </button>
-        <button
-          onClick={async () => {
-            setShowConfirmDialog(false);
-            // Your existing PDF generation code here
-            const generateMTSPDF = async () => {
-              try {
-                const { nameOfWork, workOrderId, revisionNumber } = workInfo;
-                const fileName = `${workOrderId || 'document'}_${revisionNumber || '1'}.pdf`;
-                const loadingToast = toast.loading('Generating MTS PDF...');
-                
-                const MTSDocument = () => (
+          <div className="p-4 relative">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <div className={`p-2 rounded-md ${selectedMTSComponents.componentPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                  <FileCheck className={`${selectedMTSComponents.componentPage ? 'text-white' : 'text-gray-600'}`} size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900">Material Component Page</h3>
+                </div>
+              </div>
+              <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
+                selectedMTSComponents.componentPage ? 'bg-orange-500' : 'bg-gray-300'
+              }`}>
+                {selectedMTSComponents.componentPage && <Check size={14} className="text-white" />}
+              </div>
+            </div>
+          </div>
+          
+          {/* Tooltip */}
+          <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+            <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
+              <div className="space-y-1">
+                <div className="flex items-center space-x-2">
+                  <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                  <span>Measurement details</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                  <span>Component breakdown</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                  <span>Technical specifications</span>
+                </div>
+              </div>
+              {/* Arrow */}
+              <div className="absolute top-full left-1/2 transform -translate-x-1/2">
+                <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+              </div>
+            </div>
+          </div>
+          
+          {selectedMTSComponents.componentPage && (
+            <div className="absolute top-1 right-1">
+              <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
+                Selected
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Material Summary Page Card */}
+        <div 
+          className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
+            selectedMTSComponents.materialPage
+              ? 'border-orange-500 bg-green-50 shadow-lg' 
+              : 'border-gray-200 bg-white hover:border-indigo-300 hover:shadow-md'
+          }`}
+          onClick={() => handleMTSComponentToggle('materialPage')}
+        >
+          <div className="p-4 relative">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <div className={`p-2 rounded-md ${selectedMTSComponents.materialPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                  <FileCheck className={`${selectedMTSComponents.materialPage ? 'text-white' : 'text-gray-600'}`} size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900">Material Summary Page</h3>
+                </div>
+              </div>
+              <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
+                selectedMTSComponents.materialPage ? 'bg-orange-500' : 'bg-gray-300'
+              }`}>
+                {selectedMTSComponents.materialPage && <Check size={14} className="text-white" />}
+              </div>
+            </div>
+          </div>
+          
+          {/* Tooltip */}
+          <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+            <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
+              <div className="space-y-1">
+                <div className="flex items-center space-x-2">
+                  <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                  <span>Material Summary Details</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                  <span>Component breakdown</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                  <span>Technical specifications</span>
+                </div>
+              </div>
+              {/* Arrow */}
+              <div className="absolute top-full left-1/2 transform -translate-x-1/2">
+                <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+              </div>
+            </div>
+          </div>
+          
+          {selectedMTSComponents.materialPage && (
+            <div className="absolute top-1 right-1">
+              <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
+                Selected
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Preview Sections */}
+      <div className="space-y-6">
+        {selectedMTSComponents.mtsSheet && (
+          <div className="bg-gradient-to-r from-indigo-50 to-blue-50 rounded-xl border border-indigo-200 overflow-hidden">
+            <div className="bg-white border-b border-indigo-200 p-4">
+              <div className="flex items-center space-x-2">
+                <Eye className="text-orange-600" size={20} />
+                <h3 className="font-semibold text-gray-800">MTS Sheet Preview</h3>
+              </div>
+            </div>
+            <div className="p-6">
+              <div className="h-[600px] rounded-lg overflow-hidden border border-gray-300 bg-white shadow-inner">
+                <PDFViewer 
+                  width="100%" 
+                  height="100%" 
+                  style={{ 
+                    border: 'none', 
+                    borderRadius: '8px',
+                    backgroundColor: '#ffffff'
+                  }}
+                  showToolbar={false}
+                >
                   <Document>
-                    <MeasurementPDF
-                      workOrderId={workOrderId || 'WO-001'}
-                      nameOfWork={nameOfWork || 'Construction Work'}
-                      items={items}
+                    <MeasurementPDF 
+                      workOrderId={workInfo.workOrderId} 
+                      nameOfWork={workInfo.nameOfWork} 
+                      items={items} 
                       signatures={signatures}
-                      showWatermark={false}
+                      showWatermark={true}
                     />
                   </Document>
-                );
-                
-                const blob = await pdf(<MTSDocument />).toBlob();
-                toast.dismiss(loadingToast);
-                
-                // Upload PDF to server
-                try {
-                  await uploadPDFToServer(blob, fileName);
-                } catch (uploadError) {
-                  console.error("Upload failed, falling back to download:", uploadError);
-                  // Fallback to download if upload fails
-                  const link = document.createElement('a');
-                  link.href = URL.createObjectURL(blob);
-                  link.download = fileName;
-                  link.click();
-                  URL.revokeObjectURL(link.href);
-                  toast.success('MTS PDF downloaded locally (upload failed)');
-                }
-              } catch (err) {
-                console.error("Error generating MTS PDF:", err);
-                toast.error(`Failed to generate MTS PDF: ${err.message}`);
-              }
-            };
-            
-            await generateMTSPDF();
-            // Redirect to mywork page after PDF generation
-            window.location.href = '/mywork';
-          }}
-          className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors"
+                </PDFViewer>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {selectedMTSComponents.componentPage && (
+          <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-xl border border-green-200 overflow-hidden">
+            <div className="bg-white border-b border-green-200 p-4">
+              <div className="flex items-center space-x-2">
+                <Eye className="text-orange-600" size={20} />
+                <h3 className="font-semibold text-gray-800">Material Component Page Preview</h3>
+              </div>
+            </div>
+            <div className="p-6">
+              <MeasurementComponent />
+            </div>
+          </div>
+        )}
+
+        {selectedMTSComponents.materialPage && (
+          <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-xl border border-green-200 overflow-hidden">
+            <div className="bg-white border-b border-green-200 p-4">
+              <div className="flex items-center space-x-2">
+                <Eye className="text-orange-600" size={20} />
+                <h3 className="font-semibold text-gray-800">Material Summary Page Preview</h3>
+              </div>
+            </div>
+            <div className="p-6">
+              <MaterialSummaryComponent />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Action Button */}
+      <div className="flex justify-center pt-6">
+        <button
+          onClick={() => setShowMTSConfirmDialog(true)}
+          className="group relative bg-gradient-to-r from-orange-600 to-orange-600 text-white py-4 px-8 rounded-xl hover:from-orange-700 hover:to-orange-700 transition-all duration-300 flex items-center justify-center text-base shadow-lg hover:shadow-xl transform hover:-translate-y-1"
+          disabled={loading || (!selectedMTSComponents.mtsSheet && !selectedMTSComponents.componentPage && !selectedMTSComponents.materialPage)}
         >
-          Yes, Download
+          <Download className="mr-3 group-hover:animate-bounce" size={20} />
+          <span className="font-semibold">Generate MTS PDF</span>
+          <div className="absolute inset-0 rounded-xl bg-white opacity-0 group-hover:opacity-10 transition-opacity"></div>
         </button>
+
+        {/* MTS Confirmation Dialog */}
+        {showMTSConfirmDialog && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-2xl">
+              <h3 className="text-lg font-semibold text-gray-800 mb-4">
+                Confirm Download
+              </h3>
+              <p className="text-gray-600 mb-6">
+                Are you sure you want to generate the MTS PDF with selected components?
+              </p>
+              <div className="flex justify-end space-x-4">
+                <button
+                  onClick={() => setShowMTSConfirmDialog(false)}
+                  className="px-4 py-2 text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={async () => {
+                    setShowMTSConfirmDialog(false);
+                    await generateMTSCombinedPDF();
+                    window.location.href = '/mywork';
+                  }}
+                  className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors"
+                >
+                  Yes, Generate
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
-  </div>
-)}
-      </div>
-      
-    );
-  };
+  );
+};
 return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
       <div className="container mx-auto px-4 py-8">
@@ -3628,7 +4099,7 @@ return (
                     onClick={() => setSelectedDocument(option.value)}
                     className={`flex items-center space-x-3 px-6 py-4 rounded-lg border-2 transition-all duration-300 ${
                       selectedDocument === option.value
-                        ? 'border-blue-500 bg-blue-50 text-blue-700'
+                        ? 'border-orange-500 bg-blue-50 text-orange-700'
                         : 'border-gray-200 bg-white text-gray-700 hover:border-blue-300 hover:bg-blue-50'
                     }`}
                   >
