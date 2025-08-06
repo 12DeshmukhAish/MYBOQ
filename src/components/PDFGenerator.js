@@ -126,8 +126,7 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
       console.error('Error loading abstract items:', err);
     }
   };
-
- const loadMaterialSummaryData = async () => {
+   const loadMaterialSummaryData = async () => {
   try {
     console.log('Loading material summary data...');
     
@@ -256,57 +255,6 @@ const getAllUniqueMaterialsForSummary = (itemsWithMaterials) => {
   
   return Array.from(materialsMap.values()).sort((a, b) => a.name.localeCompare(b.name));
 };
-const handleMTSComponentToggle = (componentName) => {
-  setSelectedMTSComponents(prev => ({
-    ...prev,
-    [componentName]: !prev[componentName]
-  }));
-};
-
-const getAllUniqueMaterials = (itemsWithMaterials) => {
-  const materialsMap = new Map();
-  
-  itemsWithMaterials.forEach((item) => {
-    // Check consumption materials first (priority)
-    if (item.consumptionMaterials && Array.isArray(item.consumptionMaterials)) {
-      item.consumptionMaterials.forEach((material) => {
-        if (material.materialName && material.fkMaterialId) {
-          const materialName = material.materialName.trim();
-          const materialId = parseInt(material.fkMaterialId);
-          
-          if (!materialsMap.has(materialName)) {
-            materialsMap.set(materialName, {
-              name: materialName,
-              id: materialId,
-              unit: material.materialUnit || 'Unit',
-              source: 'consumption'
-            });
-          }
-        }
-      });
-    }
-    
-    // Check transaction materials as fallback
-    if (item.materials && Array.isArray(item.materials)) {
-      item.materials.forEach((material) => {
-        if (material.material) {
-          const materialName = material.material.trim();
-          
-          if (!materialsMap.has(materialName)) {
-            materialsMap.set(materialName, {
-              name: materialName,
-              id: material.materialId || null,
-              unit: material.materialUnit || 'Unit',
-              source: 'transaction'
-            });
-          }
-        }
-      });
-    }
-  });
-  
-  return Array.from(materialsMap.values()).sort((a, b) => a.name.localeCompare(b.name));
-};
 
 const calculateMaterialSummary = async (itemsWithQuantities, materials) => {
   const summary = [];
@@ -379,6 +327,59 @@ const calculateMaterialSummary = async (itemsWithQuantities, materials) => {
   
   return summary;
 };
+const handleMTSComponentToggle = (componentName) => {
+  setSelectedMTSComponents(prev => ({
+    ...prev,
+    [componentName]: !prev[componentName]
+  }));
+};
+
+const getAllUniqueMaterials = (itemsWithMaterials) => {
+  const materialsMap = new Map();
+  
+  itemsWithMaterials.forEach((item) => {
+    // Check consumption materials first (priority)
+    if (item.consumptionMaterials && Array.isArray(item.consumptionMaterials)) {
+      item.consumptionMaterials.forEach((material) => {
+        if (material.materialName && material.fkMaterialId) {
+          const materialName = material.materialName.trim();
+          const materialId = parseInt(material.fkMaterialId);
+          
+          if (!materialsMap.has(materialName)) {
+            materialsMap.set(materialName, {
+              name: materialName,
+              id: materialId,
+              unit: material.materialUnit || 'Unit',
+              source: 'consumption'
+            });
+          }
+        }
+      });
+    }
+    
+    // Check transaction materials as fallback
+    if (item.materials && Array.isArray(item.materials)) {
+      item.materials.forEach((material) => {
+        if (material.material) {
+          const materialName = material.material.trim();
+          
+          if (!materialsMap.has(materialName)) {
+            materialsMap.set(materialName, {
+              name: materialName,
+              id: material.materialId || null,
+              unit: material.materialUnit || 'Unit',
+              source: 'transaction'
+            });
+          }
+        }
+      });
+    }
+  });
+  
+  return Array.from(materialsMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+};
+
+
 const fetchMaterialDetails = async (materialId) => {
   if (!jwtToken || !materialId || materialId <= 0) {
     return { royalty: 'NO' };
@@ -651,18 +652,6 @@ const generateMTSPDFBlob = async () => {
 };
 
 
-// Auto-prepare data when MTS components are selected
-// useEffect(() => {
-//   if (items.length > 0) {
-//     if (selectedMTSComponents.componentPage) {
-//       loadMeasurementData().catch(console.error);
-//     }
-    
-//     if (selectedMTSComponents.materialPage) {
-//       loadMaterialSummaryData().catch(console.error);
-//     }
-//   }
-// }, [selectedMTSComponents, items]);
 
 const loadMaterialSummaryData = async () => {
   try {
@@ -705,23 +694,50 @@ const generateMaterialSummaryPDFBlob = async () => {
   try {
     console.log('Generating material summary PDF...');
     
-    // Debug the data being passed
-    const summaryData = materialSummaryData.summary || [];
+    // Fix: Check if materialSummaryData.summary exists and is an array
+    let summaryData = materialSummaryData.summary || [];
+    
+    // If it's not an array, try to convert it or use empty array
+    if (!Array.isArray(summaryData)) {
+      console.warn('summaryData is not an array:', typeof summaryData, summaryData);
+      
+      // If it's an object with array properties, try to extract the array
+      if (typeof summaryData === 'object' && summaryData !== null) {
+        // Check for common array property names
+        if (Array.isArray(summaryData.items)) {
+          summaryData = summaryData.items;
+        } else if (Array.isArray(summaryData.data)) {
+          summaryData = summaryData.data;
+        } else if (Array.isArray(summaryData.summary)) {
+          summaryData = summaryData.summary;
+        } else {
+          // Convert object values to array if possible
+          const values = Object.values(summaryData);
+          if (values.length > 0 && typeof values[0] === 'object') {
+            summaryData = values;
+          } else {
+            summaryData = [];
+          }
+        }
+      } else {
+        summaryData = [];
+      }
+    }
+    
     console.log('Material summary data for PDF:', {
       summaryLength: summaryData.length,
-      sampleData: summaryData.slice(0, 2),
+      summaryType: Array.isArray(summaryData) ? 'array' : typeof summaryData,
+      sampleData: Array.isArray(summaryData) ? summaryData.slice(0, 2) : 'Not an array',
       materialSummaryDataState: materialSummaryData
     });
     
-    if (!summaryData || summaryData.length === 0) {
-      console.warn('No material summary data available, check data loading');
-      // Still generate PDF but with empty message
-    }
+    // Ensure summaryData is an array before passing to PDF component
+    const finalSummaryData = Array.isArray(summaryData) ? summaryData : [];
     
     const materialSummaryPDF = (
       <MaterialSummaryPDF
         workName={workName || workInfo.nameOfWork || 'Material Summary'}
-        materialSummary={summaryData} // This should be the array from calculateMaterialSummary
+        materialSummary={finalSummaryData} // Now guaranteed to be an array
         signatures={signatures}
         ssrYear={workInfo.ssr || ''}
         loadingRoyalty={false}
@@ -1247,7 +1263,6 @@ const loadMeasurementDataForBankEstimate = async () => {
     });
   }
 };
-
 const loadMaterialSummaryDataForBankEstimate = async () => {
   try {
     console.log('Loading material summary data for Bank Estimate...');
@@ -1258,7 +1273,7 @@ const loadMaterialSummaryDataForBankEstimate = async () => {
       setMaterialSummaryData({
         materials: [],
         totals: {},
-        summary: {}
+        summary: [] // Ensure it's an array
       });
       return;
     }
@@ -1307,15 +1322,18 @@ const loadMaterialSummaryDataForBankEstimate = async () => {
 
     const summary = await calculateMaterialSummary(itemsWithQuantities, uniqueMaterials);
     
+    // Ensure summary is an array
+    const finalSummary = Array.isArray(summary) ? summary : [];
+    
     setMaterialSummaryData({
       materials: uniqueMaterials,
       totals: {},
-      summary: summary
+      summary: finalSummary // Guaranteed to be an array
     });
 
     console.log('Bank Estimate material summary data loaded:', {
       materials: uniqueMaterials.length,
-      summary: summary.length
+      summary: finalSummary.length
     });
     
   } catch (error) {
@@ -1323,11 +1341,10 @@ const loadMaterialSummaryDataForBankEstimate = async () => {
     setMaterialSummaryData({
       materials: [],
       totals: {},
-      summary: {}
+      summary: [] // Ensure it's an array even on error
     });
   }
 };
-
 const generateMeasurementPDFBlobForBankEstimate = async () => {
   try {
     console.log('Generating measurement PDF for Bank Estimate...');
@@ -1365,17 +1382,50 @@ const generateMaterialSummaryPDFBlobForBankEstimate = async () => {
   try {
     console.log('Generating material summary PDF for Bank Estimate...');
     
-    const summaryData = materialSummaryData.summary || [];
+    // Fix: Check if materialSummaryData.summary exists and is an array
+    let summaryData = materialSummaryData.summary || [];
+    
+    // If it's not an array, try to convert it or use empty array
+    if (!Array.isArray(summaryData)) {
+      console.warn('summaryData is not an array:', typeof summaryData, summaryData);
+      
+      // If it's an object with array properties, try to extract the array
+      if (typeof summaryData === 'object' && summaryData !== null) {
+        // Check for common array property names
+        if (Array.isArray(summaryData.items)) {
+          summaryData = summaryData.items;
+        } else if (Array.isArray(summaryData.data)) {
+          summaryData = summaryData.data;
+        } else if (Array.isArray(summaryData.summary)) {
+          summaryData = summaryData.summary;
+        } else {
+          // Convert object values to array if possible
+          const values = Object.values(summaryData);
+          if (values.length > 0 && typeof values[0] === 'object') {
+            summaryData = values;
+          } else {
+            summaryData = [];
+          }
+        }
+      } else {
+        summaryData = [];
+      }
+    }
+    
     console.log('Bank Estimate Material summary data for PDF:', {
       summaryLength: summaryData.length,
-      sampleData: summaryData.slice(0, 2),
+      summaryType: Array.isArray(summaryData) ? 'array' : typeof summaryData,
+      sampleData: Array.isArray(summaryData) ? summaryData.slice(0, 2) : 'Not an array',
       materialSummaryDataState: materialSummaryData
     });
+    
+    // Ensure summaryData is an array before passing to PDF component
+    const finalSummaryData = Array.isArray(summaryData) ? summaryData : [];
     
     const materialSummaryPDF = (
       <MaterialSummaryPDF
         workName={workName || workInfo.nameOfWork || 'Material Summary'}
-        materialSummary={summaryData}
+        materialSummary={finalSummaryData} // Now guaranteed to be an array
         signatures={signatures}
         ssrYear={workInfo.ssr || ''}
         loadingRoyalty={false}
@@ -1396,7 +1446,6 @@ const generateMaterialSummaryPDFBlobForBankEstimate = async () => {
     throw new Error(`Bank Estimate Material summary PDF generation failed: ${error.message}`);
   }
 };
-
 
 
 const extractEssentialData = (key, value) => {
