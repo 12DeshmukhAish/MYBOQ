@@ -211,122 +211,8 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
     });
   }
 };
-const getAllUniqueMaterialsForSummary = (itemsWithMaterials) => {
-  const materialsMap = new Map();
-  
-  itemsWithMaterials.forEach((item) => {
-    // Check consumption materials first (priority)
-    if (item.consumptionMaterials && Array.isArray(item.consumptionMaterials)) {
-      item.consumptionMaterials.forEach((material) => {
-        if (material.materialName && material.fkMaterialId) {
-          const materialName = material.materialName.trim();
-          const materialId = parseInt(material.fkMaterialId);
-          
-          if (!materialsMap.has(materialName)) {
-            materialsMap.set(materialName, {
-              name: materialName,
-              id: materialId,
-              unit: material.materialUnit || 'Unit',
-              source: 'consumption'
-            });
-          }
-        }
-      });
-    }
-    
-    // Check transaction materials as fallback
-    if (item.materials && Array.isArray(item.materials)) {
-      item.materials.forEach((material) => {
-        if (material.material) {
-          const materialName = material.material.trim();
-          
-          if (!materialsMap.has(materialName)) {
-            materialsMap.set(materialName, {
-              name: materialName,
-              id: material.materialId || null,
-              unit: material.materialUnit || 'Unit',
-              source: 'transaction'
-            });
-          }
-        }
-      });
-    }
-  });
-  
-  return Array.from(materialsMap.values()).sort((a, b) => a.name.localeCompare(b.name));
-};
 
-const calculateMaterialSummary = async (itemsWithQuantities, materials) => {
-  const summary = [];
-  
-  for (let i = 0; i < materials.length; i++) {
-    const material = materials[i];
-    let totalQuantity = 0;
-    
-    // Calculate total quantity for this material
-    itemsWithQuantities.forEach(item => {
-      if (!item.quantity || item.quantity <= 0) return;
-      
-      let materialConstant = 0;
-      
-      // Check consumption materials first
-      if (item.consumptionMaterials && Array.isArray(item.consumptionMaterials)) {
-        const materialMatch = item.consumptionMaterials.find(mat => 
-          mat.materialName && mat.materialName.trim().toLowerCase() === material.name.trim().toLowerCase()
-        );
-        
-        if (materialMatch) {
-          materialConstant = parseFloat(materialMatch.constant) || 0;
-        }
-      }
-      
-      // Fallback to item materials
-      if (materialConstant === 0 && item.materials && Array.isArray(item.materials)) {
-        const materialMatch = item.materials.find(mat => 
-          mat.material && mat.material.trim().toLowerCase() === material.name.trim().toLowerCase()
-        );
-        
-        if (materialMatch) {
-          materialConstant = parseFloat(materialMatch.materialConstant) || 0;
-        }
-      }
-      
-      if (materialConstant > 0) {
-        totalQuantity += materialConstant * item.quantity;
-      }
-    });
 
-    // Fetch royalty information if material ID exists
-    let royaltyFlag = 'NO';
-    let royaltyQuantity = '-';
-    
-    if (material.id && material.id > 0) {
-      try {
-        const materialDetails = await fetchMaterialDetails(material.id);
-        royaltyFlag = materialDetails.royalty;
-        
-        if (royaltyFlag === 'YES') {
-          royaltyQuantity = totalQuantity > 0 ? totalQuantity.toFixed(3) : '0.000';
-        }
-      } catch (error) {
-        console.error(`Error fetching royalty for material ${material.name}:`, error);
-      }
-    }
-
-    summary.push({
-      srNo: i + 1,
-      materialName: material.name,
-      totalQuantity: totalQuantity.toFixed(3),
-      royaltyQuantity: royaltyQuantity,
-      unit: material.unit,
-      remarks: '-',
-      royaltyFlag: royaltyFlag,
-      materialId: material.id
-    });
-  }
-  
-  return summary;
-};
 
 
 const getAllUniqueMaterials = (itemsWithMaterials) => {
@@ -434,6 +320,122 @@ const fetchMaterialDetails = async (materialId) => {
     [componentName]: !prev[componentName]
   }));
 };
+const getAllUniqueMaterialsForSummary = (itemsWithMaterials) => {
+  const materialsMap = new Map();
+  
+  itemsWithMaterials.forEach((item) => {
+    // Check consumption materials first (priority)
+    if (item.consumptionMaterials && Array.isArray(item.consumptionMaterials)) {
+      item.consumptionMaterials.forEach((material) => {
+        if (material.materialName && material.fkMaterialId) {
+          const materialName = material.materialName.trim();
+          const materialId = parseInt(material.fkMaterialId);
+          
+          if (!materialsMap.has(materialName)) {
+            materialsMap.set(materialName, {
+              name: materialName,
+              id: materialId,
+              unit: material.materialUnit || 'Unit',
+              source: 'consumption'
+            });
+          }
+        }
+      });
+    }
+    
+    // Check transaction materials as fallback
+    if (item.materials && Array.isArray(item.materials)) {
+      item.materials.forEach((material) => {
+        if (material.material) {
+          const materialName = material.material.trim();
+          
+          if (!materialsMap.has(materialName)) {
+            materialsMap.set(materialName, {
+              name: materialName,
+              id: material.materialId || null,
+              unit: material.materialUnit || 'Unit',
+              source: 'transaction'
+            });
+          }
+        }
+      });
+    }
+  });
+  
+  return Array.from(materialsMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+};
+const calculateMaterialSummary = async (itemsWithQuantities, materials) => {
+  const summary = [];
+  
+  for (let i = 0; i < materials.length; i++) {
+    const material = materials[i];
+    let totalQuantity = 0;
+    
+    // Calculate total quantity for this material
+    itemsWithQuantities.forEach(item => {
+      if (!item.quantity || item.quantity <= 0) return;
+      
+      let materialConstant = 0;
+      
+      // Check consumption materials first
+      if (item.consumptionMaterials && Array.isArray(item.consumptionMaterials)) {
+        const materialMatch = item.consumptionMaterials.find(mat => 
+          mat.materialName && mat.materialName.trim().toLowerCase() === material.name.trim().toLowerCase()
+        );
+        
+        if (materialMatch) {
+          materialConstant = parseFloat(materialMatch.constant) || 0;
+        }
+      }
+      
+      // Fallback to item materials
+      if (materialConstant === 0 && item.materials && Array.isArray(item.materials)) {
+        const materialMatch = item.materials.find(mat => 
+          mat.material && mat.material.trim().toLowerCase() === material.name.trim().toLowerCase()
+        );
+        
+        if (materialMatch) {
+          materialConstant = parseFloat(materialMatch.materialConstant) || 0;
+        }
+      }
+      
+      if (materialConstant > 0) {
+        totalQuantity += materialConstant * item.quantity;
+      }
+    });
+
+    // Fetch royalty information if material ID exists
+    let royaltyFlag = 'NO';
+    let royaltyQuantity = '-';
+    
+    if (material.id && material.id > 0) {
+      try {
+        const materialDetails = await fetchMaterialDetails(material.id);
+        royaltyFlag = materialDetails.royalty;
+        
+        if (royaltyFlag === 'YES') {
+          royaltyQuantity = totalQuantity > 0 ? totalQuantity.toFixed(3) : '0.000';
+        }
+      } catch (error) {
+        console.error(`Error fetching royalty for material ${material.name}:`, error);
+      }
+    }
+
+    summary.push({
+      srNo: i + 1,
+      materialName: material.name,
+      totalQuantity: totalQuantity.toFixed(3),
+      royaltyQuantity: royaltyQuantity,
+      unit: material.unit,
+      remarks: '-',
+      royaltyFlag: royaltyFlag,
+      materialId: material.id
+    });
+  }
+  
+  return summary;
+};
+
   const base64ToArrayBuffer = (base64) => {
   try {
     // Remove data URL prefix if present
