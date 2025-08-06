@@ -327,12 +327,7 @@ const calculateMaterialSummary = async (itemsWithQuantities, materials) => {
   
   return summary;
 };
-const handleMTSComponentToggle = (componentName) => {
-  setSelectedMTSComponents(prev => ({
-    ...prev,
-    [componentName]: !prev[componentName]
-  }));
-};
+
 
 const getAllUniqueMaterials = (itemsWithMaterials) => {
   const materialsMap = new Map();
@@ -433,6 +428,12 @@ const fetchMaterialDetails = async (materialId) => {
     loadMaterialSummaryData();
     fetchItems();
   }, []);
+  const handleMTSComponentToggle = (componentName) => {
+  setSelectedMTSComponents(prev => ({
+    ...prev,
+    [componentName]: !prev[componentName]
+  }));
+};
   const base64ToArrayBuffer = (base64) => {
   try {
     // Remove data URL prefix if present
