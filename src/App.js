@@ -26,6 +26,7 @@ import MaterialSummaryComponent from "./components/MaterialSummary";
 import SSLCertificateInstallation from "./components/SSL_Certificate";
 import PaymentPage from "./components/PaymentPage";
 import { PDFPageEmbedder } from "pdf-lib";
+import SubscriptionPage from "./components/SubscriptionPage";
 
 
 
@@ -232,6 +233,14 @@ function App() {
             element={
               <Layout>
                 <SubEstimate />
+              </Layout>
+            }
+          />
+          <Route
+            path="/plan"
+            element={
+              <Layout>
+                <SubscriptionPage />
               </Layout>
             }
           />
