@@ -261,33 +261,7 @@ const getAllUniqueMaterials = (itemsWithMaterials) => {
 };
 
 
-const fetchMaterialDetails = async (materialId) => {
-  if (!jwtToken || !materialId || materialId <= 0) {
-    return { royalty: 'NO' };
-  }
-  
-  try {
-    const response = await fetch(`${API_BASE_URL}/api/materials/${materialId}`, {
-      method: 'GET',
-      headers: {
-        "Authorization": `Bearer ${jwtToken}`,
-        "Accept": "application/json"
-      }
-    });
-    
-    if (response.ok) {
-      const materialDetails = await response.json();
-      return { 
-        royalty: materialDetails?.royalty || 'NO'
-      };
-    } else {
-      return { royalty: 'NO' };
-    }
-  } catch (error) {
-    console.error(`Error fetching material details for ID ${materialId}:`, error);
-    return { royalty: 'NO' };
-  }
-};
+
 
  
    const loadSignatureData = () => {
@@ -319,6 +293,33 @@ const fetchMaterialDetails = async (materialId) => {
     ...prev,
     [componentName]: !prev[componentName]
   }));
+};
+const fetchMaterialDetails = async (materialId) => {
+  if (!jwtToken || !materialId || materialId <= 0) {
+    return { royalty: 'NO' };
+  }
+  
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/materials/${materialId}`, {
+      method: 'GET',
+      headers: {
+        "Authorization": `Bearer ${jwtToken}`,
+        "Accept": "application/json"
+      }
+    });
+    
+    if (response.ok) {
+      const materialDetails = await response.json();
+      return { 
+        royalty: materialDetails?.royalty || 'NO'
+      };
+    } else {
+      return { royalty: 'NO' };
+    }
+  } catch (error) {
+    console.error(`Error fetching material details for ID ${materialId}:`, error);
+    return { royalty: 'NO' };
+  }
 };
 const getAllUniqueMaterialsForSummary = (itemsWithMaterials) => {
   const materialsMap = new Map();
