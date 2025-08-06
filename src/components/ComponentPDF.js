@@ -9,9 +9,9 @@ Font.register({
 
 // Configuration constants for A4 portrait
 const MAX_COLUMNS_PER_PAGE = 6;
-const ROWS_PER_PAGE = 25;
-const MIN_FONT_SIZE = 7;
-const MAX_FONT_SIZE = 9;
+const ROWS_PER_PAGE = 20; // Increased back for better space usage
+const MIN_FONT_SIZE = 6;
+const MAX_FONT_SIZE = 8;
 
 // Helper function to filter items with materials
 const filterItemsWithMaterials = (items) => {
@@ -34,17 +34,17 @@ const calculateFontSize = (materialCount, itemCount) => {
 
 // Calculate column widths for A4 portrait
 const calculateColumnWidths = (materialCount) => {
-  const fixedColumnsWidth = 50; // Sr No (10%) + Item (30%) + Quantity (10%) = 50%
-  const availableWidth = 50; // Remaining width for materials
+  const fixedColumnsWidth = 55; // Sr No (8%) + Item (32%) + Quantity (15%) = 55%
+  const availableWidth = 45; // Remaining width for materials
   
-  if (materialCount === 0) return { srNo: 10, item: 30, quantity: 10, material: 0 };
+  if (materialCount === 0) return { srNo: 8, item: 32, quantity: 15, material: 0 };
   
-  const materialColumnWidth = Math.max(12, Math.min(availableWidth / materialCount, 20));
+  const materialColumnWidth = Math.max(10, Math.min(availableWidth / materialCount, 18));
   
   return {
-    srNo: 10,
-    item: 30,
-    quantity: 10,
+    srNo: 8,
+    item: 32,
+    quantity: 15,
     material: materialColumnWidth
   };
 };
@@ -140,20 +140,21 @@ export const MeasurementComponentPDF = ({
       fontWeight: 'bold',
     },
     tableCell: {
-      padding: 6,
+      padding: 4,
       borderRightWidth: 1,
       borderRightColor: '#000',
       borderRightStyle: 'solid',
       textAlign: 'center',
       fontSize: fontSize,
-      alignItems: 'flex-start',
-      justifyContent: 'flex-start',
-      paddingTop: 8,
-      paddingBottom: 8,
-      minHeight: 35,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingTop: 6,
+      paddingBottom: 6,
+      minHeight: 40, // Increased for full content
+      overflow: 'hidden',
     },
     tableCellLeft: {
-      padding: 6,
+      padding: 4,
       borderRightWidth: 1,
       borderRightColor: '#000',
       borderRightStyle: 'solid',
@@ -161,9 +162,10 @@ export const MeasurementComponentPDF = ({
       fontSize: fontSize,
       alignItems: 'flex-start',
       justifyContent: 'flex-start',
-      paddingTop: 8,
-      paddingBottom: 8,
-      minHeight: 35,
+      paddingTop: 6,
+      paddingBottom: 6,
+      minHeight: 40, // Increased for full content
+      overflow: 'hidden',
     },
     srNoCell: {
       width: `${columnWidths.srNo}%`,
@@ -180,27 +182,29 @@ export const MeasurementComponentPDF = ({
     materialHeaderCell: {
       width: `${columnWidths.material}%`,
       flexDirection: 'column',
-      padding: 4,
+      padding: 3, // Reduced padding
       alignItems: 'center',
       justifyContent: 'flex-start',
-      minHeight: 50,
+      minHeight: 45, // Reduced height
+      overflow: 'hidden',
     },
     materialHeaderText: {
-      fontSize: fontSize,
+      fontSize: fontSize - 0.5,
       fontWeight: 'bold',
-      marginBottom: 4,
+      marginBottom: 3,
       textAlign: 'center',
-      lineHeight: 1.2,
+      lineHeight: 1.1,
+      overflow: 'hidden',
     },
     materialSubHeader: {
       flexDirection: 'row',
       width: '100%',
-      marginTop: 4,
+      marginTop: 3,
     },
     materialSubCell: {
       width: '50%',
-      padding: 3,
-      fontSize: fontSize - 1,
+      padding: 2, // Reduced padding
+      fontSize: fontSize - 1.5,
       backgroundColor: '#e0e0e0',
       textAlign: 'center',
       borderRightWidth: 0.5,
@@ -208,48 +212,55 @@ export const MeasurementComponentPDF = ({
       borderRightStyle: 'solid',
       alignItems: 'center',
       justifyContent: 'center',
-      minHeight: 20,
+      minHeight: 18, // Reduced height
+      overflow: 'hidden',
     },
     materialDataCell: {
       width: `${columnWidths.material}%`,
       flexDirection: 'column',
       padding: 0,
-      alignItems: 'flex-start',
-      justifyContent: 'flex-start',
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'hidden',
     },
     materialDataRow: {
       flexDirection: 'row',
       width: '100%',
-      minHeight: 35,
+      minHeight: 40, // Increased back
     },
     materialDataSubCell: {
       width: '50%',
-      padding: 4,
-      fontSize: fontSize,
+      padding: 3, // Increased padding
+      fontSize: fontSize - 0.5,
       textAlign: 'center',
       borderRightWidth: 0.5,
       borderRightColor: '#ccc',
       borderRightStyle: 'solid',
-      alignItems: 'flex-start',
-      justifyContent: 'flex-start',
+      alignItems: 'center',
+      justifyContent: 'center',
       paddingTop: 8,
-      minHeight: 35,
+      minHeight: 40,
+      overflow: 'hidden',
+      wordWrap: 'break-word',
     },
     itemDescriptionContainer: {
       width: '100%',
+      overflow: 'visible', // Allow full content display
     },
     itemDescription: {
-      fontSize: fontSize,
-      marginBottom: 4,
+      fontSize: fontSize - 0.5,
+      marginBottom: 4, // Increased margin
       fontWeight: 'bold',
-      lineHeight: 1.3,
+      lineHeight: 1.3, // Better line height for readability
       textAlign: 'left',
+      wordWrap: 'break-word',
     },
     itemCode: {
-      fontSize: fontSize - 1,
+      fontSize: fontSize - 1.5,
       color: '#666',
       lineHeight: 1.2,
       textAlign: 'left',
+      wordWrap: 'break-word',
     },
     totalRow: {
       backgroundColor: '#f0f0f0',
@@ -334,6 +345,13 @@ export const MeasurementComponentPDF = ({
     const isLastPage = pageIndex === totalPages - 1;
     const styles = createDynamicStyles(currentMaterials.length);
     
+    // Calculate starting serial number for this page based on actual items shown so far
+    let startingSerialNumber = 1;
+    for (let i = 0; i < pageIndex; i++) {
+      const previousPageItems = itemPages[Math.min(i, itemPages.length - 1)] || [];
+      startingSerialNumber += previousPageItems.length;
+    }
+    
     return (
       <Page key={pageIndex} size="A4" orientation="portrait" style={styles.page}>
         {/* Header */}
@@ -396,11 +414,13 @@ export const MeasurementComponentPDF = ({
               {/* Table Body */}
               {currentItems.length > 0 ? (
                 currentItems.map((item, index) => {
-                  const globalIndex = pageIndex * ROWS_PER_PAGE + index;
+                  // Calculate correct serial number: starting number + current index
+                  const serialNumber = startingSerialNumber + index;
+                  
                   return (
-                    <View key={item.id || globalIndex} style={styles.tableRow}>
+                    <View key={item.id || `${pageIndex}-${index}`} style={styles.tableRow}>
                       <View style={[styles.tableCellLeft, styles.srNoCell]}>
-                        <Text>{globalIndex + 1}</Text>
+                        <Text>{serialNumber}</Text>
                       </View>
                       <View style={[styles.tableCellLeft, styles.itemCell]}>
                         <View style={styles.itemDescriptionContainer}>
@@ -412,24 +432,27 @@ export const MeasurementComponentPDF = ({
                           </Text>
                         </View>
                       </View>
-                      <View style={[styles.tableCellLeft, styles.quantityCell]}>
-                        <Text>{(item.quantity || 0).toFixed(3)}</Text>
+                      <View style={[styles.tableCell, styles.quantityCell]}>
+                        <Text>{(item.quantity || 0).toFixed(2)}</Text>
                       </View>
                       
                       {/* Material Data */}
                       {currentMaterials.map((material, materialIndex) => {
                         const materialInfo = materialData[item.id]?.[material];
+                        const constantValue = materialInfo ? materialInfo.constant.toFixed(3) : '-';
+                        const quantityValue = materialInfo ? materialInfo.total.toFixed(2) : '-';
+                        
                         return (
                           <View key={`${item.id}-${material}`} style={[styles.tableCell, styles.materialDataCell]}>
                             <View style={styles.materialDataRow}>
                               <View style={[styles.materialDataSubCell, { borderRightWidth: 0.5 }]}>
-                                <Text>
-                                  {materialInfo ? materialInfo.constant.toFixed(5) : '-'}
+                                <Text style={{ fontSize: fontSize - 1 }}>
+                                  {constantValue}
                                 </Text>
                               </View>
                               <View style={[styles.materialDataSubCell, { borderRightWidth: 0 }]}>
-                                <Text>
-                                  {materialInfo ? materialInfo.total.toFixed(3) : '-'}
+                                <Text style={{ fontSize: fontSize - 1 }}>
+                                  {quantityValue}
                                 </Text>
                               </View>
                             </View>
@@ -455,11 +478,16 @@ export const MeasurementComponentPDF = ({
                   <View style={[styles.totalCell, styles.totalLabelCell]}>
                     <Text>TOTAL:</Text>
                   </View>
-                  {currentMaterials.map((material, materialIndex) => (
-                    <View key={`total-${material}`} style={[styles.totalCell, styles.materialDataCell]}>
-                      <Text>{(materialTotals[material] || 0).toFixed(3)}</Text>
-                    </View>
-                  ))}
+                  {currentMaterials.map((material, materialIndex) => {
+                    const totalValue = (materialTotals[material] || 0).toFixed(2);
+                    return (
+                      <View key={`total-${material}`} style={[styles.totalCell, styles.materialDataCell]}>
+                        <Text style={{ fontSize: fontSize }}>
+                          {totalValue}
+                        </Text>
+                      </View>
+                    );
+                  })}
                 </View>
               )}
             </>
