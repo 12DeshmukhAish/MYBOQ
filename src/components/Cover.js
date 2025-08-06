@@ -75,7 +75,7 @@ useEffect(() => {
   const fetchSSROptions = async () => {
     try {
       const jwtToken = localStorage.getItem('jwtToken'); // Adjust based on your token storage
-L
+
       
       const response = await fetch(`${API_BASE_URL}/api/ssr`, {
         method: 'GET',
