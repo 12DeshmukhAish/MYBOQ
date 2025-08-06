@@ -288,11 +288,27 @@ const getAllUniqueMaterials = (itemsWithMaterials) => {
     loadMaterialSummaryData();
     fetchItems();
   }, []);
-  const handleMTSComponentToggle = (componentName) => {
-  setSelectedMTSComponents(prev => ({
-    ...prev,
-    [componentName]: !prev[componentName]
-  }));
+  
+const handleMTSComponentToggle = async (componentName) => {
+  setSelectedMTSComponents(prev => {
+    const newState = {
+      ...prev,
+      [componentName]: !prev[componentName]
+    };
+    
+    // If materialPage is being selected, ensure data is loaded
+    if (componentName === 'materialPage' && !prev[componentName]) {
+      setTimeout(async () => {
+        try {
+          await ensureMaterialSummaryData(false); // false for MTS
+        } catch (error) {
+          console.error('Error loading material summary data on MTS toggle:', error);
+        }
+      }, 100);
+    }
+    
+    return newState;
+  });
 };
 const fetchMaterialDetails = async (materialId) => {
   if (!jwtToken || !materialId || materialId <= 0) {
@@ -698,16 +714,80 @@ const generateMaterialSummaryPDFBlob = async () => {
   try {
     console.log('Generating material summary PDF...');
     
+    // ALWAYS reload material summary data before generating PDF
+    await loadMaterialSummaryData();
+    
+    // Wait for state to update
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    
+    // Get the latest material summary data from state
+    const currentMaterialSummaryData = materialSummaryData;
+    
     // Fix: Check if materialSummaryData.summary exists and is an array
-    let summaryData = materialSummaryData.summary || [];
+    let summaryData = currentMaterialSummaryData.summary || [];
+    
+    // If summaryData is empty, try to regenerate it
+    if (!Array.isArray(summaryData) || summaryData.length === 0) {
+      console.log('Material summary data is empty, regenerating...');
+      
+      // Try to get fresh data from localStorage
+      const storedItems = localStorage.getItem("subRecordCache");
+      if (storedItems) {
+        const itemsObject = JSON.parse(storedItems);
+        const itemsArray = Object.values(itemsObject).flat();
+        
+        // Process items with material details
+        const itemsWithDetails = await Promise.all(
+          itemsArray.map(async (item, index) => {
+            const processedItem = {
+              id: item.id || `local-${index}`,
+              itemNo: item.itemNo || item.itemNumber || 'N/A',
+              description: item.descriptionOfItem || item.description || 'No description',
+              quantity: 0,
+              unit: item.smallUnit || item.fullUnit || item.unit || 'Nos',
+              rate: parseFloat(item.completedRate) || 0,
+              rawItem: item
+            };
+            
+            const details = await fetchItemDetails(processedItem);
+            return {
+              ...processedItem,
+              materials: details.itemProperties || [],
+              consumptionMaterials: details.consumptionMaterials || []
+            };
+          })
+        );
+
+        // Get unique materials
+        const uniqueMaterials = getAllUniqueMaterialsForSummary(itemsWithDetails);
+        
+        // Get items with quantities
+        const itemsWithQuantities = await Promise.all(
+          itemsWithDetails.map(async (item) => {
+            const itemId = item.rawItem?.id || item.id;
+            if (itemId) {
+              const mtsData = await fetchMtsForItem(itemId);
+              const totalQuantity = calculateTotalQuantity(mtsData);
+              return {
+                ...item,
+                quantity: totalQuantity,
+                amount: totalQuantity * item.rate
+              };
+            }
+            return item;
+          })
+        );
+
+        // Calculate material summary
+        summaryData = await calculateMaterialSummary(itemsWithQuantities, uniqueMaterials);
+      }
+    }
     
     // If it's not an array, try to convert it or use empty array
     if (!Array.isArray(summaryData)) {
       console.warn('summaryData is not an array:', typeof summaryData, summaryData);
       
-      // If it's an object with array properties, try to extract the array
       if (typeof summaryData === 'object' && summaryData !== null) {
-        // Check for common array property names
         if (Array.isArray(summaryData.items)) {
           summaryData = summaryData.items;
         } else if (Array.isArray(summaryData.data)) {
@@ -715,7 +795,6 @@ const generateMaterialSummaryPDFBlob = async () => {
         } else if (Array.isArray(summaryData.summary)) {
           summaryData = summaryData.summary;
         } else {
-          // Convert object values to array if possible
           const values = Object.values(summaryData);
           if (values.length > 0 && typeof values[0] === 'object') {
             summaryData = values;
@@ -728,11 +807,11 @@ const generateMaterialSummaryPDFBlob = async () => {
       }
     }
     
-    console.log('Material summary data for PDF:', {
+    console.log('Final material summary data for PDF:', {
       summaryLength: summaryData.length,
       summaryType: Array.isArray(summaryData) ? 'array' : typeof summaryData,
       sampleData: Array.isArray(summaryData) ? summaryData.slice(0, 2) : 'Not an array',
-      materialSummaryDataState: materialSummaryData
+      fullData: summaryData
     });
     
     // Ensure summaryData is an array before passing to PDF component
@@ -741,7 +820,7 @@ const generateMaterialSummaryPDFBlob = async () => {
     const materialSummaryPDF = (
       <MaterialSummaryPDF
         workName={workName || workInfo.nameOfWork || 'Material Summary'}
-        materialSummary={finalSummaryData} // Now guaranteed to be an array
+        materialSummary={finalSummaryData}
         signatures={signatures}
         ssrYear={workInfo.ssr || ''}
         loadingRoyalty={false}
@@ -750,7 +829,7 @@ const generateMaterialSummaryPDFBlob = async () => {
     );
 
     const blob = await pdf(materialSummaryPDF).toBlob();
-    console.log(`Material summary PDF generated: ${blob.size} bytes`);
+    console.log(`Material summary PDF generated: ${blob.size} bytes with ${finalSummaryData.length} materials`);
     
     if (!blob || blob.size === 0) {
       throw new Error('Generated material summary PDF is empty');
@@ -762,6 +841,7 @@ const generateMaterialSummaryPDFBlob = async () => {
     throw new Error(`Material summary PDF generation failed: ${error.message}`);
   }
 };
+
 const fetchItemDetails = async (item) => {
   if (!jwtToken) {
     console.error('No auth token available');
@@ -1266,8 +1346,7 @@ const loadMeasurementDataForBankEstimate = async () => {
       materialTotals: {}
     });
   }
-};
-const loadMaterialSummaryDataForBankEstimate = async () => {
+};const loadMaterialSummaryDataForBankEstimate = async () => {
   try {
     console.log('Loading material summary data for Bank Estimate...');
     
@@ -1277,7 +1356,7 @@ const loadMaterialSummaryDataForBankEstimate = async () => {
       setMaterialSummaryData({
         materials: [],
         totals: {},
-        summary: [] // Ensure it's an array
+        summary: []
       });
       return;
     }
@@ -1285,6 +1364,7 @@ const loadMaterialSummaryDataForBankEstimate = async () => {
     const itemsObject = JSON.parse(storedItems);
     const itemsArray = Object.values(itemsObject).flat();
     
+    // Process items with material details for Bank Estimate
     const itemsWithDetails = await Promise.all(
       itemsArray.map(async (item, index) => {
         const processedItem = {
@@ -1297,6 +1377,7 @@ const loadMaterialSummaryDataForBankEstimate = async () => {
           rawItem: item
         };
         
+        // Fetch item details including both types of materials
         const details = await fetchItemDetails(processedItem);
         return {
           ...processedItem,
@@ -1306,8 +1387,10 @@ const loadMaterialSummaryDataForBankEstimate = async () => {
       })
     );
 
-    const uniqueMaterials = getAllUniqueMaterialsForSummary(itemsWithDetails);
+    // Get unique materials using Bank Estimate specific logic
+    const uniqueMaterials = getAllUniqueMaterialsForBankEstimate(itemsWithDetails);
     
+    // Get items with actual quantities from MTS data
     const itemsWithQuantities = await Promise.all(
       itemsWithDetails.map(async (item) => {
         const itemId = item.rawItem?.id || item.id;
@@ -1324,7 +1407,8 @@ const loadMaterialSummaryDataForBankEstimate = async () => {
       })
     );
 
-    const summary = await calculateMaterialSummary(itemsWithQuantities, uniqueMaterials);
+    // Calculate material summary for Bank Estimate
+    const summary = await calculateMaterialSummaryForBankEstimate(itemsWithQuantities, uniqueMaterials);
     
     // Ensure summary is an array
     const finalSummary = Array.isArray(summary) ? summary : [];
@@ -1332,12 +1416,13 @@ const loadMaterialSummaryDataForBankEstimate = async () => {
     setMaterialSummaryData({
       materials: uniqueMaterials,
       totals: {},
-      summary: finalSummary // Guaranteed to be an array
+      summary: finalSummary
     });
 
     console.log('Bank Estimate material summary data loaded:', {
       materials: uniqueMaterials.length,
-      summary: finalSummary.length
+      summary: finalSummary.length,
+      sampleSummary: finalSummary.slice(0, 3)
     });
     
   } catch (error) {
@@ -1345,10 +1430,132 @@ const loadMaterialSummaryDataForBankEstimate = async () => {
     setMaterialSummaryData({
       materials: [],
       totals: {},
-      summary: [] // Ensure it's an array even on error
+      summary: []
     });
   }
 };
+const getAllUniqueMaterialsForBankEstimate = (itemsWithMaterials) => {
+  const materialsMap = new Map();
+  
+  itemsWithMaterials.forEach((item) => {
+    // Priority 1: Check consumption materials first
+    if (item.consumptionMaterials && Array.isArray(item.consumptionMaterials)) {
+      item.consumptionMaterials.forEach((material) => {
+        if (material.materialName && material.fkMaterialId) {
+          const materialName = material.materialName.trim();
+          const materialId = parseInt(material.fkMaterialId);
+          
+          if (!materialsMap.has(materialName)) {
+            materialsMap.set(materialName, {
+              name: materialName,
+              id: materialId,
+              unit: material.materialUnit || 'Unit',
+              source: 'consumption'
+            });
+          }
+        }
+      });
+    }
+    
+    // Priority 2: Check item properties/transaction materials
+    if (item.materials && Array.isArray(item.materials)) {
+      item.materials.forEach((material) => {
+        const materialName = material.material ? material.material.trim() : '';
+        if (materialName && !materialsMap.has(materialName)) {
+          materialsMap.set(materialName, {
+            name: materialName,
+            id: material.materialId || null,
+            unit: material.materialUnit || 'Unit',
+            source: 'properties'
+          });
+        }
+      });
+    }
+  });
+  
+  return Array.from(materialsMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+};
+const calculateMaterialSummaryForBankEstimate = async (itemsWithQuantities, materials) => {
+  const summary = [];
+  
+  for (let i = 0; i < materials.length; i++) {
+    const material = materials[i];
+    let totalQuantity = 0;
+    
+    // Calculate total quantity for this material across all items
+    itemsWithQuantities.forEach(item => {
+      if (!item.quantity || item.quantity <= 0) return;
+      
+      let materialConstant = 0;
+      
+      // Check consumption materials first (higher priority)
+      if (item.consumptionMaterials && Array.isArray(item.consumptionMaterials)) {
+        const materialMatch = item.consumptionMaterials.find(mat => 
+          mat.materialName && 
+          mat.materialName.trim().toLowerCase() === material.name.trim().toLowerCase()
+        );
+        
+        if (materialMatch) {
+          materialConstant = parseFloat(materialMatch.constant) || 0;
+          console.log(`Found consumption material ${material.name} with constant ${materialConstant} for item ${item.itemNo}`);
+        }
+      }
+      
+      // Fallback to item properties if not found in consumption materials
+      if (materialConstant === 0 && item.materials && Array.isArray(item.materials)) {
+        const materialMatch = item.materials.find(mat => 
+          mat.material && 
+          mat.material.trim().toLowerCase() === material.name.trim().toLowerCase()
+        );
+        
+        if (materialMatch) {
+          materialConstant = parseFloat(materialMatch.materialConstant) || 0;
+          console.log(`Found properties material ${material.name} with constant ${materialConstant} for item ${item.itemNo}`);
+        }
+      }
+      
+      if (materialConstant > 0) {
+        const itemMaterialQuantity = materialConstant * item.quantity;
+        totalQuantity += itemMaterialQuantity;
+        console.log(`Item ${item.itemNo}: ${material.name} = ${materialConstant} * ${item.quantity} = ${itemMaterialQuantity}`);
+      }
+    });
+
+    // Fetch royalty information if material ID exists
+    let royaltyFlag = 'NO';
+    let royaltyQuantity = '-';
+    
+    if (material.id && material.id > 0) {
+      try {
+        const materialDetails = await fetchMaterialDetails(material.id);
+        royaltyFlag = materialDetails.royalty;
+        
+        if (royaltyFlag === 'YES') {
+          royaltyQuantity = totalQuantity > 0 ? totalQuantity.toFixed(3) : '0.000';
+        }
+      } catch (error) {
+        console.error(`Error fetching royalty for material ${material.name}:`, error);
+      }
+    }
+
+    console.log(`Material summary for ${material.name}: Total Quantity = ${totalQuantity.toFixed(3)}, Royalty = ${royaltyFlag}`);
+
+    summary.push({
+      srNo: i + 1,
+      materialName: material.name,
+      totalQuantity: totalQuantity.toFixed(3),
+      royaltyQuantity: royaltyQuantity,
+      unit: material.unit,
+      remarks: '-',
+      royaltyFlag: royaltyFlag,
+      materialId: material.id
+    });
+  }
+  
+  console.log('Final Bank Estimate material summary:', summary);
+  return summary;
+};
+
 const generateMeasurementPDFBlobForBankEstimate = async () => {
   try {
     console.log('Generating measurement PDF for Bank Estimate...');
@@ -1386,16 +1593,78 @@ const generateMaterialSummaryPDFBlobForBankEstimate = async () => {
   try {
     console.log('Generating material summary PDF for Bank Estimate...');
     
-    // Fix: Check if materialSummaryData.summary exists and is an array
-    let summaryData = materialSummaryData.summary || [];
+    // ALWAYS reload material summary data before generating PDF
+    await loadMaterialSummaryDataForBankEstimate();
     
-    // If it's not an array, try to convert it or use empty array
-    if (!Array.isArray(summaryData)) {
-      console.warn('summaryData is not an array:', typeof summaryData, summaryData);
+    // Wait for state to update
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    
+    // Get the latest material summary data
+    const currentMaterialSummaryData = materialSummaryData;
+    let summaryData = currentMaterialSummaryData.summary || [];
+    
+    // If summaryData is empty, try to regenerate it
+    if (!Array.isArray(summaryData) || summaryData.length === 0) {
+      console.log('Bank Estimate material summary data is empty, regenerating...');
       
-      // If it's an object with array properties, try to extract the array
+      // Try to get fresh data from localStorage
+      const storedItems = localStorage.getItem("subRecordCache");
+      if (storedItems) {
+        const itemsObject = JSON.parse(storedItems);
+        const itemsArray = Object.values(itemsObject).flat();
+        
+        // Process items with material details for Bank Estimate
+        const itemsWithDetails = await Promise.all(
+          itemsArray.map(async (item, index) => {
+            const processedItem = {
+              id: item.id || `local-${index}`,
+              itemNo: item.itemNo || item.itemNumber || 'N/A',
+              description: item.descriptionOfItem || item.description || 'No description',
+              quantity: 0,
+              unit: item.smallUnit || item.fullUnit || item.unit || 'Nos',
+              rate: parseFloat(item.completedRate) || 0,
+              rawItem: item
+            };
+            
+            const details = await fetchItemDetails(processedItem);
+            return {
+              ...processedItem,
+              materials: details.itemProperties || [],
+              consumptionMaterials: details.consumptionMaterials || []
+            };
+          })
+        );
+
+        // Get unique materials for Bank Estimate
+        const uniqueMaterials = getAllUniqueMaterialsForBankEstimate(itemsWithDetails);
+        
+        // Get items with actual quantities from MTS data
+        const itemsWithQuantities = await Promise.all(
+          itemsWithDetails.map(async (item) => {
+            const itemId = item.rawItem?.id || item.id;
+            if (itemId) {
+              const mtsData = await fetchMtsForItem(itemId);
+              const totalQuantity = calculateTotalQuantity(mtsData);
+              return {
+                ...item,
+                quantity: totalQuantity,
+                amount: totalQuantity * item.rate
+              };
+            }
+            return item;
+          })
+        );
+
+        // Calculate material summary for Bank Estimate
+        summaryData = await calculateMaterialSummaryForBankEstimate(itemsWithQuantities, uniqueMaterials);
+      }
+    }
+    
+    // Additional validation and conversion
+    if (!Array.isArray(summaryData)) {
+      console.warn('summaryData is not an array for Bank Estimate:', typeof summaryData, summaryData);
+      
       if (typeof summaryData === 'object' && summaryData !== null) {
-        // Check for common array property names
         if (Array.isArray(summaryData.items)) {
           summaryData = summaryData.items;
         } else if (Array.isArray(summaryData.data)) {
@@ -1403,7 +1672,6 @@ const generateMaterialSummaryPDFBlobForBankEstimate = async () => {
         } else if (Array.isArray(summaryData.summary)) {
           summaryData = summaryData.summary;
         } else {
-          // Convert object values to array if possible
           const values = Object.values(summaryData);
           if (values.length > 0 && typeof values[0] === 'object') {
             summaryData = values;
@@ -1420,16 +1688,28 @@ const generateMaterialSummaryPDFBlobForBankEstimate = async () => {
       summaryLength: summaryData.length,
       summaryType: Array.isArray(summaryData) ? 'array' : typeof summaryData,
       sampleData: Array.isArray(summaryData) ? summaryData.slice(0, 2) : 'Not an array',
-      materialSummaryDataState: materialSummaryData
+      fullSummaryData: summaryData
     });
     
-    // Ensure summaryData is an array before passing to PDF component
-    const finalSummaryData = Array.isArray(summaryData) ? summaryData : [];
+    // If still no data, create a meaningful message
+    if (!Array.isArray(summaryData) || summaryData.length === 0) {
+      console.warn('No material summary data available for Bank Estimate, creating placeholder');
+      summaryData = [{
+        srNo: 1,
+        materialName: 'No materials found',
+        totalQuantity: '0.000',
+        royaltyQuantity: '-',
+        unit: '-',
+        remarks: 'No material data available',
+        royaltyFlag: 'NO',
+        materialId: null
+      }];
+    }
     
     const materialSummaryPDF = (
       <MaterialSummaryPDF
         workName={workName || workInfo.nameOfWork || 'Material Summary'}
-        materialSummary={finalSummaryData} // Now guaranteed to be an array
+        materialSummary={summaryData}
         signatures={signatures}
         ssrYear={workInfo.ssr || ''}
         loadingRoyalty={false}
@@ -1438,7 +1718,7 @@ const generateMaterialSummaryPDFBlobForBankEstimate = async () => {
     );
 
     const blob = await pdf(materialSummaryPDF).toBlob();
-    console.log(`Bank Estimate Material summary PDF generated: ${blob.size} bytes`);
+    console.log(`Bank Estimate Material summary PDF generated: ${blob.size} bytes with ${summaryData.length} materials`);
     
     if (!blob || blob.size === 0) {
       throw new Error('Generated Bank Estimate material summary PDF is empty');
@@ -1450,7 +1730,6 @@ const generateMaterialSummaryPDFBlobForBankEstimate = async () => {
     throw new Error(`Bank Estimate Material summary PDF generation failed: ${error.message}`);
   }
 };
-
 
 const extractEssentialData = (key, value) => {
   if (!value || typeof value !== 'object') {
@@ -2572,13 +2851,27 @@ const refreshAllData = async () => {
 };
 
 
-  const handleComponentToggle = (component) => {
-  setSelectedComponents(prev => ({
-    ...prev,
-    [component]: !prev[component]
-  }));
+ const handleComponentToggle = async (component) => {
+  setSelectedComponents(prev => {
+    const newState = {
+      ...prev,
+      [component]: !prev[component]
+    };
+    
+    // If materialPage is being selected, ensure data is loaded
+    if (component === 'materialPage' && !prev[component]) {
+      setTimeout(async () => {
+        try {
+          await ensureMaterialSummaryData(true); // true for Bank Estimate
+        } catch (error) {
+          console.error('Error loading material summary data on toggle:', error);
+        }
+      }, 100);
+    }
+    
+    return newState;
+  });
 };
-
 
   const ensureCoverPageData = async () => {
   try {
@@ -3092,6 +3385,44 @@ const fetchLatestGrandTotal = () => {
   }
 };
 
+const ensureMaterialSummaryData = async (isBankEstimate = false) => {
+  try {
+    console.log(`Ensuring material summary data is fresh for ${isBankEstimate ? 'Bank Estimate' : 'MTS'}...`);
+    
+    if (isBankEstimate) {
+      await loadMaterialSummaryDataForBankEstimate();
+    } else {
+      await loadMaterialSummaryData();
+    }
+    
+    // Wait for state to update
+    await new Promise(resolve => setTimeout(resolve, 500));
+    
+    // Validate that we have data
+    const currentData = materialSummaryData.summary || [];
+    if (!Array.isArray(currentData) || currentData.length === 0) {
+      console.warn('Material summary data is still empty after reload, forcing regeneration...');
+      
+      // Force regeneration by clearing cache and reloading
+      if (isBankEstimate) {
+        await loadMaterialSummaryDataForBankEstimate();
+      } else {
+        await loadMaterialSummaryData();
+      }
+      
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+    
+    console.log('Material summary data ensured:', {
+      dataLength: materialSummaryData.summary?.length || 0,
+      dataType: Array.isArray(materialSummaryData.summary) ? 'array' : typeof materialSummaryData.summary
+    });
+    
+  } catch (error) {
+    console.error('Error ensuring material summary data:', error);
+    throw error;
+  }
+};
 // 8. Helper function to generate cover page blob
 // Simple Centered Cover Page Generator (matching the image format)
 const generateCoverPageBlob = async () => {
@@ -3603,33 +3934,43 @@ const handlePrevStep = (step) => {
 
   // Auto-prepare data when components are selected
 useEffect(() => {
-  if (items.length > 0) {
-    // Bank Estimate auto-prepare data
-    if (selectedComponents.abstract) {
-      prepareAbstractData().catch(console.error);
-    }
-    
-    if (selectedComponents.coverPage && !constructionEstimate) {
-      ensureCoverPageData().catch(console.error);
-    }
-    
-    if (selectedComponents.componentPage) {
-      loadMeasurementData().catch(console.error);
-    }
-     
-    if (selectedComponents.materialPage) {
-      loadMaterialSummaryData().catch(console.error);
-    }
+  const prepareData = async () => {
+    if (items.length > 0) {
+      try {
+        // Bank Estimate auto-prepare data
+        if (selectedComponents.abstract) {
+          await prepareAbstractData();
+        }
+        
+        if (selectedComponents.coverPage && !constructionEstimate) {
+          await ensureCoverPageData();
+        }
+        
+        if (selectedComponents.componentPage) {
+          await loadMeasurementData();
+        }
+         
+        if (selectedComponents.materialPage) {
+          console.log('Auto-preparing material summary data for Bank Estimate...');
+          await loadMaterialSummaryDataForBankEstimate();
+        }
 
-    // MTS auto-prepare data
-    if (selectedMTSComponents.componentPage) {
-      loadMeasurementData().catch(console.error);
+        // MTS auto-prepare data
+        if (selectedMTSComponents.componentPage) {
+          await loadMeasurementData();
+        }
+        
+        if (selectedMTSComponents.materialPage) {
+          console.log('Auto-preparing material summary data for MTS...');
+          await loadMaterialSummaryData();
+        }
+      } catch (error) {
+        console.error('Error in auto-prepare data:', error);
+      }
     }
-    
-    if (selectedMTSComponents.materialPage) {
-      loadMaterialSummaryData().catch(console.error);
-    }
-  }
+  };
+
+  prepareData();
 }, [selectedComponents, selectedMTSComponents, items, currentStep]);
 
   const renderBankEstimateContent = () => {
