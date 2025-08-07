@@ -1130,7 +1130,7 @@ const generateMeasurementPDFBlob = async () => {
         materialData={measurementData.materialData || {}}
         materialTotals={measurementData.materialTotals || {}}
         signatures={signatures}
-          ssrName={ssrYear}  
+      
       />
     );
 

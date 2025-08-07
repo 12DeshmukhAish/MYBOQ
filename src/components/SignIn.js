@@ -32,9 +32,7 @@ const [canResend, setCanResend] = useState(false);
 const [userId, setUserId] = useState(null);
 const [showSSLModal, setShowSSLModal] = useState(false);
 const [sslError, setSSLError] = useState(false);
-  // API URLs
 
-  // const API_BASE_URL = 'https://24.101.103.87:8082/api';
 const SIGNIN_URL = `${API_BASE_URL}/api/auth/signin`;
 const USER_CHECK_URL = `${API_BASE_URL}/api/auth/user`;
 const SEND_PHONE_OTP_URL = `${API_BASE_URL}/api/otp/phone/send`;

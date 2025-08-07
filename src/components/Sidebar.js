@@ -117,7 +117,7 @@ const Sidebar = () => {
           {!isCollapsed && <span className="text-xl font-bold text-gray-800">myBOQ</span>}
           {isCollapsed && (
             <div className="absolute left-full ml-2 px-2 py-1 bg-gray-800 text-white text-sm rounded whitespace-nowrap opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
-              myBOQ
+              MYBOQ
               <div className="absolute left-0 top-1/2 transform -translate-y-1/2 -translate-x-1 w-0 h-0 border-t-4 border-b-4 border-r-4 border-transparent border-r-gray-800"></div>
             </div>
           )}

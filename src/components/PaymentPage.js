@@ -280,7 +280,7 @@ const PaymentPage = () => {
         key: razorpayKey,
         amount: amount * 100, // Razorpay expects amount in paisa
         currency: 'INR',
-        name: 'SiliconMount',
+        name: 'myBOQ',
         description: `${subscriptionData.plan.planName.toUpperCase()} Plan - ${subscriptionData.credits} Credits`,
         order_id: orderId,
         handler: async function (response) {
