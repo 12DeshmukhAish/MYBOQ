@@ -1130,6 +1130,7 @@ const generateMeasurementPDFBlob = async () => {
         materialData={measurementData.materialData || {}}
         materialTotals={measurementData.materialTotals || {}}
         signatures={signatures}
+          ssrName={ssrYear}  
       />
     );
 
@@ -1986,9 +1987,7 @@ const uploadPDFToServer = async (pdfBlob, fileName) => {
           const errorText = await statusUpdateResponse.text();
           console.warn("Failed to update work order status:", errorText);
           
-          // Don't throw error here, just warn - PDF upload was successful
-          toast.error("PDF uploaded successfully, but failed to update work order status");
-          
+        
           // Still provide download option and redirect after delay
           triggerDownload(pdfBlob, fileName);
           setTimeout(() => {
@@ -1997,8 +1996,7 @@ const uploadPDFToServer = async (pdfBlob, fileName) => {
         }
       } catch (statusError) {
         console.error("Error updating work order status:", statusError);
-        toast.error("PDF uploaded successfully, but failed to update work order status");
-        
+      
         // Still provide download option and redirect after delay
         triggerDownload(pdfBlob, fileName);
         setTimeout(() => {

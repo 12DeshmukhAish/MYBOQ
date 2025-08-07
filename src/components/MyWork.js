@@ -2603,11 +2603,8 @@ for (const sourceMaterial of allSourceMaterials) {
     failedMaterials++;
     continue;
   }
-}
-
-// Step 5: For items that don't have existing materials, create them from consumption materials
+}// Step 5: For items that don't have existing materials, create them from consumption materials
 toast.dismiss(materialsToast);
-const autoMaterialsToast = toast.loading("Creating missing materials from consumption data...");
 
 let autoCreatedMaterials = 0;
 let autoFailedMaterials = 0;
