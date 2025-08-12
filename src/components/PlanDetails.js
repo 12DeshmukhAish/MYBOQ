@@ -37,43 +37,7 @@ const PlanDetailsPage = () => {
     navigate('/subscription');
     return null;
   }
-
-  // Function to get current user ID
-  const getCurrentUserId = () => {
-    try {
-      const storedUid = localStorage.getItem('uid');
-      if (storedUid && storedUid !== localStorage.getItem('username')) {
-        return storedUid;
-      }
-
-      const storedUserId = localStorage.getItem('userId') || localStorage.getItem('id');
-      if (storedUserId && storedUserId !== localStorage.getItem('username')) {
-        return storedUserId;
-      }
-
-      const jwtToken = localStorage.getItem('authToken') || localStorage.getItem('token');
-      if (jwtToken) {
-        try {
-          const payload = JSON.parse(atob(jwtToken.split('.')[1]));
-          const possibleIds = [payload.userId, payload.id, payload.uid, payload.sub];
-          for (const id of possibleIds) {
-            if (id && id !== payload.username && !isNaN(id)) {
-              return id.toString();
-            }
-          }
-        } catch (decodeError) {
-          console.error('Error decoding JWT token:', decodeError);
-        }
-      }
-
-      return null;
-    } catch (error) {
-      console.error('Error getting current user ID:', error);
-      return null;
-    }
-  };
-
-  // Fetch user data with enhanced API calls
+    // Fetch user data with enhanced API calls
   useEffect(() => {
     const fetchUserData = async () => {
       try {
@@ -207,6 +171,43 @@ const PlanDetailsPage = () => {
 
     fetchUserData();
   }, []);
+
+
+  // Function to get current user ID
+  const getCurrentUserId = () => {
+    try {
+      const storedUid = localStorage.getItem('uid');
+      if (storedUid && storedUid !== localStorage.getItem('username')) {
+        return storedUid;
+      }
+
+      const storedUserId = localStorage.getItem('userId') || localStorage.getItem('id');
+      if (storedUserId && storedUserId !== localStorage.getItem('username')) {
+        return storedUserId;
+      }
+
+      const jwtToken = localStorage.getItem('authToken') || localStorage.getItem('token');
+      if (jwtToken) {
+        try {
+          const payload = JSON.parse(atob(jwtToken.split('.')[1]));
+          const possibleIds = [payload.userId, payload.id, payload.uid, payload.sub];
+          for (const id of possibleIds) {
+            if (id && id !== payload.username && !isNaN(id)) {
+              return id.toString();
+            }
+          }
+        } catch (decodeError) {
+          console.error('Error decoding JWT token:', decodeError);
+        }
+      }
+
+      return null;
+    } catch (error) {
+      console.error('Error getting current user ID:', error);
+      return null;
+    }
+  };
+
 
   // Coupon validation function
   const validateCoupon = async (code) => {
