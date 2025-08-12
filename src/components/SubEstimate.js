@@ -5536,7 +5536,7 @@ const calculateAllSubworksTotal = () => {
       
       {/* Work Order Information Card */}
 <motion.div className="bg-white border border-gray-200 rounded-lg p-6 mb-6 shadow-md" variants={itemVariants}>
-  <h2 className="text-xl font-bold mb-4 text-blue-700 border-b pb-2">Work Order Details</h2>
+  <h2 className="text-xl font-bold mb-4 text-blue-700 border-b pb-2">Estimate Details</h2>
   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
     <div className="flex flex-col">
       <span className="text-gray-600 text-sm">Estimate ID</span>
