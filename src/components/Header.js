@@ -1,16 +1,68 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Menu } from 'lucide-react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { Menu, X, LogOut } from 'lucide-react';
 import { VscBellDot } from "react-icons/vsc";
 import { HiMiniUserCircle } from "react-icons/hi2";
-import { FaBell, FaWallet, FaSpinner } from "react-icons/fa";
+import { FaBell, FaWallet, FaSpinner, FaCrown } from "react-icons/fa";
 import { toast } from 'react-toastify';
 
 const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'your-api-base-url';
 
+// Custom Logout Confirmation Dialog Component
+const LogoutDialog = ({ isOpen, onClose, onConfirm }) => {
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-30 flex items-start justify-center pt-4 z-50">
+      <div className="bg-white rounded-lg shadow-xl max-w-sm w-full mx-4 transform transition-all duration-200 scale-100">
+        {/* Header */}
+        <div className="flex items-center justify-between p-4 border-b border-gray-200">
+          <h3 className="text-base font-semibold text-gray-900">Confirm Logout</h3>
+          <button
+            onClick={onClose}
+            className="text-gray-400 hover:text-gray-600 transition-colors duration-200"
+          >
+            <X size={18} />
+          </button>
+        </div>
+        
+        {/* Content */}
+        <div className="p-4">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
+              <LogOut className="text-red-600" size={16} />
+            </div>
+            <div>
+              <p className="text-gray-900 text-sm font-medium">Are you sure you want to logout?</p>
+            </div>
+          </div>
+        </div>
+        
+        {/* Footer */}
+        <div className="flex items-center justify-end gap-2 p-4 border-t border-gray-200 bg-gray-50 rounded-b-lg">
+          <button
+            onClick={onClose}
+            className="px-3 py-1.5 text-sm text-gray-700 bg-white border border-gray-300 rounded hover:bg-gray-50 transition-colors duration-200"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={onConfirm}
+            className="px-3 py-1.5 text-sm bg-red-600 text-white rounded hover:bg-red-700 transition-colors duration-200 flex items-center gap-1.5"
+          >
+            <LogOut size={14} />
+            Logout
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const Header = () => {
   const [showDropdown, setShowDropdown] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showLogoutDialog, setShowLogoutDialog] = useState(false);
   const [userFullName, setUserFullName] = useState('');
   const [userName, setUserName] = useState('');
   const [userEmail, setUserEmail] = useState('');
@@ -18,10 +70,16 @@ const Header = () => {
   const [notifications, setNotifications] = useState([]);
   const [notificationCount, setNotificationCount] = useState(0);
   const [isLoadingNotifications, setIsLoadingNotifications] = useState(false);
+  const [currentPlan, setCurrentPlan] = useState('');
+  const [isLoadingPlan, setIsLoadingPlan] = useState(false);
   
   const dropdownRef = useRef(null);
   const notificationRef = useRef(null);
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Check if current page is credits/history page
+  const isCreditsPage = location.pathname === '/history' || location.pathname === '/credits';
 
   // Function to get current user ID from localStorage or JWT token
   const getCurrentUserId = () => {
@@ -85,6 +143,253 @@ const Header = () => {
     } catch (error) {
       console.error('Error getting current user ID:', error);
       return null;
+    }
+  };
+
+  // Enhanced Clear All User Data Function (same as sidebar)
+  const clearAllUserData = () => {
+    try {
+      // Clear all possible authentication and user data from localStorage
+      const keysToRemove = [
+        // User authentication data
+        'user',
+        'authToken',
+        'jwt',
+        'token',
+        'accessToken',
+        'refreshToken',
+        'bearerToken',
+        
+        // User identification
+        'Id',
+        'id',
+        'userId',
+        'user_id',
+        'userID',
+        'uid',
+        'username',
+        'userName',
+        
+        // User profile information
+        'fullName',
+        'userFullName',
+        'userEmail',
+        'userRole',
+        'mobile',
+        'email',
+        'phone',
+        'userProfile',
+        'userData',
+        'userInfo',
+        
+        // Session and preferences
+        'loginTime',
+        'sessionData',
+        'sessionId',
+        'userPreferences',
+        'userSettings',
+        'appSettings',
+        
+        // Application specific data
+        'workData',
+        'estimates',
+        'projects',
+        'drafts',
+        'templates',
+        'recentWork',
+        'savedWork',
+        'appCache',
+        'lastActivity',
+        'permissions',
+        'subscription',
+        'planData',
+        'userPlan',
+        'currentPlan',
+        
+        // Any other custom keys your app might use
+        'rememberMe',
+        'autoLogin',
+        'isLoggedIn',
+        'loginStatus',
+        'currentUser'
+      ];
+      
+      // Remove from localStorage
+      keysToRemove.forEach(key => {
+        try {
+          localStorage.removeItem(key);
+        } catch (error) {
+          console.warn(`Failed to remove localStorage key: ${key}`, error);
+        }
+      });
+      
+      // Remove from sessionStorage as well
+      keysToRemove.forEach(key => {
+        try {
+          sessionStorage.removeItem(key);
+        } catch (error) {
+          console.warn(`Failed to remove sessionStorage key: ${key}`, error);
+        }
+      });
+      
+      console.log('All user data cleared successfully');
+      return true;
+    } catch (error) {
+      console.error('Error clearing user data:', error);
+      return false;
+    }
+  };
+
+  // Handle Sign Out function with comprehensive cleanup (same as sidebar)
+  const handleSignOut = async () => {
+    try {
+      // Close the dialogs first
+      setShowLogoutDialog(false);
+      setShowDropdown(false);
+      
+      // Show loading state
+      const toastId = toast.loading('Signing out...', {
+        position: "top-right"
+      });
+
+      // Clear all user data
+      const cleared = clearAllUserData();
+      
+      if (!cleared) {
+        throw new Error('Failed to clear user data');
+      }
+
+      // Add a small delay to ensure all cleanup is complete
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      // Update toast to success
+      toast.update(toastId, {
+        render: 'Signed out successfully!',
+        type: 'success',
+        isLoading: false,
+        autoClose: 2000,
+        theme: "colored"
+      });
+      
+      // Force page reload to ensure clean state
+      setTimeout(() => {
+        // Clear any remaining data and navigate
+        window.location.href = '/signin';
+      }, 1000);
+      
+    } catch (error) {
+      // Handle any errors during sign out
+      console.error('Sign out error:', error);
+      toast.error('Error during sign out. Clearing data and redirecting...', {
+        position: "top-right",
+        autoClose: 2000,
+        theme: "colored"
+      });
+      
+      // Force clear and redirect even if there's an error
+      try {
+        localStorage.clear();
+        sessionStorage.clear();
+      } catch (clearError) {
+        console.error('Error clearing storage:', clearError);
+      }
+      
+      setTimeout(() => {
+        window.location.href = '/signin';
+      }, 1500);
+    }
+  };
+
+  // Handle logout click - show dialog instead of direct logout
+  const handleLogoutClick = () => {
+    setShowLogoutDialog(true);
+    setShowDropdown(false); // Close dropdown when opening logout dialog
+  };
+
+  // Handle dialog close
+  const handleDialogClose = () => {
+    setShowLogoutDialog(false);
+  };
+
+  // Fetch current subscription/plan
+  const fetchCurrentPlan = async () => {
+    setIsLoadingPlan(true);
+    try {
+      const uid = getCurrentUserId();
+      const token = localStorage.getItem('authToken') || localStorage.getItem('token');
+      
+      if (!uid || !token) {
+        setCurrentPlan('Free Plan');
+        return;
+      }
+
+      // Try multiple endpoints for subscription/plan data
+      const endpointsToTry = [
+        `${API_BASE_URL}/api/subscriptions/user/${uid}`,
+        `${API_BASE_URL}/api/subscriptions/current/${uid}`,
+        `${API_BASE_URL}/api/user/${uid}/subscription`,
+        `${API_BASE_URL}/api/plans/user/${uid}`,
+        `${API_BASE_URL}/api/user/${uid}/plan`
+      ];
+
+      let planData = null;
+
+      for (const endpoint of endpointsToTry) {
+        try {
+          const response = await fetch(endpoint, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          });
+
+          if (response.ok) {
+            const data = await response.json();
+            planData = data;
+            break;
+          }
+        } catch (fetchError) {
+          console.log(`Endpoint ${endpoint} failed:`, fetchError);
+          continue;
+        }
+      }
+
+      if (planData) {
+        // Extract plan name from various possible response structures
+        let planName = '';
+        
+        if (Array.isArray(planData)) {
+          // If it's an array, get the first active subscription
+          const activeSubscription = planData.find(sub => 
+            sub.status === 'active' || sub.isActive || !sub.endDate || new Date(sub.endDate) > new Date()
+          );
+          planName = activeSubscription?.planName || activeSubscription?.plan?.name || activeSubscription?.subscriptionType;
+        } else {
+          // If it's an object
+          planName = planData.planName || planData.plan?.name || planData.subscriptionType || planData.name;
+        }
+
+        // Format plan name
+        if (planName) {
+          setCurrentPlan(planName.charAt(0).toUpperCase() + planName.slice(1).toLowerCase() + ' Plan');
+        } else {
+          setCurrentPlan('Active Plan');
+        }
+      } else {
+        // Fallback: check localStorage for cached plan data
+        const cachedPlan = localStorage.getItem('userPlan') || localStorage.getItem('currentPlan');
+        if (cachedPlan) {
+          setCurrentPlan(cachedPlan);
+        } else {
+          setCurrentPlan('Free Plan');
+        }
+      }
+
+    } catch (err) {
+      console.error('Failed to fetch current plan:', err);
+      setCurrentPlan('Free Plan');
+    } finally {
+      setIsLoadingPlan(false);
     }
   };
 
@@ -463,6 +768,13 @@ const Header = () => {
     fetchUserData();
   }, []);
 
+  // Fetch plan data when on credits page
+  useEffect(() => {
+    if (isCreditsPage) {
+      fetchCurrentPlan();
+    }
+  }, [isCreditsPage]);
+
   // Close dropdowns when clicking outside
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -496,44 +808,6 @@ const Header = () => {
     setShowDropdown(!showDropdown);
   };
 
-  // Handle Sign Out - updated to match login implementation
-  const handleSignOut = () => {
-    try {
-      // Clear all authentication data stored during login
-      localStorage.removeItem('authToken');
-      localStorage.removeItem('userId');
-      localStorage.removeItem('userName');
-      localStorage.removeItem('userEmail');
-      localStorage.removeItem('userRole');
-      localStorage.removeItem('uid');
-      localStorage.removeItem('token');
-      localStorage.removeItem('username');
-      localStorage.removeItem('email');
-      localStorage.removeItem('userData');
-      localStorage.removeItem('user');
-      localStorage.removeItem('fullName');
-      localStorage.removeItem('userFullName');
-      
-      // Show success toast
-      toast.success('Signed out successfully!', {
-        position: "top-right",
-        autoClose: 3000,
-        theme: "colored"
-      });
-      
-      // Redirect to sign-in page
-      navigate('/signin');
-    } catch (error) {
-      // Handle any errors during sign out
-      console.error('Sign out error:', error);
-      toast.error('Failed to sign out. Please try again.', {
-        position: "top-right",
-        autoClose: 3000,
-        theme: "colored"
-      });
-    }
-  };
-
   // Navigate to settings page
   const navigateToSettings = () => {
     navigate('/profile');
@@ -542,7 +816,7 @@ const Header = () => {
 
   // Navigate to credits page
   const navigateToCredits = () => {
-    navigate('/credits');
+    navigate('/history');
     setShowDropdown(false);
   };
 
@@ -560,140 +834,179 @@ const Header = () => {
     }
   };
 
+  // Get plan color based on plan name
+  const getPlanColor = (planName) => {
+    const lowerPlan = planName.toLowerCase();
+    if (lowerPlan.includes('premium') || lowerPlan.includes('pro')) {
+      return 'text-yellow-600 bg-yellow-50 border-yellow-200';
+    } else if (lowerPlan.includes('basic') || lowerPlan.includes('standard')) {
+      return 'text-blue-600 bg-blue-50 border-blue-200';
+    } else if (lowerPlan.includes('free')) {
+      return 'text-gray-600 bg-gray-50 border-gray-200';
+    } else {
+      return 'text-green-600 bg-green-50 border-green-200';
+    }
+  };
+
   return (
-    <header className="flex items-center justify-between w-full bg-white px-4 py-4 shadow-sm border-b border-gray-200 h-20">
-      <div>
-        <h1 className="text-xl font-medium">
-          Welcome {getDisplayName()}
-        </h1>
-      </div>
-
-      {/* Right side icons */}
-      <div className="flex items-center gap-3">
-        <div className="flex items-center">
-          <div className="bg-gray-100 px-3 py-1 rounded-md flex items-center gap-2">
-            <FaWallet className="w-6 h-6 text-gray-800" />
-            {/* <span className="font-medium">₹11,225</span> */}
-          </div>
-          
-          {/* Notification Bell */}
-          <div className="mr-2 relative" ref={notificationRef}>
-            <button
-              onClick={toggleNotifications}
-              className="relative p-1 hover:bg-gray-100 rounded-full transition-colors"
-            >
-              <FaBell className="w-6 h-6 text-gray-800"/>
-              {notificationCount > 0 && (
-                <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
-                  {notificationCount > 9 ? '9+' : notificationCount}
-                </span>
-              )}
-            </button>
-
-            {/* Notifications Dropdown */}
-            {showNotifications && (
-              <div className="absolute right-0 mt-2 w-80 bg-white rounded-md shadow-lg border border-gray-200 z-20 max-h-96 overflow-y-auto">
-                <div className="p-3 border-b border-gray-200">
-                  <h3 className="font-medium text-gray-900">Notifications</h3>
+    <>
+      <header className="flex items-center justify-between w-full bg-white px-4 py-4 shadow-sm border-b border-gray-200 h-20 ml-20 fixed top-0 right-0 z-20" style={{ width: 'calc(100% - 5rem)' }}>
+        <div>
+          <h1 className="text-xl font-medium">
+            Welcome {getDisplayName()}
+          </h1>
+          {/* Show current plan only on credits page */}
+          {isCreditsPage && (
+            <div className="mt-1">
+              {isLoadingPlan ? (
+                <div className="flex items-center gap-2">
+                  <FaSpinner className="animate-spin w-3 h-3 text-gray-500" />
+                  <span className="text-sm text-gray-500">Loading plan...</span>
                 </div>
-                
-                {isLoadingNotifications ? (
-                  <div className="p-4 text-center">
-                    <FaSpinner className="animate-spin mx-auto mb-2 text-gray-500" />
-                    <p className="text-gray-500">Loading notifications...</p>
+              ) : (
+                <div className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-sm font-medium border ${getPlanColor(currentPlan)}`}>
+                  <FaCrown className="w-3 h-3" />
+                  <span>{currentPlan}</span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Right side icons */}
+        <div className="flex items-center gap-3">
+          <div className="flex items-center">
+            <div className="bg-gray-100 px-3 py-1 rounded-md flex items-center gap-2">
+              <FaWallet className="w-6 h-6 text-gray-800" />
+              {/* <span className="font-medium">₹11,225</span> */}
+            </div>
+            
+            {/* Notification Bell */}
+            <div className="mr-2 relative" ref={notificationRef}>
+              <button
+                onClick={toggleNotifications}
+                className="relative p-1 hover:bg-gray-100 rounded-full transition-colors"
+              >
+                <FaBell className="w-6 h-6 text-gray-800"/>
+                {notificationCount > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
+                    {notificationCount > 9 ? '9+' : notificationCount}
+                  </span>
+                )}
+              </button>
+
+              {/* Notifications Dropdown */}
+              {showNotifications && (
+                <div className="absolute right-0 mt-2 w-80 bg-white rounded-md shadow-lg border border-gray-200 z-20 max-h-96 overflow-y-auto">
+                  <div className="p-3 border-b border-gray-200">
+                    <h3 className="font-medium text-gray-900">Notifications</h3>
                   </div>
-                ) : notifications.length === 0 ? (
-                  <div className="p-4 text-center text-gray-500">
-                    No notifications available
-                  </div>
-                ) : (
-                  <div className="max-h-72 overflow-y-auto">
-                    {notifications.map((notification) => (
-                      <div
-                        key={notification.id}
-                        onClick={() => handleNotificationClick(notification)}
-                        className="p-3 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0"
-                      >
-                        <div className="flex items-start justify-between">
-                          <div className="flex-1">
-                            <p className="text-sm font-medium text-gray-900 truncate">
-                              {notification.title}
-                            </p>
-                            {notification.estimateId && (
-                              <p className="text-xs text-blue-600 font-medium">
-                                Estimate {notification.workOrderID}
+                  
+                  {isLoadingNotifications ? (
+                    <div className="p-4 text-center">
+                      <FaSpinner className="animate-spin mx-auto mb-2 text-gray-500" />
+                      <p className="text-gray-500">Loading notifications...</p>
+                    </div>
+                  ) : notifications.length === 0 ? (
+                    <div className="p-4 text-center text-gray-500">
+                      No notifications available
+                    </div>
+                  ) : (
+                    <div className="max-h-72 overflow-y-auto">
+                      {notifications.map((notification) => (
+                        <div
+                          key={notification.id}
+                          onClick={() => handleNotificationClick(notification)}
+                          className="p-3 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0"
+                        >
+                          <div className="flex items-start justify-between">
+                            <div className="flex-1">
+                              <p className="text-sm font-medium text-gray-900 truncate">
+                                {notification.title}
                               </p>
-                            )}
-                            <p className="text-xs text-gray-600 mt-1">
-                              {notification.message}
-                            </p>
-                            <div className="flex items-center justify-between mt-2">
-                              <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(notification.status)}`}>
-                                {getStatusText(notification.status)}
-                              </span>
-                              <span className="text-xs text-gray-500">
-                                {new Date(notification.createdDate).toLocaleDateString()}
-                              </span>
+                              {notification.estimateId && (
+                                <p className="text-xs text-blue-600 font-medium">
+                                  Estimate {notification.workOrderID}
+                                </p>
+                              )}
+                              <p className="text-xs text-gray-600 mt-1">
+                                {notification.message}
+                              </p>
+                              <div className="flex items-center justify-between mt-2">
+                                <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(notification.status)}`}>
+                                  {getStatusText(notification.status)}
+                                </span>
+                                <span className="text-xs text-gray-500">
+                                  {new Date(notification.createdDate).toLocaleDateString()}
+                                </span>
+                              </div>
                             </div>
                           </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                
-                {notifications.length > 0 && (
-                  <div className="p-3 border-t border-gray-200">
-                    
-                  </div>
-                )}
+                      ))}
+                    </div>
+                  )}
+                  
+                  {notifications.length > 0 && (
+                    <div className="p-3 border-t border-gray-200">
+                      
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+          
+          <div className="relative" ref={dropdownRef}>
+            <button
+              className="hover:bg-gray-100 rounded-full flex items-center"
+              onClick={toggleDropdown}
+            >
+              <HiMiniUserCircle className="w-8 h-8 text-gray-800" />
+            </button>
+
+            {/* Dropdown menu */}
+            {showDropdown && (
+              <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg border border-gray-200 z-10">
+                <div className="py-1">
+                  {(userFullName || userName) && (
+                    <div className="px-4 py-2 text-sm text-gray-700 border-b border-gray-200">
+                      Signed in as <span className="font-medium">{userFullName || userName}</span>
+                    </div>
+                  )}
+                  <button 
+                    onClick={navigateToSettings}
+                    className="w-full text-left block px-4 py-2 text-gray-700 hover:bg-gray-100"
+                  >
+                    Settings
+                  </button>
+                  <button 
+                    onClick={navigateToCredits}
+                    className="w-full text-left block px-4 py-2 text-gray-700 hover:bg-gray-100"
+                  >
+                    Credits
+                  </button>
+                  <div className="border-t border-gray-200"></div>
+                  <button 
+                    onClick={handleLogoutClick}
+                    className="w-full text-left block px-4 py-2 text-red-600 hover:bg-gray-100"
+                  >
+                    Logout
+                  </button>
+                </div>
               </div>
             )}
           </div>
         </div>
-        
-        <div className="relative" ref={dropdownRef}>
-          <button
-            className="hover:bg-gray-100 rounded-full flex items-center"
-            onClick={toggleDropdown}
-          >
-            <HiMiniUserCircle className="w-8 h-8 text-gray-800" />
-          </button>
+      </header>
 
-          {/* Dropdown menu */}
-          {showDropdown && (
-            <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg border border-gray-200 z-10">
-              <div className="py-1">
-                {(userFullName || userName) && (
-                  <div className="px-4 py-2 text-sm text-gray-700 border-b border-gray-200">
-                    Signed in as <span className="font-medium">{userFullName || userName}</span>
-                  </div>
-                )}
-                <button 
-                  onClick={navigateToSettings}
-                  className="w-full text-left block px-4 py-2 text-gray-700 hover:bg-gray-100"
-                >
-                  Settings
-                </button>
-                <button 
-                  onClick={navigateToCredits}
-                  className="w-full text-left block px-4 py-2 text-gray-700 hover:bg-gray-100"
-                >
-                  Credits
-                </button>
-                <div className="border-t border-gray-200"></div>
-                <button 
-                  onClick={handleSignOut}
-                  className="w-full text-left block px-4 py-2 text-red-600 hover:bg-gray-100"
-                >
-                  Logout
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </header>
+      {/* Logout Confirmation Dialog */}
+      <LogoutDialog
+        isOpen={showLogoutDialog}
+        onClose={handleDialogClose}
+        onConfirm={handleSignOut}
+      />
+    </>
   );
 };
 

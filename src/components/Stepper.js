@@ -1,32 +1,94 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  BsCheckLg, 
-  BsHourglass, 
-  BsArrowRightShort, 
-  BsGraphUp, 
-  BsStars, 
-  BsPencilSquare 
+import {
+  BsCheckLg,
+  BsHourglass,
+  BsArrowRightShort,
+  BsGraphUp,
+  BsStars,
+  BsPencilSquare
 } from 'react-icons/bs';
 import { FaStar } from "react-icons/fa";
 
-const StepperPage = ({ currentStep = 1 }) => {
+const StepperPage = ({ currentStep = 1, onStepClick }) => {
   const navigate = useNavigate();
 
   const steps = [
-    { id: 1, name: 'ESTIMATE', path: '/estimate', icon: <BsCheckLg className="w-5 h-5" />, activeIcon: <BsCheckLg className="w-5 h-5" /> },
-    { id: 2, name: 'SUB-ESTIMATE', path: '/subestimate', icon: <BsHourglass className="w-5 h-5" />, activeIcon: <BsHourglass className="w-5 h-5 animate-pulse" /> },
-    { id: 3, name: 'LEAD', path: '/lead', icon: <BsArrowRightShort className="w-5 h-5 text-gray-400" />, activeIcon: <BsArrowRightShort className="w-5 h-5 text-gray-400" />, disabled: true },
-    { id: 4, name: 'ROYALTY', path: '/royalty', icon: <BsGraphUp className="w-5 h-5 text-gray-400" />, activeIcon: <BsGraphUp className="w-5 h-5 text-gray-400" />, disabled: true },
-    { id: 5, name: 'MAT', path: '/mat', icon: <FaStar className="w-5 h-5 text-gray-400" />, activeIcon: <BsStars className="w-5 h-5 text-gray-400" />, disabled: true },
-    { id: 6, name: 'CMT/QTY', path: '/cmt-qty', icon: <FaStar className="w-5 h-5 text-gray-400" />, activeIcon: <BsStars className="w-5 h-5 text-gray-400" />, disabled: true },
-    { id: 7, name: 'REVIEW', path: '/pdf-preview', icon: <BsPencilSquare className="w-5 h-5" />, activeIcon: <BsPencilSquare className="w-5 h-5" /> }
+    { 
+      id: 1, 
+      name: 'ESTIMATE', 
+      path: '/estimate', 
+      icon: <BsCheckLg className="w-5 h-5" />, 
+      activeIcon: <BsHourglass className="w-5 h-5 animate-pulse" /> 
+    },
+    { 
+      id: 2, 
+      name: 'SUB-ESTIMATE', 
+      path: '/subestimate', 
+      icon: <BsHourglass className="w-5 h-5" />, 
+      activeIcon: <BsHourglass className="w-5 h-5 animate-pulse" /> 
+    },
+    { 
+      id: 3, 
+      name: 'LEAD', 
+      path: '/lead', 
+      icon: <BsArrowRightShort className="w-5 h-5 text-gray-400" />, 
+      activeIcon: <BsArrowRightShort className="w-5 h-5 text-gray-400" />, 
+      disabled: true 
+    },
+    { 
+      id: 4, 
+      name: 'ROYALTY', 
+      path: '/royalty', 
+      icon: <BsGraphUp className="w-5 h-5 text-gray-400" />, 
+      activeIcon: <BsGraphUp className="w-5 h-5 text-gray-400" />, 
+      disabled: true 
+    },
+    { 
+      id: 5, 
+      name: 'MAT', 
+      path: '/mat', 
+      icon: <FaStar className="w-5 h-5 text-gray-400" />, 
+      activeIcon: <BsStars className="w-5 h-5 text-gray-400" />, 
+      disabled: true 
+    },
+    { 
+      id: 6, 
+      name: 'CMT/QTY', 
+      path: '/cmt-qty', 
+      icon: <FaStar className="w-5 h-5 text-gray-400" />, 
+      activeIcon: <BsStars className="w-5 h-5 text-gray-400" />, 
+      disabled: true 
+    },
+    { 
+      id: 7, 
+      name: 'REVIEW', 
+      path: '/pdf-preview', 
+      icon: <BsPencilSquare className="w-5 h-5" />, 
+      activeIcon: <BsPencilSquare className="w-5 h-5" /> 
+    }
   ];
 
   const getStepStatus = (stepId) => {
-    if (stepId < currentStep) return 'completed';
-    if (stepId === currentStep) return 'current';
-    return 'pending';
+    // Check if user is on estimate page (steps 1-2 of estimate form)
+    const isOnEstimatePage = window.location.pathname === '/estimate';
+    const isOnSubestimatePage = window.location.pathname === '/subestimate';
+    
+    if (isOnEstimatePage) {
+      // When on estimate page, only show estimate step as current (in progress)
+      if (stepId === 1) return 'current';
+      return 'pending';
+    } else if (isOnSubestimatePage) {
+      // When on subestimate page, show estimate as completed and subestimate as current
+      if (stepId === 1) return 'completed';
+      if (stepId === 2) return 'current';
+      return 'pending';
+    } else {
+      // For other pages, use the original logic
+      if (stepId < currentStep) return 'completed';
+      if (stepId === currentStep) return 'current';
+      return 'pending';
+    }
   };
 
   const getBackgroundColor = (status, disabled) => {
@@ -38,9 +100,56 @@ const StepperPage = ({ currentStep = 1 }) => {
     }
   };
 
+  // Fixed function to get the correct arrow color
+  const getArrowColor = (status, disabled) => {
+    if (disabled) return '#d1d5db'; // gray-300
+    switch (status) {
+      case 'completed': return '#10b981'; // green-500
+      case 'current': return '#fb923c'; // orange-400
+      default: return '#d1d5db'; // gray-300
+    }
+  };
+
   const handleStepClick = (step) => {
-    if (!step.disabled && step.id <= currentStep + 1) {
-      navigate(step.path);
+    // Wrap the onStepClick call in a try-catch to prevent errors
+    if (onStepClick && typeof onStepClick === 'function') {
+      try {
+        onStepClick(step.id);
+      } catch (error) {
+        console.warn("Error in onStepClick callback:", error);
+        // Fallback to default navigation behavior if callback fails
+        handleDefaultNavigation(step);
+      }
+      return;
+    }
+
+    // For navigation between main pages
+    handleDefaultNavigation(step);
+  };
+
+  const handleDefaultNavigation = (step) => {
+    if (!step.disabled) {
+      const isOnEstimatePage = window.location.pathname === '/estimate';
+      
+      if (step.id === 1 && !isOnEstimatePage) {
+        // Allow going back to estimate from other pages
+        navigate(step.path);
+      } else if (step.id === 2) {
+        // Check if estimate is completed before allowing subestimate navigation
+        const workOrderId = localStorage.getItem("workorderId");
+        const reviseId = localStorage.getItem("reviseId");
+        
+        if (workOrderId && reviseId) {
+          navigate(step.path);
+        } else {
+          // Show message that estimate needs to be completed first
+          console.warn("Please complete the estimate first");
+          alert("Please complete the estimate first"); // Simple alert instead of toast
+        }
+      } else if (step.id === 7) {
+        // Allow navigation to review/pdf-preview
+        navigate(step.path);
+      }
     }
   };
 
@@ -49,7 +158,8 @@ const StepperPage = ({ currentStep = 1 }) => {
       {steps.map((step, index) => {
         const status = getStepStatus(step.id);
         const bgColor = getBackgroundColor(status, step.disabled);
-        const isClickable = !step.disabled && step.id <= currentStep + 1;
+        const arrowColor = getArrowColor(status, step.disabled);
+        const isClickable = !step.disabled;
 
         return (
           <React.Fragment key={step.id}>
@@ -58,7 +168,9 @@ const StepperPage = ({ currentStep = 1 }) => {
               onClick={() => handleStepClick(step)}
             >
               <div
-                className={`flex items-center ${bgColor} px-4 py-2 rounded-r-md transition-all duration-300 ${index === 0 ? 'rounded-l-md' : ''}`}
+                className={`flex items-center ${bgColor} px-4 py-2 rounded-r-md transition-all duration-300 ${
+                  index === 0 ? 'rounded-l-md' : ''
+                }`}
               >
                 <div className="mr-2">
                   {status === 'current' && !step.disabled ? step.activeIcon : step.icon}
@@ -66,19 +178,25 @@ const StepperPage = ({ currentStep = 1 }) => {
                 <span className="font-bold">{step.name}</span>
               </div>
 
+              {/* Tooltip */}
               {isClickable && (
-                <div className="absolute left-0 -bottom-8 hidden group-hover:block bg-gray-800 text-white text-xs rounded p-1 whitespace-nowrap">
-                  {status === 'completed' ? 'View completed step' :
-                    status === 'current' ? 'Current step' :
-                      'Go to next step'}
+                <div className="absolute left-0 -bottom-8 hidden group-hover:block bg-gray-800 text-white text-xs rounded p-1 whitespace-nowrap z-50">
+                  {status === 'completed'
+                    ? 'View completed step'
+                    : status === 'current'
+                    ? 'Current step'
+                    : 'Go to next step'}
                 </div>
               )}
             </div>
 
+            {/* Arrow between steps - Fixed styling */}
             {index < steps.length - 1 && (
               <div
-                className="w-0 h-0 border-y-8 border-y-transparent border-l-8 border-l-current z-10"
-                style={{ color: bgColor.split(' ')[0].replace('bg-', '') }}
+                className="w-0 h-0 border-y-8 border-y-transparent border-l-8 z-10"
+                style={{ 
+                  borderLeftColor: arrowColor
+                }}
               />
             )}
           </React.Fragment>

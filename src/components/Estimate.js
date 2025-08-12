@@ -831,12 +831,13 @@ const addWork = async () => {
           <div className="mb-6">
             <div className="mb-6 mt-2 p-4 border border-gray-300 rounded bg-white shadow">
               <Stepper 
-  currentStep={currentStep} 
+  currentStep={1} // Always show as step 1 when on estimate page
   onStepClick={(stepId) => {
+    // Handle internal form step navigation
     if (stepId < currentStep) {
       setCurrentStep(stepId); // Go back freely
     } else if (stepId > currentStep) {
-      // ✅ NEW: Check if estimate is complete before allowing forward navigation
+      // Check if estimate is complete before allowing forward navigation
       if (currentStep === 2 && !isEstimateComplete()) {
         toast.error("Please complete all estimate fields before proceeding to the next step!");
         return;

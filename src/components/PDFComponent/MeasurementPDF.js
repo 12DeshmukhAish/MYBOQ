@@ -83,12 +83,16 @@ const styles = StyleSheet.create({
     borderBottomStyle: 'solid',
     backgroundColor: '#f8f9fa',
     marginBottom: 0,
+    minHeight: 25, // Ensure proper header height
   },
   tableColHeader: {
-    padding: 3,
+    padding: 4,
     fontWeight: 'bold',
     textAlign: 'center',
     color: '#000000',
+    justifyContent: 'center', // Vertically center the text
+    alignItems: 'center', // Horizontally center the text
+    display: 'flex',
   },
   tableCol: {
     padding: 3,
@@ -99,14 +103,15 @@ const styles = StyleSheet.create({
     color: '#000000',
     borderRightWidth: 0,
   },
-  srNoCol: { width: '8%' },
-  itemNoCol: { width: '10%' },
-  descriptionCol: { width: '40%' },
-  noCol: { width: '10%' },
+  srNoCol: { width: '7%' },
+  itemNoCol: { width: '9%' },
+  descriptionCol: { width: '35%' },
+  noCol: { width: '8%' },
   lCol: { width: '8%' },
   bwCol: { width: '8%' },
   dhCol: { width: '8%' },
-  qtyCol: { width: '8%' },
+  qtyCol: { width: '9%' },
+  unitCol: { width: '8%' }, // New unit column
   emptyCol: {
     padding: 3,
     color: '#000000',
@@ -138,14 +143,12 @@ const styles = StyleSheet.create({
   descriptionText: {
     textAlign: 'left',
   },
-  // Fixed page number styles
+  // Updated page number styles - positioned to right corner
   pageNumber: {
     position: 'absolute',
     fontSize: 10,
     bottom: 20,
-    left: 0,
-    right: 0,
-    textAlign: 'center',
+    right: 30, // Changed from center to right corner
     color: '#000000',
     zIndex: 3, // Ensure page number appears above everything
   },
@@ -164,28 +167,6 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     paddingRight: 5,
     color: '#000000',
-  },
-  // Fixed net quantity styling with proper spacing
-  netQuantityValueContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    width: '100%',
-    paddingHorizontal: 2, // Add padding to container
-  },
-  netQuantityValue: {
-    textAlign: 'center',
-    fontWeight: 'bold',
-    color: '#000000',
-    marginRight: 10, // Increased margin to prevent overlap
-    flexShrink: 0, // Prevent shrinking
-  },
-  netQuantityUnit: {
-    textAlign: 'center',
-    fontWeight: 'bold',
-    color: '#000000',
-    marginLeft: 42, // Increased space between quantity and unit
-    flexShrink: 0, // Prevent shrinking
   },
   spacerRow: {
     height: 10,
@@ -233,28 +214,28 @@ const styles = StyleSheet.create({
     borderTopStyle: 'solid',
     position: 'relative',
     zIndex: 2,
-    minHeight: 45,
+    minHeight: 60,
   },
   signatureContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-end',
-    marginTop: 8,
-    height: 45,
+    marginTop: 10,
+    height: 50,
   },
   signatureBox: {
     width: '45%',
     alignItems: 'center',
-    height: 45,
+    height: 50,
     justifyContent: 'space-between',
   },
   signatureLine: {
     width: '100%',
-    height: 22,
+    height: 25,
     borderBottomWidth: 1,
     borderBottomColor: '#000',
     borderBottomStyle: 'solid',
-    marginBottom: 2,
+    marginBottom: 3,
     justifyContent: 'flex-end',
     paddingBottom: 2,
     paddingHorizontal: 5,
@@ -270,7 +251,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     textAlign: 'center',
     color: '#000000',
-    marginTop: 2,
+    marginTop: 3,
   },
   signatureSubLabel: {
     fontSize: 7,
@@ -278,139 +259,21 @@ const styles = StyleSheet.create({
     color: '#000000',
     marginTop: 1,
   },
-  // Compact signature section for when space is very limited
-  compactSignatureSection: {
-    marginTop: 8,
-    marginBottom: 20,
-    paddingTop: 5,
-    borderTopWidth: 1,
-    borderTopColor: '#000',
-    borderTopStyle: 'solid',
-    position: 'relative',
-    zIndex: 2,
-    minHeight: 30,
-  },
-  compactSignatureContainer: {
+  // Long quantity text handling - spans multiple columns for better display
+  longQuantityContainer: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    marginTop: 5,
-    height: 30,
-  },
-  compactSignatureBox: {
-    width: '45%',
     alignItems: 'center',
-    height: 30,
-    justifyContent: 'space-between',
   },
-  compactSignatureLine: {
-    width: '100%',
-    height: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: '#000',
-    borderBottomStyle: 'solid',
-    marginBottom: 2,
-    justifyContent: 'flex-end',
-    paddingBottom: 1,
-    paddingHorizontal: 3,
-  },
-  compactSignatureName: {
-    fontSize: 8,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    color: '#000000',
-  },
-  compactSignatureLabel: {
-    fontSize: 7,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    color: '#000000',
-    marginTop: 1,
-  },
-  // Minimal signature section for when space is extremely limited
-  minimalSignatureSection: {
-    marginTop: 5,
-    marginBottom: 15,
-    paddingTop: 3,
-    borderTopWidth: 1,
-    borderTopColor: '#000',
-    borderTopStyle: 'solid',
-    position: 'relative',
-    zIndex: 2,
-    minHeight: 20,
-  },
-  minimalSignatureContainer: {
+  // Multi-column quantity display for very long numbers
+  quantityMultiCol: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    marginTop: 3,
-    height: 20,
-  },
-  minimalSignatureBox: {
-    width: '45%',
     alignItems: 'center',
-    height: 20,
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
   },
-  minimalSignatureLine: {
-    width: '100%',
-    height: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#000',
-    borderBottomStyle: 'solid',
-    marginBottom: 1,
-    justifyContent: 'flex-end',
-    paddingBottom: 1,
-    paddingHorizontal: 2,
-  },
-  minimalSignatureName: {
-    fontSize: 7,
-    fontWeight: 'bold',
-    textAlign: 'center',
+  quantityOverflow: {
+    fontSize: 9,
+    textAlign: 'left',
     color: '#000000',
-  },
-  minimalSignatureLabel: {
-    fontSize: 6,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    color: '#000000',
-    marginTop: 1,
-  },
-  // Inline signature section for extremely tight spaces
-  inlineSignatureSection: {
-    marginTop: 3,
-    marginBottom: 12,
-    paddingTop: 2,
-    borderTopWidth: 1,
-    borderTopColor: '#000',
-    borderTopStyle: 'solid',
-    position: 'relative',
-    zIndex: 2,
-    minHeight: 12,
-  },
-  inlineSignatureContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 2,
-    height: 12,
-  },
-  inlineSignatureBox: {
-    width: '45%',
-    alignItems: 'center',
-    height: 12,
-    justifyContent: 'center',
-  },
-  inlineSignatureText: {
-    fontSize: 6,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    color: '#000000',
-    borderBottomWidth: 1,
-    borderBottomColor: '#000',
-    borderBottomStyle: 'solid',
-    paddingBottom: 1,
-    paddingHorizontal: 5,
   },
 });
 
@@ -474,138 +337,90 @@ const getMeasurementFieldValue = (measurement, fieldType) => {
   }
 };
 
-// Helper function to determine signature section type based on available space
-const getSignatureSectionType = (useCompactSignature, items, isLastPage = false) => {
-  if (!items || items.length === 0) return 'standard';
-  
-  // Calculate more accurate content height
-  let totalMeasurements = 0;
-  let totalFloorGroups = 0;
-  
-  items.forEach(item => {
-    if (item.measurements) {
-      totalMeasurements += item.measurements.length;
-      // Count floor groups
-      const groups = groupMeasurementsByFloor(item.measurements);
-      totalFloorGroups += Object.keys(groups).length;
-    }
-  });
-  
-  // More accurate height calculation
-  const headerHeight = 60; // Title and table header
-  const itemRowHeight = 25; // Each item row
-  const measurementRowHeight = 15; // Each measurement row
-  const floorGroupHeight = 20; // Each floor group header
-  const netQuantityHeight = 20; // Net quantity row
-  const spacerHeight = 10; // Spacer between items
-  const bottomMargin = 80; // Space for page number and margins
-  
-  const estimatedContentHeight = headerHeight + 
-    (items.length * itemRowHeight) + 
-    (totalMeasurements * measurementRowHeight) + 
-    (totalFloorGroups * floorGroupHeight) + 
-    (items.length * netQuantityHeight) + 
-    ((items.length - 1) * spacerHeight) + 
-    bottomMargin;
-  
-  // A4 page height minus margins is approximately 750 points
-  const availableHeight = 750;
-  const remainingSpace = availableHeight - estimatedContentHeight;
-  
-  // If forced to use compact or very limited space
-  if (useCompactSignature || remainingSpace < 50) {
-    if (remainingSpace < 15) return 'inline';
-    if (remainingSpace < 30) return 'minimal';
-    return 'compact';
-  }
-  
-  // For normal cases, provide adequate spacing
-  if (remainingSpace < 30) return 'minimal';
-  if (remainingSpace < 45) return 'compact';
-  return 'standard';
+// Helper function to check if quantity is too long for single column
+const isQuantityTooLong = (quantity) => {
+  const quantityStr = quantity.toString();
+  // Consider quantity too long if more than 4 characters (accounting for decimal points)
+  // This handles cases like "1000.50" or longer numbers
+  return quantityStr.length > 4; 
 };
 
-// Updated Signature component with better wrap handling
-const AdaptiveSignature = ({ signatures, signatureType, forceKeepTogether = true }) => {
-  const getStyles = (type) => {
-    switch (type) {
-      case 'minimal':
-        return {
-          section: styles.minimalSignatureSection,
-          container: styles.minimalSignatureContainer,
-          box: styles.minimalSignatureBox,
-          line: styles.minimalSignatureLine,
-          name: styles.minimalSignatureName,
-          label: styles.minimalSignatureLabel,
-        };
-      case 'compact':
-        return {
-          section: styles.compactSignatureSection,
-          container: styles.compactSignatureContainer,
-          box: styles.compactSignatureBox,
-          line: styles.compactSignatureLine,
-          name: styles.compactSignatureName,
-          label: styles.compactSignatureLabel,
-        };
-      case 'inline':
-        return {
-          section: styles.inlineSignatureSection,
-          container: styles.inlineSignatureContainer,
-          box: styles.inlineSignatureBox,
-          text: styles.inlineSignatureText,
-        };
-      default:
-        return {
-          section: styles.signatureSection,
-          container: styles.signatureContainer,
-          box: styles.signatureBox,
-          line: styles.signatureLine,
-          name: styles.signatureName,
-          label: styles.signatureLabel,
-        };
-    }
+// Helper function to render quantity with overflow handling
+const renderQuantityWithOverflow = (quantity, unit = '') => {
+  const quantityStr = quantity.toString();
+  
+  if (isQuantityTooLong(quantityStr)) {
+    // If quantity is too long, render it spanning multiple columns
+    return {
+      isOverflow: true,
+      quantityDisplay: quantityStr,
+      unit: unit
+    };
+  }
+  
+  return {
+    isOverflow: false,
+    quantityDisplay: quantityStr,
+    unit: unit
   };
+};
 
-  const styleSet = getStyles(signatureType);
+// Helper function to determine if signature should go to next page
+const shouldSignatureGoToNextPage = (availableSpace, signatureMinHeight = 80) => {
+  // If available space is less than minimum required for proper signature display
+  return availableSpace < signatureMinHeight;
+};
 
-  if (signatureType === 'inline') {
+// Improved Signature component that handles page breaks better
+const AdaptiveSignature = ({ signatures, forceNewPage = false }) => {
+  if (forceNewPage) {
+    // Force signature to next page if space is insufficient
     return (
-      <View style={styleSet.section} wrap={false}>
-        <View style={styleSet.container}>
-          <View style={styleSet.box}>
-            <Text style={styleSet.text}>
-              PREPARED BY{signatures.preparedBy ? `: ${signatures.preparedBy}` : ''}
-            </Text>
+      <View break style={styles.signatureSection}>
+        <View style={styles.signatureContainer}>
+          <View style={styles.signatureBox}>
+            <View style={styles.signatureLine}>
+              {/* Empty signature line */}
+            </View>
+            <Text style={styles.signatureLabel}>PREPARED BY</Text>
+            {signatures.preparedBy && (
+              <Text style={styles.signatureName}>{signatures.preparedBy}</Text>
+            )}
           </View>
-          <View style={styleSet.box}>
-            <Text style={styleSet.text}>
-              CHECKED BY{signatures.checkedBy ? `: ${signatures.checkedBy}` : ''}
-            </Text>
+          <View style={styles.signatureBox}>
+            <View style={styles.signatureLine}>
+              {/* Empty signature line */}
+            </View>
+            <Text style={styles.signatureLabel}>CHECKED BY</Text>
+            {signatures.checkedBy && (
+              <Text style={styles.signatureName}>{signatures.checkedBy}</Text>
+            )}
           </View>
         </View>
       </View>
     );
   }
 
+  // Normal signature section with wrap protection
   return (
-    <View style={styleSet.section} wrap={forceKeepTogether ? false : true}>
-      <View style={styleSet.container}>
-        <View style={styleSet.box}>
-          <View style={styleSet.line}>
+    <View style={styles.signatureSection} wrap={false}>
+      <View style={styles.signatureContainer}>
+        <View style={styles.signatureBox}>
+          <View style={styles.signatureLine}>
             {/* Empty signature line */}
           </View>
-          <Text style={styleSet.label}>PREPARED BY</Text>
+          <Text style={styles.signatureLabel}>PREPARED BY</Text>
           {signatures.preparedBy && (
-            <Text style={styleSet.name}>{signatures.preparedBy}</Text>
+            <Text style={styles.signatureName}>{signatures.preparedBy}</Text>
           )}
         </View>
-        <View style={styleSet.box}>
-          <View style={styleSet.line}>
+        <View style={styles.signatureBox}>
+          <View style={styles.signatureLine}>
             {/* Empty signature line */}
           </View>
-          <Text style={styleSet.label}>CHECKED BY</Text>
+          <Text style={styles.signatureLabel}>CHECKED BY</Text>
           {signatures.checkedBy && (
-            <Text style={styleSet.name}>{signatures.checkedBy}</Text>
+            <Text style={styles.signatureName}>{signatures.checkedBy}</Text>
           )}
         </View>
       </View>
@@ -622,7 +437,30 @@ export const MeasurementPDF = ({
   showWatermark = false,
   useCompactSignature = false
 }) => {
-  const signatureType = getSignatureSectionType(useCompactSignature, items);
+  // Calculate if signature should go to next page based on content
+  const shouldForceNewPageForSignature = () => {
+    if (!items || items.length === 0) return false;
+    
+    let totalRows = 0;
+    items.forEach(item => {
+      totalRows += 1; // Item row
+      if (item.measurements) {
+        const groups = groupMeasurementsByFloor(item.measurements);
+        Object.keys(groups).forEach(key => {
+          if (key !== 'general') totalRows += 1; // Floor group header
+          totalRows += groups[key].length; // Measurement rows
+          if (key !== 'general' && groups[key].length > 1) totalRows += 1; // Subtotal
+        });
+      }
+      totalRows += 1; // Net quantity row
+    });
+    
+    // Estimate if content will leave insufficient space for signature
+    const estimatedHeight = totalRows * 15 + 100; // Rough calculation
+    return estimatedHeight > 600; // If content is likely to fill most of page
+  };
+
+  const forceSignatureNewPage = shouldForceNewPageForSignature();
   
   return (
     <Page size="A4" style={styles.page}>
@@ -636,14 +474,14 @@ export const MeasurementPDF = ({
         </View>
       )}
       
-      {/* Main content container with minHeight to push signature down */}
-      <View style={[styles.contentContainer, { minHeight: 600 }]}>
+      {/* Main content container */}
+      <View style={styles.contentContainer}>
         {/* Work Name Header */}
         <Text style={styles.workNameHeader}>NAME OF WORK: {nameOfWork.toUpperCase()}</Text>
         <Text style={styles.measurementSheetTitle}>MEASUREMENT SHEET</Text>
 
         <View style={styles.table}>
-          {/* Table Header */}
+          {/* Updated Table Header with proper alignment and unit column title */}
           <View style={styles.tableHeaderRow}>
             <View style={[styles.tableColHeader, styles.srNoCol]}>
               <Text>Sr.No.</Text>
@@ -652,22 +490,25 @@ export const MeasurementPDF = ({
               <Text>Item No.</Text>
             </View>
             <View style={[styles.tableColHeader, styles.descriptionCol]}>
-              <Text>Description OF Item</Text>
+              <Text>Description of Item</Text>
             </View>
             <View style={[styles.tableColHeader, styles.noCol]}>
               <Text>No.</Text>
             </View>
             <View style={[styles.tableColHeader, styles.lCol]}>
-              <Text>L</Text>
+              <Text>Length</Text>
             </View>
             <View style={[styles.tableColHeader, styles.bwCol]}>
-              <Text>B/W</Text>
+              <Text>Breadth/ Width</Text>
             </View>
             <View style={[styles.tableColHeader, styles.dhCol]}>
-              <Text>D/H</Text>
+              <Text>Depth/ Height</Text>
             </View>
-            <View style={[styles.tableColHeader, styles.qtyCol, styles.lastTableCol]}>
+            <View style={[styles.tableColHeader, styles.qtyCol]}>
               <Text>Quantity</Text>
+            </View>
+            <View style={[styles.tableColHeader, styles.unitCol, styles.lastTableCol]}>
+              <Text>Unit</Text>
             </View>
           </View>
 
@@ -687,7 +528,7 @@ export const MeasurementPDF = ({
                     <Text>{displayValue(item.itemNo, false, true)}</Text>
                   </View>
                   <View style={[styles.tableCol, styles.descriptionCol, styles.descriptionText]}>
-                    <Text>{displayValue(item.descriptionOfItem, false, true)} {item.unit ? `(${item.unit})` : ''}</Text>
+                    <Text>{displayValue(item.descriptionOfItem, false, true)}</Text>
                   </View>
                   <View style={[styles.tableCol, styles.noCol]}>
                     <Text></Text>
@@ -701,8 +542,11 @@ export const MeasurementPDF = ({
                   <View style={[styles.tableCol, styles.dhCol]}>
                     <Text></Text>
                   </View>
-                  <View style={[styles.tableCol, styles.qtyCol, styles.lastTableCol]}>
+                  <View style={[styles.tableCol, styles.qtyCol]}>
                     <Text></Text>
+                  </View>
+                  <View style={[styles.tableCol, styles.unitCol, styles.lastTableCol, styles.centerAlign]}>
+                    <Text>{item.unit || ''}</Text>
                   </View>
                 </View>
                 
@@ -722,44 +566,79 @@ export const MeasurementPDF = ({
                           <View style={[styles.tableCol, styles.itemNoCol]}>
                             <Text></Text>
                           </View>
-                          <View style={[styles.tableCol, { width: '66%' }]}>
+                          <View style={[styles.tableCol, { width: '58%' }]}>
                             <Text style={styles.floorGroupingText}>{floorKey}</Text>
                           </View>
-                          <View style={[styles.tableCol, styles.qtyCol, styles.lastTableCol]}>
+                          <View style={[styles.tableCol, styles.qtyCol]}>
+                            <Text></Text>
+                          </View>
+                          <View style={[styles.tableCol, styles.unitCol, styles.lastTableCol]}>
                             <Text></Text>
                           </View>
                         </View>
                       )}
                       
                       {/* Measurements within the floor */}
-                      {floorMeasurements.map((measurement, mIdx) => (
-                        <View style={styles.tableRow} key={measurement.id || `m-${mIdx}`} wrap={false}>
-                          <View style={[styles.tableCol, styles.srNoCol]}>
-                            <Text></Text>
+                      {floorMeasurements.map((measurement, mIdx) => {
+                        const quantityValue = (parseFloat(measurement.quantity) || 0).toFixed(2);
+                        const quantityInfo = renderQuantityWithOverflow(quantityValue, item.smallUnit || item.unit || '');
+                        
+                        return (
+                          <View style={styles.tableRow} key={measurement.id || `m-${mIdx}`} wrap={false}>
+                            <View style={[styles.tableCol, styles.srNoCol]}>
+                              <Text></Text>
+                            </View>
+                            <View style={[styles.tableCol, styles.itemNoCol]}>
+                              <Text></Text>
+                            </View>
+                            <View style={[styles.tableCol, styles.descriptionCol, styles.descriptionText]}>
+                              <Text>{displayValue(measurement.description, false)}</Text>
+                            </View>
+                            <View style={[styles.tableCol, styles.noCol, styles.centerAlign]}>
+                              <Text>{displayValue(getMeasurementFieldValue(measurement, 'number'))}</Text>
+                            </View>
+                            
+                            {/* Handle long quantity display across multiple columns */}
+                            {quantityInfo.isOverflow ? (
+                              <>
+                                <View style={[styles.tableCol, styles.lCol]}>
+                                  <Text style={styles.quantityOverflow}>{quantityInfo.quantityDisplay}</Text>
+                                </View>
+                                <View style={[styles.tableCol, styles.bwCol]}>
+                                  <Text></Text>
+                                </View>
+                                <View style={[styles.tableCol, styles.dhCol]}>
+                                  <Text></Text>
+                                </View>
+                                <View style={[styles.tableCol, styles.qtyCol, styles.centerAlign]}>
+                                  <Text>→</Text>
+                                </View>
+                                <View style={[styles.tableCol, styles.unitCol, styles.lastTableCol, styles.centerAlign]}>
+                                  <Text>{quantityInfo.unit}</Text>
+                                </View>
+                              </>
+                            ) : (
+                              <>
+                                <View style={[styles.tableCol, styles.lCol, styles.centerAlign]}>
+                                  <Text>{displayValue(getMeasurementFieldValue(measurement, 'length'))}</Text>
+                                </View>
+                                <View style={[styles.tableCol, styles.bwCol, styles.centerAlign]}>
+                                  <Text>{displayValue(getMeasurementFieldValue(measurement, 'breadthWidth'))}</Text>
+                                </View>
+                                <View style={[styles.tableCol, styles.dhCol, styles.centerAlign]}>
+                                  <Text>{displayValue(getMeasurementFieldValue(measurement, 'depthHeight'))}</Text>
+                                </View>
+                                <View style={[styles.tableCol, styles.qtyCol, styles.centerAlign]}>
+                                  <Text>{quantityInfo.quantityDisplay}</Text>
+                                </View>
+                                <View style={[styles.tableCol, styles.unitCol, styles.lastTableCol, styles.centerAlign]}>
+                                  <Text>{quantityInfo.unit}</Text>
+                                </View>
+                              </>
+                            )}
                           </View>
-                          <View style={[styles.tableCol, styles.itemNoCol]}>
-                            <Text></Text>
-                          </View>
-                          <View style={[styles.tableCol, styles.descriptionCol, styles.descriptionText]}>
-                            <Text>{displayValue(measurement.description, false)}</Text>
-                          </View>
-                          <View style={[styles.tableCol, styles.noCol, styles.centerAlign]}>
-                            <Text>{displayValue(getMeasurementFieldValue(measurement, 'number'))}</Text>
-                          </View>
-                          <View style={[styles.tableCol, styles.lCol, styles.centerAlign]}>
-                            <Text>{displayValue(getMeasurementFieldValue(measurement, 'length'))}</Text>
-                          </View>
-                          <View style={[styles.tableCol, styles.bwCol, styles.centerAlign]}>
-                            <Text>{displayValue(getMeasurementFieldValue(measurement, 'breadthWidth'))}</Text>
-                          </View>
-                          <View style={[styles.tableCol, styles.dhCol, styles.centerAlign]}>
-                            <Text>{displayValue(getMeasurementFieldValue(measurement, 'depthHeight'))}</Text>
-                          </View>
-                          <View style={[styles.tableCol, styles.qtyCol, styles.centerAlign, styles.lastTableCol]}>
-                            <Text>{(parseFloat(measurement.quantity) || 0).toFixed(2)}</Text>
-                          </View>
-                        </View>
-                      ))}
+                        );
+                      })}
                       
                       {/* Floor Subtotal Row */}
                       {floorKey !== 'general' && floorMeasurements.length > 1 && (
@@ -770,11 +649,14 @@ export const MeasurementPDF = ({
                           <View style={[styles.tableCol, styles.itemNoCol]}>
                             <Text></Text>
                           </View>
-                          <View style={[styles.tableCol, { width: '58%' }, styles.rightAlign]}>
+                          <View style={[styles.tableCol, { width: '50%' }, styles.rightAlign]}>
                             <Text style={{ fontWeight: 'bold' }}>Subtotal for {floorKey}:</Text>
                           </View>
-                          <View style={[styles.tableCol, styles.qtyCol, styles.centerAlign, styles.lastTableCol]}>
+                          <View style={[styles.tableCol, styles.qtyCol, styles.centerAlign]}>
                             <Text style={{ fontWeight: 'bold' }}>{groupSubtotal}</Text>
+                          </View>
+                          <View style={[styles.tableCol, styles.unitCol, styles.centerAlign, styles.lastTableCol]}>
+                            <Text style={{ fontWeight: 'bold' }}>{item.smallUnit || item.unit || ''}</Text>
                           </View>
                         </View>
                       )}
@@ -782,60 +664,85 @@ export const MeasurementPDF = ({
                   );
                 })}
                 
-                {/* Net Quantity Row - Add orphanAndWidowControl for last item */}
-                <View 
-                  style={[styles.netQuantityRow]} 
-                  wrap={false}
-                  orphanAndWidowControl={isLastItem}
-                >
+                {/* Net Quantity Row with overflow handling */}
+                <View style={[styles.netQuantityRow]} wrap={false}>
                   <View style={[styles.tableCol, styles.srNoCol]}>
                     <Text></Text>
                   </View>
                   <View style={[styles.tableCol, styles.itemNoCol]}>
                     <Text></Text>
                   </View>
-                  <View style={[styles.tableCol, { width: '58%' }, styles.netQuantityText]}>
-                    <Text>Net Quantity:</Text>
+                  <View style={[styles.tableCol, styles.descriptionCol, styles.rightAlign]}>
+                    <Text style={styles.netQuantityText}>Net Quantity:</Text>
                   </View>
-                  <View style={[styles.tableCol, styles.qtyCol, styles.lastTableCol]}>
-                    <View style={styles.netQuantityValueContainer}>
-                      <Text style={styles.netQuantityValue}>
-                        {calculateTotalQuantity(item.measurements)}
-                      </Text>
-                      {item.smallUnit && (
-                        <Text style={styles.netQuantityUnit}>
-                          {item.smallUnit}
-                        </Text>
-                      )}
-                    </View>
+                  <View style={[styles.tableCol, styles.noCol]}>
+                    <Text></Text>
                   </View>
+                  
+                  {/* Handle net quantity overflow similar to individual measurements */}
+                  {(() => {
+                    const totalQuantity = calculateTotalQuantity(item.measurements);
+                    const netQuantityInfo = renderQuantityWithOverflow(totalQuantity, item.smallUnit || item.unit || '');
+                    
+                    if (netQuantityInfo.isOverflow) {
+                      return (
+                        <>
+                          <View style={[styles.tableCol, styles.lCol]}>
+                            <Text style={[styles.quantityOverflow, { fontWeight: 'bold' }]}>{netQuantityInfo.quantityDisplay}</Text>
+                          </View>
+                          <View style={[styles.tableCol, styles.bwCol]}>
+                            <Text></Text>
+                          </View>
+                          <View style={[styles.tableCol, styles.dhCol]}>
+                            <Text></Text>
+                          </View>
+                          <View style={[styles.tableCol, styles.qtyCol, styles.centerAlign]}>
+                            <Text style={{ fontWeight: 'bold' }}>→</Text>
+                          </View>
+                          <View style={[styles.tableCol, styles.unitCol, styles.centerAlign, styles.lastTableCol]}>
+                            <Text style={{ fontWeight: 'bold' }}>{netQuantityInfo.unit}</Text>
+                          </View>
+                        </>
+                      );
+                    } else {
+                      return (
+                        <>
+                          <View style={[styles.tableCol, styles.lCol]}>
+                            <Text></Text>
+                          </View>
+                          <View style={[styles.tableCol, styles.bwCol]}>
+                            <Text></Text>
+                          </View>
+                          <View style={[styles.tableCol, styles.dhCol]}>
+                            <Text></Text>
+                          </View>
+                          <View style={[styles.tableCol, styles.qtyCol, styles.centerAlign]}>
+                            <Text style={{ fontWeight: 'bold' }}>{netQuantityInfo.quantityDisplay}</Text>
+                          </View>
+                          <View style={[styles.tableCol, styles.unitCol, styles.centerAlign, styles.lastTableCol]}>
+                            <Text style={{ fontWeight: 'bold' }}>{netQuantityInfo.unit}</Text>
+                          </View>
+                        </>
+                      );
+                    }
+                  })()}
                 </View>
-                
-                {/* Spacer Row - Only add if not last item */}
-                {/* {!isLastItem && (
-                  <View style={[styles.tableRow, styles.spacerRow]}>
-                    <View style={[styles.emptyCol, { width: '100%' }]}>
-                      <Text> </Text>
-                    </View>
-                  </View>
-                )} */}
               </React.Fragment>
             );
           })}
         </View>
       </View>
       
-      {/* Adaptive Signature Section - Always try to keep on same page */}
+      {/* Adaptive Signature Section with better page break handling */}
       <AdaptiveSignature 
         signatures={signatures} 
-        signatureType={signatureType} 
-        forceKeepTogether={true}
+        forceNewPage={forceSignatureNewPage}
       />
       
-      {/* Fixed Page Number */}
+      {/* Fixed Page Number - Positioned to right corner */}
       <Text 
         style={styles.pageNumber} 
-        render={({ pageNumber }) => `${pageNumber}`} 
+        render={({ pageNumber }) => `Page ${pageNumber}`} 
         fixed 
       />
     </Page>

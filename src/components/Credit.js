@@ -1,0 +1,1648 @@
+// import React, { useState, useEffect } from 'react';
+// import { 
+//   CreditCard, 
+//   Calendar, 
+//   TrendingDown, 
+//   TrendingUp, 
+//   Clock, 
+//   CheckCircle, 
+//   XCircle, 
+//   AlertCircle,
+//   Download,
+//   Filter,
+//   Search,
+//   ChevronLeft,
+//   ChevronRight,
+//   Eye,
+//   RefreshCw,
+//   Crown,
+//   Star,
+//   Shield,
+//   Zap,
+//   BarChart3,
+//   PieChart,
+//   Activity
+// } from 'lucide-react';
+// import { useNavigate } from 'react-router-dom';
+// const CreditPage = () => {
+//   const [activeTab, setActiveTab] = useState('overview');
+//   const [loading, setLoading] = useState(false);
+//   const [searchTerm, setSearchTerm] = useState('');
+//   const [filterPeriod, setFilterPeriod] = useState('all');
+//   const [currentPage, setCurrentPage] = useState(1);
+  
+//   // Mock data - replace with API calls
+//   const [dashboardData, setDashboardData] = useState({
+//     currentSubscription: {
+//       planName: 'Standard Plan',
+//       planType: 'Subscription',
+//       status: 'Active',
+//       totalCredits: 5000,
+//       usedCredits: 3200,
+//       remainingCredits: 1800,
+//       renewalDate: '2024-09-08',
+//       startDate: '2024-08-08',
+//       monthlyPrice: 2999,
+//       creditsUsedThisMonth: 1200
+//     },
+//     paymentHistory: [
+//       {
+//         id: 'TXN001',
+//         date: '2024-08-08',
+//         amount: 2999,
+//         status: 'Success',
+//         method: 'Credit Card',
+//         plan: 'Standard Plan',
+//         credits: 5000,
+//         orderId: 'ORD-2024-001'
+//       },
+//       {
+//         id: 'TXN002',
+//         date: '2024-07-08',
+//         amount: 2999,
+//         status: 'Success',
+//         method: 'UPI',
+//         plan: 'Standard Plan',
+//         credits: 5000,
+//         orderId: 'ORD-2024-002'
+//       },
+//       {
+//         id: 'TXN003',
+//         date: '2024-06-08',
+//         amount: 1499,
+//         status: 'Failed',
+//         method: 'Credit Card',
+//         plan: 'Basic Plan',
+//         credits: 2000,
+//         orderId: 'ORD-2024-003'
+//       }
+//     ],
+//     creditHistory: [
+//       {
+//         id: 'CR001',
+//         date: '2024-08-08',
+//         type: 'Credit',
+//         amount: 5000,
+//         description: 'Monthly subscription renewal',
+//         balance: 6800
+//       },
+//       {
+//         id: 'CR002',
+//         date: '2024-08-07',
+//         type: 'Debit',
+//         amount: -150,
+//         description: 'API usage - Data processing',
+//         balance: 1800
+//       },
+//       {
+//         id: 'CR003',
+//         date: '2024-08-06',
+//         type: 'Debit',
+//         amount: -300,
+//         description: 'Bulk SMS campaign',
+//         balance: 1950
+//       },
+//       {
+//         id: 'CR004',
+//         date: '2024-08-05',
+//         type: 'Debit',
+//         amount: -75,
+//         description: 'Email marketing',
+//         balance: 2250
+//       }
+//     ],
+//     usage: {
+//       thisMonth: 1200,
+//       lastMonth: 1800,
+//       averageDaily: 40,
+//       peakUsage: 250
+//     }
+//   });
+// const navigate = useNavigate();
+//   const getPlanIcon = (planName) => {
+//     switch (planName.toLowerCase()) {
+//       case 'basic':
+//         return <Shield className="w-5 h-5" />;
+//       case 'standard':
+//         return <Star className="w-5 h-5" />;
+//       case 'pro':
+//         return <Crown className="w-5 h-5" />;
+//       default:
+//         return <Star className="w-5 h-5" />;
+//     }
+//   };
+
+//   const getStatusColor = (status) => {
+//     switch (status.toLowerCase()) {
+//       case 'success':
+//       case 'active':
+//         return 'text-green-600 bg-green-100';
+//       case 'failed':
+//       case 'inactive':
+//         return 'text-red-600 bg-red-100';
+//       case 'pending':
+//         return 'text-yellow-600 bg-yellow-100';
+//       default:
+//         return 'text-gray-600 bg-gray-100';
+//     }
+//   };
+
+//   const formatDate = (dateString) => {
+//     return new Date(dateString).toLocaleDateString('en-IN', {
+//       day: '2-digit',
+//       month: 'short',
+//       year: 'numeric'
+//     });
+//   };
+
+//   const creditUsagePercentage = (dashboardData.currentSubscription.usedCredits / dashboardData.currentSubscription.totalCredits) * 100;
+
+//   return (
+//     <div className="min-h-screen bg-gradient-to-br from-orange-50 to-orange-100 py-8 px-4">
+//       <div className="max-w-7xl mx-auto">
+        
+//         {/* Header */}
+//         <div className="mb-8">
+//           <h1 className="text-3xl font-bold text-gray-900 mb-2">Account Dashboard</h1>
+//           <p className="text-gray-600">Monitor your subscription, payments, and credit usage</p>
+//         </div>
+
+//         {/* Tab Navigation */}
+//         <div className="mb-8">
+//           <div className="border-b border-gray-200">
+//             <nav className="-mb-px flex space-x-8">
+//               {[
+//                 { id: 'overview', label: 'Overview', icon: BarChart3 },
+//                 { id: 'subscription', label: 'Subscription', icon: Crown },
+//                 { id: 'payments', label: 'Payment History', icon: CreditCard },
+//                 { id: 'credits', label: 'Credit History', icon: Activity }
+//               ].map((tab) => {
+//                 const Icon = tab.icon;
+//                 return (
+//                   <button
+//                     key={tab.id}
+//                     onClick={() => setActiveTab(tab.id)}
+//                     className={`group inline-flex items-center py-4 px-1 border-b-2 font-medium text-sm whitespace-nowrap ${
+//                       activeTab === tab.id
+//                         ? 'border-orange-500 text-orange-600'
+//                         : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+//                     }`}
+//                   >
+//                     <Icon className="w-4 h-4 mr-2" />
+//                     {tab.label}
+//                   </button>
+//                 );
+//               })}
+//             </nav>
+//           </div>
+//         </div>
+
+//         {/* Overview Tab */}
+//         {activeTab === 'overview' && (
+//           <div className="space-y-6">
+//             {/* Stats Cards */}
+//             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+//               <div className="bg-white rounded-xl shadow-lg p-6">
+//                 <div className="flex items-center justify-between">
+//                   <div>
+//                     <p className="text-sm font-medium text-gray-500">Current Balance</p>
+//                     <p className="text-2xl font-bold text-gray-900">
+//                       {dashboardData.currentSubscription.remainingCredits.toLocaleString()}
+//                     </p>
+//                     <p className="text-sm text-gray-500">credits</p>
+//                   </div>
+//                   <div className="bg-orange-100 p-3 rounded-full">
+//                     <Activity className="w-6 h-6 text-orange-600" />
+//                   </div>
+//                 </div>
+//               </div>
+
+//               <div className="bg-white rounded-xl shadow-lg p-6">
+//                 <div className="flex items-center justify-between">
+//                   <div>
+//                     <p className="text-sm font-medium text-gray-500">This Month Usage</p>
+//                     <p className="text-2xl font-bold text-gray-900">
+//                       {dashboardData.usage.thisMonth.toLocaleString()}
+//                     </p>
+//                     <p className="text-sm text-green-600">↑ 12% from last month</p>
+//                   </div>
+//                   <div className="bg-green-100 p-3 rounded-full">
+//                     <TrendingUp className="w-6 h-6 text-green-600" />
+//                   </div>
+//                 </div>
+//               </div>
+
+//               <div className="bg-white rounded-xl shadow-lg p-6">
+//                 <div className="flex items-center justify-between">
+//                   <div>
+//                     <p className="text-sm font-medium text-gray-500">Plan Status</p>
+//                     <p className="text-2xl font-bold text-gray-900">Active</p>
+//                     <p className="text-sm text-gray-500">Renews on {formatDate(dashboardData.currentSubscription.renewalDate)}</p>
+//                   </div>
+//                   <div className="bg-blue-100 p-3 rounded-full">
+//                     <CheckCircle className="w-6 h-6 text-blue-600" />
+//                   </div>
+//                 </div>
+//               </div>
+
+//               <div className="bg-white rounded-xl shadow-lg p-6">
+//                 <div className="flex items-center justify-between">
+//                   <div>
+//                     <p className="text-sm font-medium text-gray-500">Monthly Spend</p>
+//                     <p className="text-2xl font-bold text-gray-900">
+//                       ₹{dashboardData.currentSubscription.monthlyPrice.toLocaleString()}
+//                     </p>
+//                     <p className="text-sm text-gray-500">per month</p>
+//                   </div>
+//                   <div className="bg-purple-100 p-3 rounded-full">
+//                     <CreditCard className="w-6 h-6 text-purple-600" />
+//                   </div>
+//                 </div>
+//               </div>
+//             </div>
+
+//             {/* Credit Usage Chart */}
+//             <div className="bg-white rounded-xl shadow-lg p-6">
+//               <h3 className="text-lg font-semibold text-gray-900 mb-4">Credit Usage Overview</h3>
+//               <div className="space-y-4">
+//                 <div className="flex items-center justify-between text-sm">
+//                   <span className="text-gray-600">Credits Used</span>
+//                   <span className="font-medium">
+//                     {dashboardData.currentSubscription.usedCredits.toLocaleString()} / {dashboardData.currentSubscription.totalCredits.toLocaleString()}
+//                   </span>
+//                 </div>
+//                 <div className="w-full bg-gray-200 rounded-full h-3">
+//                   <div 
+//                     className="bg-gradient-to-r from-orange-500 to-red-500 h-3 rounded-full transition-all duration-300"
+//                     style={{ width: `${creditUsagePercentage}%` }}
+//                   ></div>
+//                 </div>
+//                 <div className="flex justify-between text-sm text-gray-500">
+//                   <span>0</span>
+//                   <span>{Math.round(creditUsagePercentage)}% used</span>
+//                   <span>{dashboardData.currentSubscription.totalCredits.toLocaleString()}</span>
+//                 </div>
+//               </div>
+//             </div>
+
+//             {/* Recent Activity */}
+//             <div className="bg-white rounded-xl shadow-lg p-6">
+//               <h3 className="text-lg font-semibold text-gray-900 mb-4">Recent Activity</h3>
+//               <div className="space-y-4">
+//                 {dashboardData.creditHistory.slice(0, 5).map((item, index) => (
+//                   <div key={item.id} className="flex items-center justify-between py-3 border-b border-gray-100 last:border-0">
+//                     <div className="flex items-center space-x-3">
+//                       <div className={`p-2 rounded-full ${item.type === 'Credit' ? 'bg-green-100' : 'bg-red-100'}`}>
+//                         {item.type === 'Credit' ? 
+//                           <TrendingUp className="w-4 h-4 text-green-600" /> : 
+//                           <TrendingDown className="w-4 h-4 text-red-600" />
+//                         }
+//                       </div>
+//                       <div>
+//                         <p className="font-medium text-gray-900">{item.description}</p>
+//                         <p className="text-sm text-gray-500">{formatDate(item.date)}</p>
+//                       </div>
+//                     </div>
+//                     <div className="text-right">
+//                       <p className={`font-semibold ${item.type === 'Credit' ? 'text-green-600' : 'text-red-600'}`}>
+//                         {item.type === 'Credit' ? '+' : ''}{item.amount.toLocaleString()}
+//                       </p>
+//                       <p className="text-sm text-gray-500">Balance: {item.balance.toLocaleString()}</p>
+//                     </div>
+//                   </div>
+//                 ))}
+//               </div>
+//             </div>
+//           </div>
+//         )}
+
+//         {/* Subscription Tab */}
+//         {activeTab === 'subscription' && (
+//           <div className="space-y-6">
+//             {/* Current Subscription */}
+//             <div className="bg-white rounded-xl shadow-lg p-6">
+//               <div className="flex items-center justify-between mb-6">
+//                 <h3 className="text-xl font-semibold text-gray-900">Current Subscription</h3>
+//                 <span className={`px-3 py-1 rounded-full text-sm font-medium ${getStatusColor(dashboardData.currentSubscription.status)}`}>
+//                   {dashboardData.currentSubscription.status}
+//                 </span>
+//               </div>
+              
+//               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+//                 <div className="space-y-4">
+//                   <div className="flex items-center space-x-3">
+//                     <div className="bg-orange-100 p-2 rounded-lg">
+//                       {getPlanIcon(dashboardData.currentSubscription.planName)}
+//                     </div>
+//                     <div>
+//                       <p className="font-semibold text-gray-900">{dashboardData.currentSubscription.planName}</p>
+//                       <p className="text-sm text-gray-500">{dashboardData.currentSubscription.planType}</p>
+//                     </div>
+//                   </div>
+                  
+//                   <div className="space-y-2">
+//                     <div className="flex justify-between">
+//                       <span className="text-gray-600">Monthly Price:</span>
+//                       <span className="font-medium">₹{dashboardData.currentSubscription.monthlyPrice.toLocaleString()}</span>
+//                     </div>
+//                     <div className="flex justify-between">
+//                       <span className="text-gray-600">Total Credits:</span>
+//                       <span className="font-medium">{dashboardData.currentSubscription.totalCredits.toLocaleString()}</span>
+//                     </div>
+//                   </div>
+//                 </div>
+
+//                 <div className="space-y-4">
+//                   <h4 className="font-semibold text-gray-900">Usage Statistics</h4>
+//                   <div className="space-y-2">
+//                     <div className="flex justify-between">
+//                       <span className="text-gray-600">Used Credits:</span>
+//                       <span className="font-medium">{dashboardData.currentSubscription.usedCredits.toLocaleString()}</span>
+//                     </div>
+//                     <div className="flex justify-between">
+//                       <span className="text-gray-600">Remaining:</span>
+//                       <span className="font-medium text-green-600">{dashboardData.currentSubscription.remainingCredits.toLocaleString()}</span>
+//                     </div>
+//                     <div className="flex justify-between">
+//                       <span className="text-gray-600">Usage Rate:</span>
+//                       <span className="font-medium">{Math.round(creditUsagePercentage)}%</span>
+//                     </div>
+//                   </div>
+//                 </div>
+
+//                 <div className="space-y-4">
+//                   <h4 className="font-semibold text-gray-900">Important Dates</h4>
+//                   <div className="space-y-2">
+//                     <div className="flex justify-between">
+//                       <span className="text-gray-600">Start Date:</span>
+//                       <span className="font-medium">{formatDate(dashboardData.currentSubscription.startDate)}</span>
+//                     </div>
+//                     <div className="flex justify-between">
+//                       <span className="text-gray-600">Next Renewal:</span>
+//                       <span className="font-medium">{formatDate(dashboardData.currentSubscription.renewalDate)}</span>
+//                     </div>
+//                     <div className="flex justify-between">
+//                       <span className="text-gray-600">Days Left:</span>
+//                       <span className="font-medium text-orange-600">
+//                         {Math.ceil((new Date(dashboardData.currentSubscription.renewalDate) - new Date()) / (1000 * 60 * 60 * 24))} days
+//                       </span>
+//                     </div>
+//                   </div>
+//                 </div>
+//               </div>
+
+//               <div className="mt-6 pt-6 border-t border-gray-200">
+//                 <div className="flex flex-col sm:flex-row gap-4">
+//                   <button 
+//       onClick={() => window.location.href = '/upgradeplan'}
+//       className="bg-orange-500 text-white px-6 py-2 rounded-lg hover:bg-orange-600 transition-colors font-medium"
+//     >
+//       Upgrade Plan
+//     </button>
+//     <button 
+//       onClick={() => window.location.href = '/modifyplan'}
+//       className="bg-gray-100 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-200 transition-colors font-medium"
+//     >
+//       Modify Subscription
+//     </button>
+//                   <button className="bg-red-100 text-red-600 px-6 py-2 rounded-lg hover:bg-red-200 transition-colors font-medium">
+//                     Cancel Subscription
+//                   </button>
+//                 </div>
+//               </div>
+//             </div>
+//           </div>
+//         )}
+
+//         {/* Payment History Tab */}
+//         {activeTab === 'payments' && (
+//           <div className="space-y-6">
+//             {/* Filters */}
+//             <div className="bg-white rounded-xl shadow-lg p-6">
+//               <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
+//                 <div className="flex flex-col sm:flex-row gap-4 flex-1">
+//                   <div className="relative">
+//                     <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+//                     <input
+//                       type="text"
+//                       placeholder="Search transactions..."
+//                       value={searchTerm}
+//                       onChange={(e) => setSearchTerm(e.target.value)}
+//                       className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+//                     />
+//                   </div>
+//                   <select
+//                     value={filterPeriod}
+//                     onChange={(e) => setFilterPeriod(e.target.value)}
+//                     className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+//                   >
+//                     <option value="all">All Time</option>
+//                     <option value="30">Last 30 days</option>
+//                     <option value="90">Last 3 months</option>
+//                     <option value="365">Last year</option>
+//                   </select>
+//                 </div>
+//                 <button className="bg-orange-500 text-white px-4 py-2 rounded-lg hover:bg-orange-600 transition-colors font-medium flex items-center gap-2">
+//                   <Download className="w-4 h-4" />
+//                   Export
+//                 </button>
+//               </div>
+//             </div>
+
+//             {/* Payment History Table */}
+//             <div className="bg-white rounded-xl shadow-lg overflow-hidden">
+//               <div className="px-6 py-4 border-b border-gray-200">
+//                 <h3 className="text-lg font-semibold text-gray-900">Payment History</h3>
+//               </div>
+              
+//               <div className="overflow-x-auto">
+//                 <table className="w-full">
+//                   <thead className="bg-gray-50">
+//                     <tr>
+//                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Transaction</th>
+//                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+//                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
+//                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Method</th>
+//                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+//                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+//                     </tr>
+//                   </thead>
+//                   <tbody className="bg-white divide-y divide-gray-200">
+//                     {dashboardData.paymentHistory.map((payment) => (
+//                       <tr key={payment.id} className="hover:bg-gray-50">
+//                         <td className="px-6 py-4 whitespace-nowrap">
+//                           <div>
+//                             <div className="font-medium text-gray-900">{payment.orderId}</div>
+//                             <div className="text-sm text-gray-500">{payment.plan}</div>
+//                           </div>
+//                         </td>
+//                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+//                           {formatDate(payment.date)}
+//                         </td>
+//                         <td className="px-6 py-4 whitespace-nowrap">
+//                           <div className="font-medium text-gray-900">₹{payment.amount.toLocaleString()}</div>
+//                           <div className="text-sm text-gray-500">{payment.credits.toLocaleString()} credits</div>
+//                         </td>
+//                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+//                           {payment.method}
+//                         </td>
+//                         <td className="px-6 py-4 whitespace-nowrap">
+//                           <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(payment.status)}`}>
+//                             {payment.status}
+//                           </span>
+//                         </td>
+//                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+//                           <button className="text-orange-600 hover:text-orange-900 font-medium flex items-center gap-1">
+//                             <Eye className="w-4 h-4" />
+//                             View
+//                           </button>
+//                         </td>
+//                       </tr>
+//                     ))}
+//                   </tbody>
+//                 </table>
+//               </div>
+//             </div>
+//           </div>
+//         )}
+
+//         {/* Credit History Tab */}
+//         {activeTab === 'credits' && (
+//           <div className="space-y-6">
+//             {/* Credit Summary */}
+//             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+//               <div className="bg-white rounded-xl shadow-lg p-6">
+//                 <div className="flex items-center justify-between">
+//                   <div>
+//                     <p className="text-sm font-medium text-gray-500">Total Earned</p>
+//                     <p className="text-2xl font-bold text-green-600">+15,000</p>
+//                   </div>
+//                   <TrendingUp className="w-8 h-8 text-green-500" />
+//                 </div>
+//               </div>
+              
+//               <div className="bg-white rounded-xl shadow-lg p-6">
+//                 <div className="flex items-center justify-between">
+//                   <div>
+//                     <p className="text-sm font-medium text-gray-500">Total Used</p>
+//                     <p className="text-2xl font-bold text-red-600">-13,200</p>
+//                   </div>
+//                   <TrendingDown className="w-8 h-8 text-red-500" />
+//                 </div>
+//               </div>
+              
+//               <div className="bg-white rounded-xl shadow-lg p-6">
+//                 <div className="flex items-center justify-between">
+//                   <div>
+//                     <p className="text-sm font-medium text-gray-500">Net Balance</p>
+//                     <p className="text-2xl font-bold text-blue-600">1,800</p>
+//                   </div>
+//                   <Activity className="w-8 h-8 text-blue-500" />
+//                 </div>
+//               </div>
+//             </div>
+
+//             {/* Credit History */}
+//             <div className="bg-white rounded-xl shadow-lg">
+//               <div className="px-6 py-4 border-b border-gray-200">
+//                 <div className="flex items-center justify-between">
+//                   <h3 className="text-lg font-semibold text-gray-900">Credit Transaction History</h3>
+//                   <div className="flex items-center gap-2">
+//                     <select className="px-3 py-1 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500">
+//                       <option value="all">All Transactions</option>
+//                       <option value="credit">Credits Only</option>
+//                       <option value="debit">Debits Only</option>
+//                     </select>
+//                     <button className="p-2 text-gray-500 hover:text-gray-700">
+//                       <RefreshCw className="w-4 h-4" />
+//                     </button>
+//                   </div>
+//                 </div>
+//               </div>
+              
+//               <div className="divide-y divide-gray-200">
+//                 {dashboardData.creditHistory.map((transaction) => (
+//                   <div key={transaction.id} className="px-6 py-4 hover:bg-gray-50">
+//                     <div className="flex items-center justify-between">
+//                       <div className="flex items-center space-x-4">
+//                         <div className={`p-3 rounded-full ${transaction.type === 'Credit' ? 'bg-green-100' : 'bg-red-100'}`}>
+//                           {transaction.type === 'Credit' ? 
+//                             <TrendingUp className="w-5 h-5 text-green-600" /> : 
+//                             <TrendingDown className="w-5 h-5 text-red-600" />
+//                           }
+//                         </div>
+//                         <div>
+//                           <p className="font-medium text-gray-900">{transaction.description}</p>
+//                           <div className="flex items-center space-x-4 mt-1">
+//                             <p className="text-sm text-gray-500">{formatDate(transaction.date)}</p>
+//                             <span className="text-sm text-gray-400">•</span>
+//                             <p className="text-sm text-gray-500">ID: {transaction.id}</p>
+//                           </div>
+//                         </div>
+//                       </div>
+//                       <div className="text-right">
+//                         <p className={`text-lg font-semibold ${transaction.type === 'Credit' ? 'text-green-600' : 'text-red-600'}`}>
+//                           {transaction.type === 'Credit' ? '+' : ''}{transaction.amount.toLocaleString()}
+//                         </p>
+//                         <p className="text-sm text-gray-500">Balance: {transaction.balance.toLocaleString()}</p>
+//                       </div>
+//                     </div>
+//                   </div>
+//                 ))}
+//               </div>
+              
+//               {/* Pagination */}
+//               <div className="px-6 py-4 border-t border-gray-200">
+//                 <div className="flex items-center justify-between">
+//                   <p className="text-sm text-gray-500">
+//                     Showing 1 to 10 of 97 results
+//                   </p>
+//                   <div className="flex items-center space-x-2">
+//                     <button className="p-2 text-gray-400 hover:text-gray-600">
+//                       <ChevronLeft className="w-4 h-4" />
+//                     </button>
+//                     <button className="px-3 py-1 bg-orange-500 text-white rounded">1</button>
+//                     <button className="px-3 py-1 text-gray-600 hover:bg-gray-100 rounded">2</button>
+//                     <button className="px-3 py-1 text-gray-600 hover:bg-gray-100 rounded">3</button>
+//                     <button className="p-2 text-gray-400 hover:text-gray-600">
+//                       <ChevronRight className="w-4 h-4" />
+//                     </button>
+//                   </div>
+//                 </div>
+//               </div>
+//             </div>
+//           </div>
+//         )}
+
+//       </div>
+//     </div>
+//   );
+// };
+
+// export default CreditPage;
+
+
+import React, { useState, useEffect } from 'react';
+import { 
+  CreditCard, 
+  Calendar, 
+  TrendingDown, 
+  TrendingUp, 
+  Clock, 
+  CheckCircle, 
+  XCircle, 
+  AlertCircle,
+  Download,
+  Filter,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  RefreshCw,
+  Crown,
+  Star,
+  Shield,
+  Zap,
+  BarChart3,
+  PieChart,
+  Activity,
+  Plus,
+  ArrowRight,
+  Package,
+  Users,
+  Loader,
+  AlertTriangle
+} from 'lucide-react';
+
+import { API_BASE_URL } from '../config';
+
+const CreditPage = () => {
+  const [activeTab, setActiveTab] = useState('overview');
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterPeriod, setFilterPeriod] = useState('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [error, setError] = useState(null);
+  const [criticalError, setCriticalError] = useState(false); // New state for critical errors
+  
+  // State for API data
+  const [dashboardData, setDashboardData] = useState({
+    hasSubscription: false,
+    currentSubscription: null,
+    paymentHistory: [],
+    creditHistory: [],
+    usage: null
+  });
+
+  // Get current user data
+  const getCurrentUserId = () => {
+    try {
+      const storedUid = localStorage.getItem('uid');
+      if (storedUid && storedUid !== localStorage.getItem('username')) {
+        return storedUid;
+      }
+
+      const jwtToken = localStorage.getItem('authToken') || localStorage.getItem('token');
+      if (jwtToken) {
+        try {
+          const payload = JSON.parse(atob(jwtToken.split('.')[1]));
+          return payload.userId || payload.id || payload.uid || payload.sub;
+        } catch (decodeError) {
+          console.error('Error decoding JWT token:', decodeError);
+        }
+      }
+
+      return localStorage.getItem('userId') || localStorage.getItem('id');
+    } catch (error) {
+      console.error('Error getting current user ID:', error);
+      return null;
+    }
+  };
+
+  const getAuthToken = () => {
+    return localStorage.getItem('jwtToken') || 
+           localStorage.getItem('authToken') || 
+           localStorage.getItem('token');
+  };
+
+  // Fetch user subscription data
+  const fetchUserSubscription = async () => {
+    try {
+      const token = getAuthToken();
+      const userId = getCurrentUserId();
+
+      if (!token || !userId) {
+        console.log('No auth token or user ID found');
+        setDashboardData(prev => ({ ...prev, hasSubscription: false }));
+        return;
+      }
+
+      const response = await fetch(`${API_BASE_URL}/api/user-subscription/${userId}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (response.ok) {
+        const subscriptionData = await response.json();
+        setDashboardData(prev => ({
+          ...prev,
+          hasSubscription: true,
+          currentSubscription: subscriptionData
+        }));
+        return true;
+      } else if (response.status === 404 || response.status === 401) {
+        // User doesn't have subscription or unauthorized - this is not an error
+        console.log('No subscription found for user');
+        setDashboardData(prev => ({ ...prev, hasSubscription: false }));
+        return false;
+      } else {
+        // This is a real error (500, network issues, etc.)
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      }
+    } catch (error) {
+      console.error('Error fetching subscription:', error);
+      // Only set critical error if it's a network/server error, not a missing subscription
+      if (error.message.includes('fetch') || error.message.includes('Network') || error.message.includes('500')) {
+        setCriticalError(true);
+        setError(' Purchase the subscription Plan ');
+      } else {
+        setDashboardData(prev => ({ ...prev, hasSubscription: false }));
+      }
+      return false;
+    }
+  };
+
+  // Fetch payment history
+  const fetchPaymentHistory = async () => {
+    try {
+      const token = getAuthToken();
+      const userId = getCurrentUserId();
+
+      if (!token || !userId) return;
+
+      const response = await fetch(`${API_BASE_URL}/api/payment-history/${userId}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (response.ok) {
+        const paymentData = await response.json();
+        setDashboardData(prev => ({
+          ...prev,
+          paymentHistory: Array.isArray(paymentData) ? paymentData : []
+        }));
+      } else if (response.status === 404) {
+        // No payment history is not an error
+        setDashboardData(prev => ({ ...prev, paymentHistory: [] }));
+      } else {
+        throw new Error('Failed to fetch payment history');
+      }
+    } catch (error) {
+      console.error('Error fetching payment history:', error);
+      setDashboardData(prev => ({ ...prev, paymentHistory: [] }));
+    }
+  };
+
+  // Fetch credit history
+  const fetchCreditHistory = async () => {
+    try {
+      const token = getAuthToken();
+      const userId = getCurrentUserId();
+
+      if (!token || !userId) return;
+
+      const response = await fetch(`${API_BASE_URL}/api/credit-history/${userId}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (response.ok) {
+        const creditData = await response.json();
+        setDashboardData(prev => ({
+          ...prev,
+          creditHistory: Array.isArray(creditData) ? creditData : []
+        }));
+      } else if (response.status === 404) {
+        // No credit history is not an error
+        setDashboardData(prev => ({ ...prev, creditHistory: [] }));
+      } else {
+        throw new Error('Failed to fetch credit history');
+      }
+    } catch (error) {
+      console.error('Error fetching credit history:', error);
+      setDashboardData(prev => ({ ...prev, creditHistory: [] }));
+    }
+  };
+
+  // Fetch usage statistics
+  const fetchUsageStats = async () => {
+    try {
+      const token = getAuthToken();
+      const userId = getCurrentUserId();
+
+      if (!token || !userId) return;
+
+      const response = await fetch(`${API_BASE_URL}/api/usage-stats/${userId}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (response.ok) {
+        const usageData = await response.json();
+        setDashboardData(prev => ({
+          ...prev,
+          usage: usageData
+        }));
+      } else if (response.status === 404) {
+        // No usage stats is not an error
+        setDashboardData(prev => ({ ...prev, usage: null }));
+      } else {
+        throw new Error('Failed to fetch usage statistics');
+      }
+    } catch (error) {
+      console.error('Error fetching usage stats:', error);
+      setDashboardData(prev => ({ ...prev, usage: null }));
+    }
+  };
+
+  // Load all data
+  const loadDashboardData = async () => {
+    setLoading(true);
+    setError(null);
+    setCriticalError(false);
+
+    try {
+      // First check if user has subscription
+      const hasSubscription = await fetchUserSubscription();
+      
+      // Only fetch other data if user has subscription
+      if (hasSubscription) {
+        await Promise.all([
+          fetchPaymentHistory(),
+          fetchCreditHistory(),
+          fetchUsageStats()
+        ]);
+      }
+    } catch (error) {
+      console.error('Error loading dashboard data:', error);
+      setCriticalError(true);
+      setError('Failed to load dashboard data. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadDashboardData();
+  }, []);
+
+  // Navigation functions
+  const navigateToSubscription = () => {
+    window.location.href = '/subscription';
+  };
+
+  const navigateToUpgrade = () => {
+    window.location.href = '/upgradeplan';
+  };
+
+  const navigateToModify = () => {
+    window.location.href = '/modifyplan';
+  };
+
+  // Helper functions
+  const getPlanIcon = (planName) => {
+    if (!planName) return <Star className="w-5 h-5" />;
+    
+    switch (planName.toLowerCase()) {
+      case 'basic':
+        return <Shield className="w-5 h-5" />;
+      case 'standard':
+        return <Star className="w-5 h-5" />;
+      case 'pro':
+        return <Crown className="w-5 h-5" />;
+      default:
+        return <Star className="w-5 h-5" />;
+    }
+  };
+
+  const getStatusColor = (status) => {
+    if (!status) return 'text-gray-600 bg-gray-100';
+    
+    switch (status.toLowerCase()) {
+      case 'success':
+      case 'active':
+        return 'text-green-600 bg-green-100';
+      case 'failed':
+      case 'inactive':
+        return 'text-red-600 bg-red-100';
+      case 'pending':
+        return 'text-yellow-600 bg-yellow-100';
+      default:
+        return 'text-gray-600 bg-gray-100';
+    }
+  };
+
+  const formatDate = (dateString) => {
+    if (!dateString) return 'N/A';
+    return new Date(dateString).toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    });
+  };
+
+  const formatCurrency = (amount) => {
+    if (!amount) return '₹0';
+    return `₹${amount.toLocaleString()}`;
+  };
+
+  // Loading state
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-orange-50 to-orange-100 flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-16 h-16 border-4 border-gray-200 border-t-orange-500 rounded-full animate-spin mx-auto mb-6"></div>
+          <h2 className="text-2xl font-bold text-gray-900 mb-2">Loading </h2>
+          <p className="text-gray-600">Fetching your account information...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Critical Error state (network/server errors)
+  if (criticalError) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-orange-50 to-orange-100 flex items-center justify-center px-4">
+        <div className="text-center max-w-md">
+          <div className="bg-red-100 rounded-full w-20 h-20 flex items-center justify-center mx-auto mb-6">
+            <AlertTriangle className="w-10 h-10 text-red-500" />
+          </div>
+          <h2 className="text-2xl font-bold text-gray-900 mb-4">No Subscription</h2>
+          <p className="text-gray-600 mb-6">{error}</p>
+          <div className="flex flex-col sm:flex-row gap-3 justify-center">
+            {/* <button
+              onClick={loadDashboardData}
+              className="bg-orange-500 text-white px-6 py-3 rounded-lg hover:bg-orange-600 transition-colors font-medium flex items-center gap-2 justify-center"
+            >
+              <RefreshCw className="w-4 h-4" />
+              Try Again
+            </button> */}
+            <button
+              onClick={navigateToSubscription}
+              className="bg-orange-500 text-black-400 px-6 py-3 rounded-lg border-2 border-orange-300 hover:border-orange-400 transition-colors font-medium"
+            >
+              Take Subscription
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // No subscription state
+  if (!dashboardData.hasSubscription) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-orange-50 to-orange-100">
+        {/* Header */}
+        <div className="bg-white shadow-sm border-b">
+          <div className="max-w-7xl mx-auto px-4 py-6">
+            <h1 className="text-3xl font-bold text-gray-900">Account Dashboard</h1>
+            <p className="text-gray-600 mt-2">Get started with a subscription plan to access all features</p>
+          </div>
+        </div>
+
+        <div className="max-w-4xl mx-auto px-4 py-16">
+          {/* No Subscription Card */}
+          <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
+            <div className="bg-gradient-to-r from-orange-500 to-red-500 px-8 py-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-2xl font-bold text-white mb-2">Welcome to Your Dashboard!</h2>
+                  <p className="text-orange-100">Choose a subscription plan to unlock powerful features</p>
+                </div>
+                <div className="bg-white/20 p-3 rounded-full">
+                  <Package className="w-8 h-8 text-white" />
+                </div>
+              </div>
+            </div>
+
+            <div className="p-8">
+              {/* Features Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div className="text-center p-6 bg-gradient-to-br from-orange-50 to-orange-100 rounded-xl">
+                  <div className="bg-orange-500 w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <Activity className="w-6 h-6 text-white" />
+                  </div>
+                  <h3 className="font-semibold text-gray-900 mb-2">Credit Management</h3>
+                  <p className="text-gray-600 text-sm">Track and manage your credit usage with detailed analytics</p>
+                </div>
+
+                <div className="text-center p-6 bg-gradient-to-br from-blue-50 to-blue-100 rounded-xl">
+                  <div className="bg-blue-500 w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <BarChart3 className="w-6 h-6 text-white" />
+                  </div>
+                  <h3 className="font-semibold text-gray-900 mb-2">Usage Analytics</h3>
+                  <p className="text-gray-600 text-sm">Get insights into your usage patterns and optimize consumption</p>
+                </div>
+
+                <div className="text-center p-6 bg-gradient-to-br from-green-50 to-green-100 rounded-xl">
+                  <div className="bg-green-500 w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <Users className="w-6 h-6 text-white" />
+                  </div>
+                  <h3 className="font-semibold text-gray-900 mb-2">Priority Support</h3>
+                  <p className="text-gray-600 text-sm">Get 24/7 priority customer support and assistance</p>
+                </div>
+              </div>
+
+              {/* Call to Action */}
+              <div className="text-center bg-gradient-to-r from-gray-50 to-gray-100 rounded-xl p-8 border-2 border-dashed border-gray-300">
+                <h3 className="text-xl font-bold text-gray-900 mb-4">Ready to Get Started?</h3>
+                <p className="text-gray-600 mb-6 max-w-2xl mx-auto">
+                  Choose from our flexible subscription plans designed to meet your needs. 
+                  Start with our basic plan or go premium for advanced features.
+                </p>
+                
+                <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
+                  <button
+                    onClick={navigateToSubscription}
+                    className="bg-gradient-to-r from-orange-500 to-red-500 text-white px-8 py-3 rounded-lg hover:from-orange-600 hover:to-red-600 transition-all duration-300 font-semibold flex items-center gap-2 transform hover:scale-105"
+                  >
+                    <Plus className="w-5 h-5" />
+                    Choose Subscription Plan
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                  
+                  <button
+                    onClick={() => window.location.href = '/contact'}
+                    className="bg-white text-gray-700 px-8 py-3 rounded-lg border-2 border-gray-300 hover:border-gray-400 transition-colors font-medium flex items-center gap-2"
+                  >
+                    <Users className="w-4 h-4" />
+                    Contact Sales
+                  </button>
+                </div>
+              </div>
+
+              {/* Additional Info */}
+              <div className="mt-8 text-center">
+                <p className="text-sm text-gray-500">
+                  Need help choosing a plan? 
+                  <button
+                    onClick={() => window.location.href = '/support'}
+                    className="text-orange-600 hover:text-orange-700 font-medium ml-1"
+                  >
+                    Contact our support team
+                  </button>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Additional Info Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-8">
+            <div className="bg-white rounded-xl shadow-lg p-6">
+              <div className="flex items-center mb-4">
+                <div className="bg-blue-100 p-2 rounded-lg mr-3">
+                  <Clock className="w-5 h-5 text-blue-600" />
+                </div>
+                <h3 className="font-semibold text-gray-900">Quick Setup</h3>
+              </div>
+              <p className="text-gray-600 text-sm">
+                Get started in minutes with our easy subscription process. 
+                Choose your plan, complete payment, and start using credits immediately.
+              </p>
+            </div>
+
+            <div className="bg-white rounded-xl shadow-lg p-6">
+              <div className="flex items-center mb-4">
+                <div className="bg-green-100 p-2 rounded-lg mr-3">
+                  <Shield className="w-5 h-5 text-green-600" />
+                </div>
+                <h3 className="font-semibold text-gray-900">Secure & Reliable</h3>
+              </div>
+              <p className="text-gray-600 text-sm">
+                Your data and payments are protected with enterprise-grade security. 
+                Enjoy reliable service with 99.9% uptime guarantee.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Calculate credit usage percentage
+  const creditUsagePercentage = dashboardData.currentSubscription ? 
+    (dashboardData.currentSubscription.usedCredits / dashboardData.currentSubscription.totalCredits) * 100 : 0;
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-orange-50 to-orange-100 py-8 px-4">
+      <div className="max-w-7xl mx-auto">
+        
+        {/* Header */}
+        <div className="mb-8">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-3xl font-bold text-gray-900 mb-2">Account Dashboard</h1>
+              <p className="text-gray-600">Monitor your subscription, payments, and credit usage</p>
+            </div>
+            <button
+              onClick={loadDashboardData}
+              className="bg-white text-gray-700 px-4 py-2 rounded-lg border hover:bg-gray-50 transition-colors flex items-center gap-2"
+            >
+              <RefreshCw className="w-4 h-4" />
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        {/* Tab Navigation */}
+        <div className="mb-8">
+          <div className="border-b border-gray-200">
+            <nav className="-mb-px flex space-x-8">
+              {[
+                { id: 'overview', label: 'Overview', icon: BarChart3 },
+                { id: 'subscription', label: 'Subscription', icon: Crown },
+                { id: 'payments', label: 'Payment History', icon: CreditCard },
+                { id: 'credits', label: 'Credit History', icon: Activity }
+              ].map((tab) => {
+                const Icon = tab.icon;
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`group inline-flex items-center py-4 px-1 border-b-2 font-medium text-sm whitespace-nowrap ${
+                      activeTab === tab.id
+                        ? 'border-orange-500 text-orange-600'
+                        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 mr-2" />
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        </div>
+
+        {/* Overview Tab */}
+        {activeTab === 'overview' && dashboardData.currentSubscription && (
+          <div className="space-y-6">
+            {/* Stats Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              <div className="bg-white rounded-xl shadow-lg p-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-gray-500">Current Balance</p>
+                    <p className="text-2xl font-bold text-gray-900">
+                      {(dashboardData.currentSubscription.remainingCredits || 0).toLocaleString()}
+                    </p>
+                    <p className="text-sm text-gray-500">credits</p>
+                  </div>
+                  <div className="bg-orange-100 p-3 rounded-full">
+                    <Activity className="w-6 h-6 text-orange-600" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-xl shadow-lg p-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-gray-500">This Month Usage</p>
+                    <p className="text-2xl font-bold text-gray-900">
+                      {(dashboardData.usage?.thisMonth || 0).toLocaleString()}
+                    </p>
+                    <p className="text-sm text-green-600">
+                      {dashboardData.usage?.growthPercentage ? 
+                        `↑ ${dashboardData.usage.growthPercentage}% from last month` : 
+                        'No previous data'
+                      }
+                    </p>
+                  </div>
+                  <div className="bg-green-100 p-3 rounded-full">
+                    <TrendingUp className="w-6 h-6 text-green-600" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-xl shadow-lg p-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-gray-500">Plan Status</p>
+                    <p className="text-2xl font-bold text-gray-900">
+                      {dashboardData.currentSubscription.status || 'Active'}
+                    </p>
+                    <p className="text-sm text-gray-500">
+                      Renews on {formatDate(dashboardData.currentSubscription.renewalDate)}
+                    </p>
+                  </div>
+                  <div className="bg-blue-100 p-3 rounded-full">
+                    <CheckCircle className="w-6 h-6 text-blue-600" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-xl shadow-lg p-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-gray-500">Monthly Spend</p>
+                    <p className="text-2xl font-bold text-gray-900">
+                      {formatCurrency(dashboardData.currentSubscription.monthlyPrice)}
+                    </p>
+                    <p className="text-sm text-gray-500">per month</p>
+                  </div>
+                  <div className="bg-purple-100 p-3 rounded-full">
+                    <CreditCard className="w-6 h-6 text-purple-600" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Credit Usage Chart */}
+            <div className="bg-white rounded-xl shadow-lg p-6">
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">Credit Usage Overview</h3>
+              <div className="space-y-4">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-600">Credits Used</span>
+                  <span className="font-medium">
+                    {(dashboardData.currentSubscription.usedCredits || 0).toLocaleString()} / {(dashboardData.currentSubscription.totalCredits || 0).toLocaleString()}
+                  </span>
+                </div>
+                <div className="w-full bg-gray-200 rounded-full h-3">
+                  <div 
+                    className="bg-gradient-to-r from-orange-500 to-red-500 h-3 rounded-full transition-all duration-300"
+                    style={{ width: `${creditUsagePercentage}%` }}
+                  ></div>
+                </div>
+                <div className="flex justify-between text-sm text-gray-500">
+                  <span>0</span>
+                  <span>{Math.round(creditUsagePercentage)}% used</span>
+                  <span>{(dashboardData.currentSubscription.totalCredits || 0).toLocaleString()}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Recent Activity */}
+            <div className="bg-white rounded-xl shadow-lg p-6">
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">Recent Activity</h3>
+              <div className="space-y-4">
+                {dashboardData.creditHistory.length > 0 ? (
+                  dashboardData.creditHistory.slice(0, 5).map((item, index) => (
+                    <div key={item.id || index} className="flex items-center justify-between py-3 border-b border-gray-100 last:border-0">
+                      <div className="flex items-center space-x-3">
+                        <div className={`p-2 rounded-full ${item.type === 'Credit' ? 'bg-green-100' : 'bg-red-100'}`}>
+                          {item.type === 'Credit' ? 
+                            <TrendingUp className="w-4 h-4 text-green-600" /> : 
+                            <TrendingDown className="w-4 h-4 text-red-600" />
+                          }
+                        </div>
+                        <div>
+                          <p className="font-medium text-gray-900">{item.description}</p>
+                          <p className="text-sm text-gray-500">{formatDate(item.date)}</p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className={`font-semibold ${item.type === 'Credit' ? 'text-green-600' : 'text-red-600'}`}>
+                          {item.type === 'Credit' ? '+' : ''}{(item.amount || 0).toLocaleString()}
+                        </p>
+                        <p className="text-sm text-gray-500">Balance: {(item.balance || 0).toLocaleString()}</p>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-center py-8">
+                    <Activity className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                    <p className="text-gray-500">No recent activity found</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Subscription Tab */}
+        {activeTab === 'subscription' && dashboardData.currentSubscription && (
+          <div className="space-y-6">
+            {/* Current Subscription */}
+            <div className="bg-white rounded-xl shadow-lg p-6">
+              <div className="flex items-center justify-between mb-6">
+                <h3 className="text-xl font-semibold text-gray-900">Current Subscription</h3>
+                <span className={`px-3 py-1 rounded-full text-sm font-medium ${getStatusColor(dashboardData.currentSubscription.status)}`}>
+                  {dashboardData.currentSubscription.status || 'Active'}
+                </span>
+              </div>
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className="space-y-4">
+                  <div className="flex items-center space-x-3">
+                    <div className="bg-orange-100 p-2 rounded-lg">
+                      {getPlanIcon(dashboardData.currentSubscription.planName)}
+                    </div>
+                    <div>
+                      <p className="font-semibold text-gray-900">{dashboardData.currentSubscription.planName || 'Subscription Plan'}</p>
+                      <p className="text-sm text-gray-500">{dashboardData.currentSubscription.planType || 'Subscription'}</p>
+                    </div>
+                  </div>
+                  
+                  <div className="space-y-2">
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Monthly Price:</span>
+                      <span className="font-medium">{formatCurrency(dashboardData.currentSubscription.monthlyPrice)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Total Credits:</span>
+                      <span className="font-medium">{(dashboardData.currentSubscription.totalCredits || 0).toLocaleString()}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <h4 className="font-semibold text-gray-900">Usage Statistics</h4>
+                  <div className="space-y-2">
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Used Credits:</span>
+                      <span className="font-medium">{(dashboardData.currentSubscription.usedCredits || 0).toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Remaining:</span>
+                      <span className="font-medium text-green-600">{(dashboardData.currentSubscription.remainingCredits || 0).toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Usage Rate:</span>
+                      <span className="font-medium">{Math.round(creditUsagePercentage)}%</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <h4 className="font-semibold text-gray-900">Important Dates</h4>
+                  <div className="space-y-2">
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Start Date:</span>
+                      <span className="font-medium">{formatDate(dashboardData.currentSubscription.startDate)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Next Renewal:</span>
+                      <span className="font-medium">{formatDate(dashboardData.currentSubscription.renewalDate)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Days Left:</span>
+                      <span className="font-medium text-orange-600">
+                        {dashboardData.currentSubscription.renewalDate ? 
+                          Math.ceil((new Date(dashboardData.currentSubscription.renewalDate) - new Date()) / (1000 * 60 * 60 * 24)) : 'N/A'} days
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-6 pt-6 border-t border-gray-200">
+                <div className="flex flex-col sm:flex-row gap-4">
+                  <button 
+                    onClick={navigateToUpgrade}
+                    className="bg-orange-500 text-white px-6 py-2 rounded-lg hover:bg-orange-600 transition-colors font-medium"
+                  >
+                    Upgrade Plan
+                  </button>
+                  <button 
+                    onClick={navigateToModify}
+                    className="bg-gray-100 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-200 transition-colors font-medium"
+                  >
+                    Modify Subscription
+                  </button>
+                  <button className="bg-red-100 text-red-600 px-6 py-2 rounded-lg hover:bg-red-200 transition-colors font-medium">
+                    Cancel Subscription
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Payment History Tab */}
+        {activeTab === 'payments' && (
+          <div className="space-y-6">
+            {/* Filters */}
+            <div className="bg-white rounded-xl shadow-lg p-6">
+              <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
+                <div className="flex flex-col sm:flex-row gap-4 flex-1">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                    <input
+                      type="text"
+                      placeholder="Search transactions..."
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                    />
+                  </div>
+                  <select
+                    value={filterPeriod}
+                    onChange={(e) => setFilterPeriod(e.target.value)}
+                    className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                  >
+                    <option value="all">All Time</option>
+                    <option value="30">Last 30 days</option>
+                    <option value="90">Last 3 months</option>
+                    <option value="365">Last year</option>
+                  </select>
+                </div>
+                <button className="bg-orange-500 text-white px-4 py-2 rounded-lg hover:bg-orange-600 transition-colors font-medium flex items-center gap-2">
+                  <Download className="w-4 h-4" />
+                  Export
+                </button>
+              </div>
+            </div>
+
+            {/* Payment History Table */}
+            <div className="bg-white rounded-xl shadow-lg overflow-hidden">
+              <div className="px-6 py-4 border-b border-gray-200">
+                <h3 className="text-lg font-semibold text-gray-900">Payment History</h3>
+              </div>
+              
+              <div className="overflow-x-auto">
+                {dashboardData.paymentHistory.length > 0 ? (
+                  <table className="w-full">
+                    <thead className="bg-gray-50">
+                      <tr>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Transaction</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Method</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="bg-white divide-y divide-gray-200">
+                      {dashboardData.paymentHistory.map((payment, index) => (
+                        <tr key={payment.id || index} className="hover:bg-gray-50">
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <div>
+                              <div className="font-medium text-gray-900">{payment.orderId || `TXN-${payment.id}`}</div>
+                              <div className="text-sm text-gray-500">{payment.plan || 'Subscription'}</div>
+                            </div>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                            {formatDate(payment.date)}
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <div className="font-medium text-gray-900">{formatCurrency(payment.amount)}</div>
+                            <div className="text-sm text-gray-500">{(payment.credits || 0).toLocaleString()} credits</div>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {payment.method || 'Credit Card'}
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(payment.status)}`}>
+                              {payment.status || 'Success'}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            <button className="text-orange-600 hover:text-orange-900 font-medium flex items-center gap-1">
+                              <Eye className="w-4 h-4" />
+                              View
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <div className="text-center py-12">
+                    <CreditCard className="w-16 h-16 text-gray-400 mx-auto mb-4" />
+                    <h3 className="text-lg font-medium text-gray-900 mb-2">No Payment History</h3>
+                    <p className="text-gray-500">Your payment transactions will appear here once you make payments.</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Credit History Tab */}
+        {activeTab === 'credits' && (
+          <div className="space-y-6">
+            {/* Credit Summary */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="bg-white rounded-xl shadow-lg p-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-gray-500">Total Earned</p>
+                    <p className="text-2xl font-bold text-green-600">
+                      +{dashboardData.creditHistory.filter(item => item.type === 'Credit')
+                        .reduce((sum, item) => sum + (item.amount || 0), 0).toLocaleString()}
+                    </p>
+                  </div>
+                  <TrendingUp className="w-8 h-8 text-green-500" />
+                </div>
+              </div>
+              
+              <div className="bg-white rounded-xl shadow-lg p-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-gray-500">Total Used</p>
+                    <p className="text-2xl font-bold text-red-600">
+                      {dashboardData.creditHistory.filter(item => item.type === 'Debit')
+                        .reduce((sum, item) => sum + Math.abs(item.amount || 0), 0).toLocaleString()}
+                    </p>
+                  </div>
+                  <TrendingDown className="w-8 h-8 text-red-500" />
+                </div>
+              </div>
+              
+              <div className="bg-white rounded-xl shadow-lg p-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-gray-500">Current Balance</p>
+                    <p className="text-2xl font-bold text-blue-600">
+                      {(dashboardData.currentSubscription?.remainingCredits || 0).toLocaleString()}
+                    </p>
+                  </div>
+                  <Activity className="w-8 h-8 text-blue-500" />
+                </div>
+              </div>
+            </div>
+
+            {/* Credit History */}
+            <div className="bg-white rounded-xl shadow-lg">
+              <div className="px-6 py-4 border-b border-gray-200">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-semibold text-gray-900">Credit Transaction History</h3>
+                  <div className="flex items-center gap-2">
+                    <select className="px-3 py-1 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500">
+                      <option value="all">All Transactions</option>
+                      <option value="credit">Credits Only</option>
+                      <option value="debit">Debits Only</option>
+                    </select>
+                    <button 
+                      onClick={loadDashboardData}
+                      className="p-2 text-gray-500 hover:text-gray-700"
+                    >
+                      <RefreshCw className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+              
+              <div className="divide-y divide-gray-200">
+                {dashboardData.creditHistory.length > 0 ? (
+                  dashboardData.creditHistory.map((transaction, index) => (
+                    <div key={transaction.id || index} className="px-6 py-4 hover:bg-gray-50">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center space-x-4">
+                          <div className={`p-3 rounded-full ${transaction.type === 'Credit' ? 'bg-green-100' : 'bg-red-100'}`}>
+                            {transaction.type === 'Credit' ? 
+                              <TrendingUp className="w-5 h-5 text-green-600" /> : 
+                              <TrendingDown className="w-5 h-5 text-red-600" />
+                            }
+                          </div>
+                          <div>
+                            <p className="font-medium text-gray-900">{transaction.description}</p>
+                            <div className="flex items-center space-x-4 mt-1">
+                              <p className="text-sm text-gray-500">{formatDate(transaction.date)}</p>
+                              <span className="text-sm text-gray-400">•</span>
+                              <p className="text-sm text-gray-500">ID: {transaction.id}</p>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <p className={`text-lg font-semibold ${transaction.type === 'Credit' ? 'text-green-600' : 'text-red-600'}`}>
+                            {transaction.type === 'Credit' ? '+' : ''}{(transaction.amount || 0).toLocaleString()}
+                          </p>
+                          <p className="text-sm text-gray-500">Balance: {(transaction.balance || 0).toLocaleString()}</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-center py-12">
+                    <Activity className="w-16 h-16 text-gray-400 mx-auto mb-4" />
+                    <h3 className="text-lg font-medium text-gray-900 mb-2">No Credit History</h3>
+                    <p className="text-gray-500">Your credit transactions will appear here once you start using the service.</p>
+                  </div>
+                )}
+              </div>
+              
+              {/* Pagination */}
+              {dashboardData.creditHistory.length > 0 && (
+                <div className="px-6 py-4 border-t border-gray-200">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm text-gray-500">
+                      Showing {Math.min(dashboardData.creditHistory.length, 10)} of {dashboardData.creditHistory.length} results
+                    </p>
+                    <div className="flex items-center space-x-2">
+                      <button className="p-2 text-gray-400 hover:text-gray-600">
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <button className="px-3 py-1 bg-orange-500 text-white rounded">1</button>
+                      <button className="px-3 py-1 text-gray-600 hover:bg-gray-100 rounded">2</button>
+                      <button className="px-3 py-1 text-gray-600 hover:bg-gray-100 rounded">3</button>
+                      <button className="p-2 text-gray-400 hover:text-gray-600">
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+      </div>
+    </div>
+  );
+};
+
+export default CreditPage;

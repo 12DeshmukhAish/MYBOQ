@@ -1122,6 +1122,102 @@ const generateMeasurementPDFBlob = async () => {
       console.warn('No measurement data available, using empty data');
     }
     
+    // Debug: Log all available SSR-related data
+    console.log('=== SSR DEBUG INFO ===');
+    console.log('localStorage ssrName:', localStorage.getItem('ssrName'));
+    console.log('localStorage ssr:', localStorage.getItem('ssr'));
+    console.log('localStorage ssrOptions:', localStorage.getItem('ssrOptions'));
+    console.log('workInfo.ssr:', workInfo?.ssr);
+    console.log('workInfo full:', workInfo);
+    
+    // Get SSR year/name with comprehensive fallback logic
+    let ssrYear = '';
+    
+    try {
+      // Method 1: Direct from ssrName in localStorage
+      ssrYear = localStorage.getItem('ssrName');
+      if (ssrYear && ssrYear.trim() !== '') {
+        console.log('Found SSR name from localStorage ssrName:', ssrYear);
+      } else {
+        // Method 2: Get from SSR options using ID
+        const ssrId = localStorage.getItem('ssr');
+        const ssrOptionsStr = localStorage.getItem('ssrOptions');
+        
+        console.log('Trying with ssrId:', ssrId);
+        console.log('ssrOptions string:', ssrOptionsStr);
+        
+        if (ssrId && ssrOptionsStr) {
+          try {
+            const ssrOptions = JSON.parse(ssrOptionsStr);
+            console.log('Parsed SSR options:', ssrOptions);
+            
+            const ssrOption = ssrOptions.find(option => 
+              option.id === parseInt(ssrId) || 
+              option.id.toString() === ssrId.toString()
+            );
+            
+            console.log('Found SSR option:', ssrOption);
+            
+            if (ssrOption) {
+              ssrYear = ssrOption.name || ssrOption.ssrName || ssrOption.description || '';
+              console.log('Extracted SSR name from options:', ssrYear);
+            }
+          } catch (parseError) {
+            console.error('Error parsing SSR options:', parseError);
+          }
+        }
+        
+        // Method 3: Try to get from workInfo
+        if (!ssrYear && workInfo?.ssr) {
+          ssrYear = workInfo.ssr;
+          console.log('Using workInfo.ssr:', ssrYear);
+        }
+        
+        // Method 4: Try alternative localStorage keys
+        if (!ssrYear) {
+          const alternativeKeys = ['selectedSsr', 'ssrData', 'currentSsr'];
+          for (const key of alternativeKeys) {
+            const value = localStorage.getItem(key);
+            if (value) {
+              console.log(`Found alternative SSR data in ${key}:`, value);
+              try {
+                const parsed = JSON.parse(value);
+                if (parsed.name || parsed.ssrName) {
+                  ssrYear = parsed.name || parsed.ssrName;
+                  break;
+                }
+              } catch {
+                ssrYear = value;
+                break;
+              }
+            }
+          }
+        }
+        
+        // Method 5: Last resort - check measurement data itself
+        if (!ssrYear && measurementData?.items?.[0]) {
+          // Try to extract from first item if it has SSR info
+          const firstItem = measurementData.items[0];
+          if (firstItem.ssrYear || firstItem.ssrName) {
+            ssrYear = firstItem.ssrYear || firstItem.ssrName;
+            console.log('Found SSR from measurement item:', ssrYear);
+          }
+        }
+      }
+    } catch (error) {
+      console.error('Error getting SSR year:', error);
+    }
+    
+    // Final fallback
+    if (!ssrYear || ssrYear.trim() === '') {
+      ssrYear = '2024'; // Default fallback
+      console.log('Using default SSR year:', ssrYear);
+    }
+    
+    console.log('=== FINAL SSR YEAR FOR PDF ===');
+    console.log('Final ssrYear being passed to PDF:', ssrYear);
+    console.log('========================');
+    
     const measurementPDF = (
       <MeasurementComponentPDF
         workName={workName || workInfo.nameOfWork || 'Measurement Sheet'}
@@ -1130,7 +1226,7 @@ const generateMeasurementPDFBlob = async () => {
         materialData={measurementData.materialData || {}}
         materialTotals={measurementData.materialTotals || {}}
         signatures={signatures}
-      
+        ssrYear={ssrYear}
       />
     );
 

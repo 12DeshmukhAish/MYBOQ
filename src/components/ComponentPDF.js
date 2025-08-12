@@ -362,12 +362,7 @@ export const MeasurementComponentPDF = ({
           <Text style={styles.subtitle}>
             OTHER MATERIAL COMPONENTS
           </Text>
-          {totalPages > 1 && (
-            <Text style={styles.continuationNote}>
-              Page {pageIndex + 1} of {totalPages}
-              {pageIndex > 0 && ' (Continued)'}
-            </Text>
-          )}
+        
         </View>
 
         {/* Table */}
