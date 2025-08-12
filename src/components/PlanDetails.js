@@ -32,11 +32,7 @@ const PlanDetailsPage = () => {
     }
   }, [defaultAutoRenewal]);
 
-  // Redirect if no plan data
-  if (!plan) {
-    navigate('/subscription');
-    return null;
-  }
+  
     // Fetch user data with enhanced API calls
   useEffect(() => {
     const fetchUserData = async () => {
@@ -171,7 +167,11 @@ const PlanDetailsPage = () => {
 
     fetchUserData();
   }, []);
-
+// Redirect if no plan data
+  if (!plan) {
+    navigate('/subscription');
+    return null;
+  }
 
   // Function to get current user ID
   const getCurrentUserId = () => {
