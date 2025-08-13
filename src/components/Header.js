@@ -5,9 +5,8 @@ import { VscBellDot } from "react-icons/vsc";
 import { HiMiniUserCircle } from "react-icons/hi2";
 import { FaBell, FaWallet, FaSpinner, FaCrown } from "react-icons/fa";
 import { toast } from 'react-toastify';
-
-const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'your-api-base-url';
-
+import { API_BASE_URL } from '../config';
+import AboutUsModal from './AboutUs';
 // Custom Logout Confirmation Dialog Component
 const LogoutDialog = ({ isOpen, onClose, onConfirm }) => {
   if (!isOpen) return null;
@@ -72,11 +71,18 @@ const Header = () => {
   const [isLoadingNotifications, setIsLoadingNotifications] = useState(false);
   const [currentPlan, setCurrentPlan] = useState('');
   const [isLoadingPlan, setIsLoadingPlan] = useState(false);
-  
+  const [showAboutModal, setShowAboutModal] = useState(false);
   const dropdownRef = useRef(null);
   const notificationRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
+const navigateToAbout = () => {
+  setShowAboutModal(true);
+  setShowDropdown(false);
+};
+const handleAboutModalClose = () => {
+  setShowAboutModal(false);
+};
 
   // Check if current page is credits/history page
   const isCreditsPage = location.pathname === '/history' || location.pathname === '/credits';
@@ -986,6 +992,12 @@ const Header = () => {
                   >
                     Credits
                   </button>
+                    <button 
+        onClick={navigateToAbout}
+        className="w-full text-left block px-4 py-2 text-gray-700 hover:bg-gray-100"
+      >
+        About MyBOQ
+      </button>
                   <div className="border-t border-gray-200"></div>
                   <button 
                     onClick={handleLogoutClick}
@@ -1006,6 +1018,10 @@ const Header = () => {
         onClose={handleDialogClose}
         onConfirm={handleSignOut}
       />
+      <AboutUsModal
+  isOpen={showAboutModal}
+  onClose={handleAboutModalClose}
+/>
     </>
   );
 };

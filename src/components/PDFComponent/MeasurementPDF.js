@@ -272,7 +272,7 @@ const styles = StyleSheet.create({
   },
   quantityOverflow: {
     fontSize: 9,
-    textAlign: 'left',
+    textAlign: 'center',
     color: '#000000',
   },
 });
@@ -340,9 +340,8 @@ const getMeasurementFieldValue = (measurement, fieldType) => {
 // Helper function to check if quantity is too long for single column
 const isQuantityTooLong = (quantity) => {
   const quantityStr = quantity.toString();
-  // Consider quantity too long if more than 4 characters (accounting for decimal points)
-  // This handles cases like "1000.50" or longer numbers
-  return quantityStr.length > 4; 
+  // Consider quantity too long if more than 8 characters to be more conservative
+  return quantityStr.length > 8; 
 };
 
 // Helper function to render quantity with overflow handling
@@ -350,7 +349,7 @@ const renderQuantityWithOverflow = (quantity, unit = '') => {
   const quantityStr = quantity.toString();
   
   if (isQuantityTooLong(quantityStr)) {
-    // If quantity is too long, render it spanning multiple columns
+    // If quantity is too long, render it in description column with proper formatting
     return {
       isOverflow: true,
       quantityDisplay: quantityStr,
@@ -591,34 +590,40 @@ export const MeasurementPDF = ({
                             <View style={[styles.tableCol, styles.itemNoCol]}>
                               <Text></Text>
                             </View>
-                            <View style={[styles.tableCol, styles.descriptionCol, styles.descriptionText]}>
-                              <Text>{displayValue(measurement.description, false)}</Text>
-                            </View>
-                            <View style={[styles.tableCol, styles.noCol, styles.centerAlign]}>
-                              <Text>{displayValue(getMeasurementFieldValue(measurement, 'number'))}</Text>
-                            </View>
                             
-                            {/* Handle long quantity display across multiple columns */}
+                            {/* Handle long quantity display in description column */}
                             {quantityInfo.isOverflow ? (
                               <>
-                                <View style={[styles.tableCol, styles.lCol]}>
-                                  <Text style={styles.quantityOverflow}>{quantityInfo.quantityDisplay}</Text>
+                                <View style={[styles.tableCol, styles.descriptionCol, styles.descriptionText]}>
+                                  <Text>{displayValue(measurement.description, false)} (Qty: {quantityInfo.quantityDisplay} {quantityInfo.unit})</Text>
                                 </View>
-                                <View style={[styles.tableCol, styles.bwCol]}>
-                                  <Text></Text>
+                                <View style={[styles.tableCol, styles.noCol, styles.centerAlign]}>
+                                  <Text>{displayValue(getMeasurementFieldValue(measurement, 'number'))}</Text>
                                 </View>
-                                <View style={[styles.tableCol, styles.dhCol]}>
-                                  <Text></Text>
+                                <View style={[styles.tableCol, styles.lCol, styles.centerAlign]}>
+                                  <Text>{displayValue(getMeasurementFieldValue(measurement, 'length'))}</Text>
+                                </View>
+                                <View style={[styles.tableCol, styles.bwCol, styles.centerAlign]}>
+                                  <Text>{displayValue(getMeasurementFieldValue(measurement, 'breadthWidth'))}</Text>
+                                </View>
+                                <View style={[styles.tableCol, styles.dhCol, styles.centerAlign]}>
+                                  <Text>{displayValue(getMeasurementFieldValue(measurement, 'depthHeight'))}</Text>
                                 </View>
                                 <View style={[styles.tableCol, styles.qtyCol, styles.centerAlign]}>
                                   <Text>→</Text>
                                 </View>
                                 <View style={[styles.tableCol, styles.unitCol, styles.lastTableCol, styles.centerAlign]}>
-                                  <Text>{quantityInfo.unit}</Text>
+                                  <Text>See Left</Text>
                                 </View>
                               </>
                             ) : (
                               <>
+                                <View style={[styles.tableCol, styles.descriptionCol, styles.descriptionText]}>
+                                  <Text>{displayValue(measurement.description, false)}</Text>
+                                </View>
+                                <View style={[styles.tableCol, styles.noCol, styles.centerAlign]}>
+                                  <Text>{displayValue(getMeasurementFieldValue(measurement, 'number'))}</Text>
+                                </View>
                                 <View style={[styles.tableCol, styles.lCol, styles.centerAlign]}>
                                   <Text>{displayValue(getMeasurementFieldValue(measurement, 'length'))}</Text>
                                 </View>
@@ -664,7 +669,7 @@ export const MeasurementPDF = ({
                   );
                 })}
                 
-                {/* Net Quantity Row with overflow handling */}
+                {/* Net Quantity Row with improved alignment */}
                 <View style={[styles.netQuantityRow]} wrap={false}>
                   <View style={[styles.tableCol, styles.srNoCol]}>
                     <Text></Text>
@@ -678,54 +683,21 @@ export const MeasurementPDF = ({
                   <View style={[styles.tableCol, styles.noCol]}>
                     <Text></Text>
                   </View>
-                  
-                  {/* Handle net quantity overflow similar to individual measurements */}
-                  {(() => {
-                    const totalQuantity = calculateTotalQuantity(item.measurements);
-                    const netQuantityInfo = renderQuantityWithOverflow(totalQuantity, item.smallUnit || item.unit || '');
-                    
-                    if (netQuantityInfo.isOverflow) {
-                      return (
-                        <>
-                          <View style={[styles.tableCol, styles.lCol]}>
-                            <Text style={[styles.quantityOverflow, { fontWeight: 'bold' }]}>{netQuantityInfo.quantityDisplay}</Text>
-                          </View>
-                          <View style={[styles.tableCol, styles.bwCol]}>
-                            <Text></Text>
-                          </View>
-                          <View style={[styles.tableCol, styles.dhCol]}>
-                            <Text></Text>
-                          </View>
-                          <View style={[styles.tableCol, styles.qtyCol, styles.centerAlign]}>
-                            <Text style={{ fontWeight: 'bold' }}>→</Text>
-                          </View>
-                          <View style={[styles.tableCol, styles.unitCol, styles.centerAlign, styles.lastTableCol]}>
-                            <Text style={{ fontWeight: 'bold' }}>{netQuantityInfo.unit}</Text>
-                          </View>
-                        </>
-                      );
-                    } else {
-                      return (
-                        <>
-                          <View style={[styles.tableCol, styles.lCol]}>
-                            <Text></Text>
-                          </View>
-                          <View style={[styles.tableCol, styles.bwCol]}>
-                            <Text></Text>
-                          </View>
-                          <View style={[styles.tableCol, styles.dhCol]}>
-                            <Text></Text>
-                          </View>
-                          <View style={[styles.tableCol, styles.qtyCol, styles.centerAlign]}>
-                            <Text style={{ fontWeight: 'bold' }}>{netQuantityInfo.quantityDisplay}</Text>
-                          </View>
-                          <View style={[styles.tableCol, styles.unitCol, styles.centerAlign, styles.lastTableCol]}>
-                            <Text style={{ fontWeight: 'bold' }}>{netQuantityInfo.unit}</Text>
-                          </View>
-                        </>
-                      );
-                    }
-                  })()}
+                  <View style={[styles.tableCol, styles.lCol]}>
+                    <Text></Text>
+                  </View>
+                  <View style={[styles.tableCol, styles.bwCol]}>
+                    <Text></Text>
+                  </View>
+                  <View style={[styles.tableCol, styles.dhCol]}>
+                    <Text></Text>
+                  </View>
+                  <View style={[styles.tableCol, styles.qtyCol, styles.centerAlign]}>
+                    <Text style={{ fontWeight: 'bold' }}>{calculateTotalQuantity(item.measurements)}</Text>
+                  </View>
+                  <View style={[styles.tableCol, styles.unitCol, styles.centerAlign, styles.lastTableCol]}>
+                    <Text style={{ fontWeight: 'bold' }}>{item.smallUnit || item.unit || ''}</Text>
+                  </View>
                 </View>
               </React.Fragment>
             );

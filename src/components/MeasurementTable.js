@@ -30,9 +30,10 @@ import {
 
   faCog,
   faFileText,
-  
+
   faMouse,
-  faExclamationTriangle
+  faExclamationTriangle,
+  faSpinner
   
 } from '@fortawesome/free-solid-svg-icons';
 
@@ -48,7 +49,10 @@ const MeasurementTable = ({
    completedRate,
   onQuantityUpdate,
    onCollapseChange ,
-    onMeasurementAdded
+    onMeasurementAdded,
+      currentSubworkItems = [], // Items from current subwork
+  onSameAsAboveSubmit, // Callback to parent component
+ 
 }) => {
   const [measurements, setMeasurements] = useState([]);
 const [showInput, setShowInput] = useState(true); 
@@ -77,7 +81,12 @@ const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: fal
   const tableRef = useRef(null);
   const notificationTimeoutRef = useRef(null);
   const pasteGuideRef = useRef(null);
-  
+    const [showSameAsAboveForm, setShowSameAsAboveForm] = useState(false);
+  const [sameAsAboveForm, setSameAsAboveForm] = useState({
+    selectedItemId: '',
+    percentage: ''
+  });
+  const [sameAsAboveErrors, setSameAsAboveErrors] = useState({});
   const [formData, setFormData] = useState({
     description: '',
     number: '',
@@ -188,7 +197,102 @@ const autoSave = async (data, isNewMeasurement = false) => {
 };
 
 
+const handleSameAsAboveSubmit = async () => {
+    // Validation
+    const errors = {};
+    if (!sameAsAboveForm.selectedItemId) {
+      errors.selectedItemId = 'Please select an item';
+    }
+    if (!sameAsAboveForm.percentage || parseFloat(sameAsAboveForm.percentage) <= 0 || parseFloat(sameAsAboveForm.percentage) > 100) {
+      errors.percentage = 'Please enter a valid percentage (1-100)';
+    }
 
+    if (Object.keys(errors).length > 0) {
+      setSameAsAboveErrors(errors);
+      return;
+    }
+
+    setSaving(true);
+    setSameAsAboveErrors({});
+
+    try {
+      // Find the selected item details
+      const selectedItem = currentSubworkItems.find(
+        item => item.id === parseInt(sameAsAboveForm.selectedItemId)
+      );
+
+      if (!selectedItem) {
+        throw new Error('Selected item not found');
+      }
+
+      // Calculate the quantity based on percentage
+      const baseQuantity = selectedItem.totalQuantity || 0;
+      const percentageAmount = parseFloat(sameAsAboveForm.percentage);
+      const calculatedQuantity = (baseQuantity * percentageAmount) / 100;
+
+      // Create measurement payload - set fields to null/undefined for display as "-"
+      const measurementPayload = {
+        id: 0,
+        description: `Same as above (${percentageAmount}% of Item ${selectedItem.itemNo})`,
+        number: null,           // Will display as "-"
+        multiplyNumber: null,   // Will display as "-"
+        length: null,          // Will display as "-"
+        width: null,           // Will display as "-"
+        height: null,          // Will display as "-"
+        quantity: calculatedQuantity,
+        unit: unitLabel,
+        fkTxnItemId: parseInt(itemId),
+        floorLiftRise: null
+      };
+
+      const response = await fetch(`${API_BASE_URL}/api/txn-items-mts`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(measurementPayload),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.text();
+        throw new Error(`Failed to create measurement: ${errorData}`);
+      }
+
+      // Reset form and refresh measurements
+      setSameAsAboveForm({ selectedItemId: '', percentage: '' });
+      setSameAsAboveErrors({});
+      setShowSameAsAboveForm(false);
+      
+      fetchMeasurements();
+      
+      if (showNotification) {
+        showNotification(`Successfully added "Same as above" measurement with ${percentageAmount}% quantity (${calculatedQuantity.toFixed(2)} ${unitLabel})`, 'success');
+      }
+
+      // Call parent callback if provided
+      if (onSameAsAboveSubmit) {
+        onSameAsAboveSubmit(selectedItem, percentageAmount, calculatedQuantity);
+      }
+
+    } catch (error) {
+      console.error('Error creating same as above measurement:', error);
+      setSameAsAboveErrors({ submit: error.message || 'Failed to create measurement' });
+      if (showNotification) {
+        showNotification('Failed to create "Same as above" measurement', 'error');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+// Helper function to display measurement values
+const displayMeasurementValue = (value) => {
+  if (value === null || value === undefined || value === '' || value === 0) {
+    return '-';
+  }
+  return value;
+};
 
   // Enhanced clipboard status check
   const checkClipboardStatus = () => {
@@ -1192,7 +1296,29 @@ const resetForm = () => {
           <FontAwesomeIcon icon={faTimes} className="text-xs" />
         </button>
       </div>
+    )}{!showInput && (
+      <button
+        onClick={handleOpenInlineForm}
+        className="px-3 py-1 bg-orange-500 text-white rounded hover:bg-orange-600 text-sm flex items-center space-x-1"
+        title="Add New Measurement"
+      >
+        <FontAwesomeIcon icon={faPlus} />
+        <span>Add</span>
+      </button>
     )}
+    
+    {/* Same as Above Button - Only show if there are items in current subwork */}
+    {currentSubworkItems.length > 0 && (
+      <button
+        onClick={() => setShowSameAsAboveForm(!showSameAsAboveForm)}
+        className="px-3 py-1 bg-orange-500 text-white rounded hover:bg-orange-600 text-sm flex items-center space-x-1"
+        title="Same as Above"
+      >
+        <FontAwesomeIcon icon={faCopy} />
+        <span>Same as Above</span>
+      </button>
+    )}
+ 
          {/* Help/Instructions Button */}
     <button
       onClick={() => setShowInstructions(!showInstructions)}
@@ -1300,7 +1426,139 @@ const resetForm = () => {
   </div>
 )}
 
-      
+    {showSameAsAboveForm && (
+  <div className="border-b border-gray-200 bg-blue-50 p-4">
+    <div className="mb-3">
+      <h4 className="text-md font-semibold text-blue-800 flex items-center">
+        <FontAwesomeIcon icon={faCopy} className="mr-2" />
+        Create "Same as Above" Measurement
+      </h4>
+      <p className="text-sm text-blue-600 mt-1">
+        Create a measurement based on percentage of existing item's total quantity
+      </p>
+    </div>
+    
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* Select Item */}
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">
+          Select Item <span className="text-red-500">*</span>
+        </label>
+        <select
+          value={sameAsAboveForm.selectedItemId}
+          onChange={(e) => {
+            setSameAsAboveForm(prev => ({ ...prev, selectedItemId: e.target.value }));
+            setSameAsAboveErrors(prev => ({ ...prev, selectedItemId: '' }));
+          }}
+          className={`w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+            sameAsAboveErrors.selectedItemId ? 'border-red-500' : 'border-gray-300'
+          }`}
+          disabled={saving}
+        >
+          <option value="">Select Item No.</option>
+          {currentSubworkItems.map(item => (
+            <option key={item.id} value={item.id}>
+              {item.itemNo} (Total Qty: {(item.totalQuantity || 0).toFixed(2)} {item.smallUnit || unitLabel})
+            </option>
+          ))}
+        </select>
+        {sameAsAboveErrors.selectedItemId && (
+          <p className="text-red-500 text-xs mt-1">{sameAsAboveErrors.selectedItemId}</p>
+        )}
+      </div>
+
+      {/* Percentage */}
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">
+          Percentage (%) <span className="text-red-500">*</span>
+        </label>
+        <input
+          type="number"
+          value={sameAsAboveForm.percentage}
+          onChange={(e) => {
+            setSameAsAboveForm(prev => ({ ...prev, percentage: e.target.value }));
+            setSameAsAboveErrors(prev => ({ ...prev, percentage: '' }));
+          }}
+          placeholder="Enter percentage (1-100)"
+          className={`w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+            sameAsAboveErrors.percentage ? 'border-red-500' : 'border-gray-300'
+          }`}
+          min="0.01"
+          max="100"
+          step="0.01"
+          disabled={saving}
+        />
+        {sameAsAboveErrors.percentage && (
+          <p className="text-red-500 text-xs mt-1">{sameAsAboveErrors.percentage}</p>
+        )}
+      </div>
+
+      {/* Preview & Actions */}
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">Preview & Actions</label>
+        <div className="space-y-2">
+          {sameAsAboveForm.selectedItemId && sameAsAboveForm.percentage ? (
+            <div className="text-sm bg-white p-2 rounded border">
+              <div className="text-gray-600">
+                Base Qty: {(currentSubworkItems.find(item => item.id === parseInt(sameAsAboveForm.selectedItemId))?.totalQuantity || 0).toFixed(2)}
+              </div>
+              <div className="font-semibold text-blue-600">
+                New Qty: {(
+                  (currentSubworkItems.find(item => item.id === parseInt(sameAsAboveForm.selectedItemId))?.totalQuantity || 0) * 
+                  (parseFloat(sameAsAboveForm.percentage) || 0) / 100
+                ).toFixed(2)} {unitLabel}
+              </div>
+            </div>
+          ) : (
+            <div className="text-sm text-gray-400 italic bg-white p-2 rounded border">
+              Select item and enter percentage to see preview
+            </div>
+          )}
+          
+          <div className="flex space-x-2">
+            <button
+              onClick={handleSameAsAboveSubmit}
+              disabled={saving || !sameAsAboveForm.selectedItemId || !sameAsAboveForm.percentage || parseFloat(sameAsAboveForm.percentage) <= 0}
+              className="flex-1 bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed text-sm"
+            >
+              {saving ? (
+                <>
+                  <FontAwesomeIcon icon={faSpinner} spin className="mr-1" />
+                  Creating...
+                </>
+              ) : (
+                <>
+                  <FontAwesomeIcon icon={faCheck} className="mr-1" />
+                  Create
+                </>
+              )}
+            </button>
+            
+            <button
+              onClick={() => {
+                setShowSameAsAboveForm(false);
+                setSameAsAboveForm({ selectedItemId: '', percentage: '' });
+                setSameAsAboveErrors({});
+              }}
+              disabled={saving}
+              className="px-3 py-1 bg-gray-600 text-white rounded hover:bg-gray-700 transition-colors text-sm"
+            >
+              <FontAwesomeIcon icon={faTimes} />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {/* Error Message */}
+    {sameAsAboveErrors.submit && (
+      <div className="mt-3 p-2 bg-red-50 border border-red-200 rounded text-red-700 text-sm">
+        <FontAwesomeIcon icon={faExclamationTriangle} className="mr-1" />
+        {sameAsAboveErrors.submit}
+      </div>
+    )}
+  </div>
+)}  
         <>
          <div className="overflow-x-auto" ref={tableRef} onContextMenu={handleContextMenu}>
   {measurements.length === 0 ? (
@@ -1472,7 +1730,7 @@ const resetForm = () => {
               disabled={inlineEditSaving}
             />
           ) : (
-            m.number
+              displayMeasurementValue(m.number)
           )}
         </td>
         
@@ -1489,7 +1747,7 @@ const resetForm = () => {
               disabled={inlineEditSaving}
             />
           ) : (
-            m.multiplyNumber || 1
+        displayMeasurementValue(m.multiplyNumber)
           )}
         </td>
         
@@ -1508,7 +1766,7 @@ const resetForm = () => {
               disabled={inlineEditSaving || !isInlineFieldEnabled('length', inlineEditData.unit)}
             />
           ) : (
-            m.length || '-'
+         displayMeasurementValue(m.length)
           )}
         </td>
         
@@ -1527,7 +1785,7 @@ const resetForm = () => {
               disabled={inlineEditSaving || !isInlineFieldEnabled('width', inlineEditData.unit)}
             />
           ) : (
-            m.width || '-'
+             displayMeasurementValue(m.width)
           )}
         </td>
         
@@ -1547,7 +1805,7 @@ const resetForm = () => {
               disabled={inlineEditSaving || !isInlineFieldEnabled('height', inlineEditData.unit)}
             />
           ) : (
-            m.height || '-'
+           displayMeasurementValue(m.height)
           )}
         </td>
         

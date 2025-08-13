@@ -2,7 +2,6 @@ import React, { useState, useEffect } from "react";
 import { BrowserRouter as Router, Route, Routes, Navigate, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { MdPhone } from "react-icons/md";
-import { AiOutlineInfoCircle } from "react-icons/ai"; // About Us icon
 import SignupForm from "./components/Signup";
 import SignInPage from "./components/SignIn";
 import MyWork from "./components/MyWork";
@@ -22,7 +21,6 @@ import TermsAndConditions from "./components/TermandCondition";
 import PrivacyPolicy from "./components/Privacy";
 import ResetPasswordPage from "./components/ResetPassword";
 import ContactModal from './components/Contact';
-import AboutUsModal from "./components/AboutUs"; // Import as modal component
 import MeasurementComponent from "./components/MeasurementComponent";
 import MaterialSummaryComponent from "./components/MaterialSummary";
 import SSLCertificateInstallation from "./components/SSL_Certificate";
@@ -148,40 +146,6 @@ function FloatingContactButton({ onClick }) {
   );
 }
 
-// Floating About Us Button Component with conditional rendering
-function FloatingAboutButton({ onClick, shouldShow }) {
-  const [showTooltip, setShowTooltip] = useState(false);
-
-  // Don't render the button if shouldShow is false
-  if (!shouldShow) {
-    return null;
-  }
-
-  return (
-    <div className="relative">
-      <motion.button
-        onClick={onClick}
-        onMouseEnter={() => setShowTooltip(true)}
-        onMouseLeave={() => setShowTooltip(false)}
-        className="fixed bottom-24 right-6 bg-orange-500 text-white p-4 rounded-full shadow-lg hover:bg-orange-600 transition-colors z-50"
-        title="About Us"
-        whileHover={{ scale: 1.1 }}
-        whileTap={{ scale: 0.9 }}
-      >
-        <AiOutlineInfoCircle size={20} />
-      </motion.button>
-      
-      {/* Tooltip */}
-      {showTooltip && (
-        <div className="fixed bottom-36 right-6 bg-gray-800 text-white px-3 py-2 rounded-lg text-sm whitespace-nowrap z-50 shadow-lg">
-          About Us
-          <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function Layout({ children }) {
   return (
     <div className="min-h-screen flex flex-col bg-gray-50">
@@ -209,27 +173,8 @@ function SimpleLayout({ children }) {
   );
 }
 
-// Component to track current location and manage floating buttons
-function FloatingButtonsManager({ onContactClick, onAboutClick }) {
-  const location = useLocation();
-  
-  // Define pages where About Us button should be hidden
-  const hideAboutUsPages = ['/mywork', '/estimate'];
-  
-  // Check if current page should show About Us button
-  const shouldShowAboutUs = !hideAboutUsPages.includes(location.pathname);
-  
-  return (
-    <>
-      <FloatingContactButton onClick={onContactClick} />
-      <FloatingAboutButton onClick={onAboutClick} shouldShow={shouldShowAboutUs} />
-    </>
-  );
-}
-
 function App() {
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
-  const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -260,18 +205,9 @@ function App() {
     setIsContactModalOpen(true);
   };
 
-  // Handle about button click
-  const handleAboutClick = () => {
-    setIsAboutModalOpen(true);
-  };
-
   // Handle modal close
   const handleCloseContactModal = () => {
     setIsContactModalOpen(false);
-  };
-
-  const handleCloseAboutModal = () => {
-    setIsAboutModalOpen(false);
   };
 
   // Show loading screen while checking authentication
@@ -570,24 +506,14 @@ function App() {
           />
         </Routes>
 
-        {/* Floating Buttons Manager - Handles conditional rendering */}
-        <FloatingButtonsManager 
-          onContactClick={handleContactClick}
-          onAboutClick={handleAboutClick}
-        />
+        {/* Floating Contact Button */}
+        <FloatingContactButton onClick={handleContactClick} />
 
-        {/* Modals */}
+        {/* Contact Modal */}
         {isContactModalOpen && (
           <ContactModal 
             isOpen={isContactModalOpen} 
             onClose={handleCloseContactModal} 
-          />
-        )}
-
-        {isAboutModalOpen && (
-          <AboutUsModal 
-            isOpen={isAboutModalOpen} 
-            onClose={handleCloseAboutModal} 
           />
         )}
       </div>

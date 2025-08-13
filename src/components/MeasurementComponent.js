@@ -479,20 +479,20 @@ const bulkCreateMissingProperties = async (itemsNeedingProperties, consumptionMa
 
   // Calculate material totals
   const calculateMaterialTotals = (items, materials) => {
-    const totals = {};
-    
-    materials.forEach(material => {
-      totals[material] = items.reduce((sum, item) => {
-        const materialInfo = materialData[item.id]?.[material];
-        if (materialInfo) {
-          return sum + materialInfo.total;
-        }
-        return sum;
-      }, 0);
-    });
-    
-    return totals;
-  };
+  const totals = {};
+  
+  materials.forEach(material => {
+    totals[material] = items.reduce((sum, item) => {
+      const materialInfo = materialData[item.id]?.[material];
+      if (materialInfo) {
+        return sum + materialInfo.total;
+      }
+      return sum;
+    }, 0);
+  });
+  
+  return totals;
+};
 
   // Main data loading function
 const loadData = async () => {
@@ -761,9 +761,9 @@ const MeasurementPreviewModal = () => {
                             </div>
                           </div>
                         </td>
-                        <td className="border border-gray-300 p-2 text-center font-mono" style={{backgroundColor: 'white'}}>
-                          {item.quantity.toFixed(3)}
-                        </td>
+                       <td className="border border-gray-300 p-2 text-center font-mono" style={{backgroundColor: 'white'}}>
+  {item.quantity.toFixed(2)} 
+</td>
                         
                         {/* Material data columns */}
                         {allMaterials.map((material) => {
@@ -969,20 +969,20 @@ const MeasurementPreviewModal = () => {
                       return (
                         <td key={`${item.id}-${material}`} className="border border-gray-300 p-1">
                           {materialInfo ? (
-                            <div className="grid grid-cols-2 gap-1 text-xs">
-                              <div className="text-center font-mono bg-gray-50 p-1 rounded">
-                                {materialInfo.constant.toFixed(5)}
-                              </div>
-                              <div className="text-center font-mono bg-blue-50 p-1 rounded">
-                                {materialInfo.total.toFixed(3)}
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="grid grid-cols-2 gap-1 text-xs">
-                              <div className="text-center p-1">-</div>
-                              <div className="text-center p-1">-</div>
-                            </div>
-                          )}
+  <div className="grid grid-cols-2 gap-1 text-xs">
+    <div className="text-center font-mono bg-gray-50 p-1 rounded">
+      {materialInfo.constant.toFixed(3)} 
+    </div>
+    <div className="text-center font-mono bg-blue-50 p-1 rounded">
+      {materialInfo.total.toFixed(2)} 
+    </div>
+  </div>
+) : (
+  <div className="grid grid-cols-2 gap-1 text-xs">
+    <div className="text-center p-1">-</div>
+    <div className="text-center p-1">-</div>
+  </div>
+)}
                         </td>
                       );
                     })}
@@ -1007,11 +1007,12 @@ const MeasurementPreviewModal = () => {
                   <td colSpan="3" className="border border-gray-300 p-2 text-center">
                     TOTAL:
                   </td>
-                  {allMaterials.map((material) => (
-                    <td key={`total-${material}`} className="border border-gray-300 p-2 text-center">
-                      {materialTotals[material].toFixed(3)}
-                    </td>
-                  ))}
+                 {allMaterials.map((material) => (
+  <td key={`total-${material}`} className="border border-gray-300 p-2 text-center">
+    {materialTotals[material].toFixed(2)} 
+  </td>
+))}
+
                 </tr>
               </tfoot>
             )}

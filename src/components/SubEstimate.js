@@ -5903,39 +5903,61 @@ const calculateAllSubworksTotal = () => {
                           </button>
                         </div>
                         
-                        <MeasurementTable 
-                          itemId={item.id} 
-                          token={jwtToken} 
-                          unitLabel={item.smallUnit || "Cu.M."} 
-                          multifloor={parseInt(workOrderInfo.multifloor) === 1}
-                          fkSsrId={parseInt(workOrderInfo.fkSsrId) || 0} 
-                          itemsFromParent={(() => {
-                            const currentSubworkItems = items[subwork.id] || [];
-                            const previousItems = [];
-                            for (const subItem of currentSubworkItems) {
-                              if (subItem.id === item.id) break;
-                              previousItems.push(subItem);
-                            }
-                            return previousItems;
-                          })()}
-                          completedRate={item.completedRate || 0}
-                          onQuantityUpdate={(totalQuantity) => {
-                            setItemTotalQuantities(prev => ({
-                              ...prev,
-                              [item.id]: totalQuantity
-                            }));
-                          }}
-                          onCollapseChange={(isCollapsed) => handleMeasurementCollapseChange(item.id, isCollapsed)}
-                          // *** NEW PROP: Callback for when measurement is added and auto-saved ***
-                          onMeasurementAdded={(itemId) => {
-                            console.log('Measurement added for item:', itemId, '- Auto-collapsing...');
-                            // Auto-collapse measurements section when measurement is added
-                            setVisibleMeasurements(prev => ({
-                              ...prev,
-                              [itemId]: false
-                            }));
-                          }}
-                        />
+
+
+<MeasurementTable 
+  itemId={item.id} 
+  token={jwtToken} 
+  unitLabel={item.smallUnit || "Cu.M."} 
+  multifloor={parseInt(workOrderInfo.multifloor) === 1}
+  fkSsrId={parseInt(workOrderInfo.fkSsrId) || 0} 
+  itemsFromParent={(() => {
+    const currentSubworkItems = items[subwork.id] || [];
+    const previousItems = [];
+    for (const subItem of currentSubworkItems) {
+      if (subItem.id === item.id) break;
+      previousItems.push(subItem);
+    }
+    return previousItems;
+  })()}
+  completedRate={item.completedRate || 0}
+  onQuantityUpdate={(totalQuantity) => {
+    setItemTotalQuantities(prev => ({
+      ...prev,
+      [item.id]: totalQuantity
+    }));
+  }}
+  onCollapseChange={(isCollapsed) => handleMeasurementCollapseChange(item.id, isCollapsed)}
+  onMeasurementAdded={(itemId) => {
+    console.log('Measurement added for item:', itemId, '- Auto-collapsing...');
+    setVisibleMeasurements(prev => ({
+      ...prev,
+      [itemId]: false
+    }));
+  }}
+  // NEW PROPS FOR SAME AS ABOVE
+  currentSubworkItems={(() => {
+    const currentItems = items[subwork.id] || [];
+    return currentItems
+      .filter(subItem => subItem.id !== item.id) // Exclude current item
+      .map(subItem => ({
+        id: subItem.id,
+        itemNo: subItem.itemNo,
+        totalQuantity: itemTotalQuantities[subItem.id] || 0,
+        smallUnit: subItem.smallUnit || "Cu.M.",
+        descriptionOfItem: subItem.descriptionOfItem
+      }));
+  })()}
+  onSameAsAboveSubmit={(selectedItem, percentage, calculatedQuantity) => {
+    console.log(`Same as above created: ${percentage}% of ${selectedItem.itemNo} = ${calculatedQuantity}`);
+    // Optionally refresh data or show additional notifications
+  }}
+  showNotification={toast ? (message, type) => {
+    if (type === 'success') toast.success(message);
+    else if (type === 'error') toast.error(message);
+    else toast.info(message);
+  } : undefined}
+/>
                       </div>
                     </div>
                   </td>
