@@ -2,6 +2,16 @@ import React, { useState, useEffect } from "react";
 import { BrowserRouter as Router, Route, Routes, Navigate, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { MdPhone } from "react-icons/md";
+import { FiPhone } from "react-icons/fi";
+
+// Import Error Handling Components
+import ErrorBoundary, { 
+  ErrorDisplay, 
+  NetworkStatusHandler, 
+  useNetworkStatus 
+} from "./components/ErrorBoundary";
+
+// Import all your existing components
 import SignupForm from "./components/Signup";
 import SignInPage from "./components/SignIn";
 import MyWork from "./components/MyWork";
@@ -28,78 +38,74 @@ import PaymentPage from "./components/PaymentPage";
 import SubscriptionPage from "./components/SubscriptionPage";
 import PlanDetailsPage from "./components/PlanDetails";
 import CreditPage from "./components/Credit";
-import { FiPhone } from "react-icons/fi";
 import UpgradePlanPage from "./components/UpgradePlan";
 import ModifySubscriptionPage from "./components/ModifyPlan";
 
 // Authentication Helper Functions
 const isUserAuthenticated = () => {
-  // Check multiple authentication indicators
-  const user = localStorage.getItem('user');
-  const authToken = localStorage.getItem('authToken');
-  const jwt = localStorage.getItem('jwt');
-  const userId = localStorage.getItem('Id') || localStorage.getItem('id');
-  
-  // User is authenticated if they have user data and either a token or user ID
-  return user && (authToken || jwt || userId);
+  try {
+    const user = localStorage.getItem('user');
+    const authToken = localStorage.getItem('authToken');
+    const jwt = localStorage.getItem('jwt');
+    const userId = localStorage.getItem('Id') || localStorage.getItem('id');
+    
+    return user && (authToken || jwt || userId);
+  } catch (error) {
+    console.error('Error checking authentication:', error);
+    return false;
+  }
 };
 
 const clearAllUserData = () => {
-  // Clear all possible authentication and user data
-  const keysToRemove = [
-    'user',
-    'authToken',
-    'jwt',
-    'token',
-    'accessToken',
-    'refreshToken',
-    'Id',
-    'id',
-    'userId',
-    'fullName',
-    'userName',
-    'userEmail',
-    'userRole',
-    'mobile',
-    'email',
-    'phone',
-    'userProfile',
-    'userData',
-    'loginTime',
-    'sessionData',
-    'userPreferences',
-    'userSettings'
-  ];
-  
-  keysToRemove.forEach(key => {
-    localStorage.removeItem(key);
-    sessionStorage.removeItem(key); // Also clear session storage
-  });
-  
-  // Clear any other custom data your app might store
-  // Add any additional keys specific to your application here
+  try {
+    const keysToRemove = [
+      'user', 'authToken', 'jwt', 'token', 'accessToken', 'refreshToken',
+      'Id', 'id', 'userId', 'fullName', 'userName', 'userEmail', 'userRole',
+      'mobile', 'email', 'phone', 'userProfile', 'userData', 'loginTime',
+      'sessionData', 'userPreferences', 'userSettings'
+    ];
+    
+    keysToRemove.forEach(key => {
+      localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
+    });
+  } catch (error) {
+    console.error('Error clearing user data:', error);
+  }
 };
 
-// Protected Route Component
+// Enhanced Protected Route Component with Error Handling
 const ProtectedRoute = ({ children }) => {
   const location = useLocation();
+  const isOnline = useNetworkStatus();
+  
+  // Check network status first
+  if (!isOnline) {
+    return <ErrorDisplay errorType="NO_INTERNET" />;
+  }
   
   if (!isUserAuthenticated()) {
-    // Redirect to signin page with the attempted route as state
     return <Navigate to="/signin" state={{ from: location }} replace />;
   }
   
-  return children;
+  return (
+    <ErrorBoundary>
+      {children}
+    </ErrorBoundary>
+  );
 };
 
-// Public Route Component (redirects to dashboard if already authenticated)
+// Enhanced Public Route Component
 const PublicRoute = ({ children }) => {
   if (isUserAuthenticated()) {
-    // If user is already authenticated, redirect to main app
     return <Navigate to="/mywork" replace />;
   }
   
-  return children;
+  return (
+    <ErrorBoundary>
+      {children}
+    </ErrorBoundary>
+  );
 };
 
 // Footer Component
@@ -146,44 +152,98 @@ function FloatingContactButton({ onClick }) {
   );
 }
 
+// Enhanced Layout with Error Boundary
 function Layout({ children }) {
   return (
-    <div className="min-h-screen flex flex-col bg-gray-50">
-      <Header />
-      <div className="flex flex-1 pt-20"> {/* Added pt-20 to account for fixed header */}
-        <Sidebar />
-        <main className="flex-1 overflow-auto">
-          {children}
-        </main>
+    <ErrorBoundary>
+      <div className="min-h-screen flex flex-col bg-gray-50">
+        <Header />
+        <div className="flex flex-1 pt-20">
+          <Sidebar />
+          <main className="flex-1 overflow-auto">
+            {children}
+          </main>
+        </div>
+        <Footer />
       </div>
-      <Footer />
-    </div>
+    </ErrorBoundary>
   );
 }
 
-// Layout for pages without Sidebar/Header but with Footer and Contact Button (for public pages)
+// Enhanced Simple Layout with Error Boundary
 function SimpleLayout({ children }) {
   return (
-    <div className="min-h-screen flex flex-col">
-      <main className="flex-1">
-        {children}
-      </main>
-      <Footer />
-    </div>
+    <ErrorBoundary>
+      <div className="min-h-screen flex flex-col">
+        <main className="flex-1">
+          {children}
+        </main>
+        <Footer />
+      </div>
+    </ErrorBoundary>
   );
 }
+
+// Custom 404 Component using ErrorDisplay
+const NotFoundPage = () => {
+  const isAuthenticated = isUserAuthenticated();
+  
+  return (
+    <ErrorDisplay 
+      errorType="PAGE_NOT_FOUND"
+      onGoHome={() => {
+        window.location.href = isAuthenticated ? '/mywork' : '/signin';
+      }}
+      showBackButton={true}
+      showHomeButton={true}
+    />
+  );
+};
+
+// Loading Component with Error Handling
+const LoadingScreen = () => {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gray-50">
+      <div className="text-center">
+        <motion.div 
+          className="animate-spin rounded-full h-12 w-12 border-b-2 border-orange-500 mx-auto"
+          animate={{ rotate: 360 }}
+          transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+        />
+        <motion.p 
+          className="mt-4 text-gray-600"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.5 }}
+        >
+          Loading...
+        </motion.p>
+      </div>
+    </div>
+  );
+};
 
 function App() {
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [appError, setAppError] = useState(null);
 
   // Check authentication status on app load
   useEffect(() => {
-    const checkAuthStatus = () => {
-      const authStatus = isUserAuthenticated();
-      setIsAuthenticated(authStatus);
-      setIsLoading(false);
+    const checkAuthStatus = async () => {
+      try {
+        // Simulate a small delay to show loading state
+        await new Promise(resolve => setTimeout(resolve, 500));
+        
+        const authStatus = isUserAuthenticated();
+        setIsAuthenticated(authStatus);
+        setIsLoading(false);
+      } catch (error) {
+        console.error('Error checking auth status:', error);
+        setAppError('GENERAL_ERROR');
+        setIsLoading(false);
+      }
     };
 
     checkAuthStatus();
@@ -191,13 +251,37 @@ function App() {
     // Listen for storage changes (in case user logs out in another tab)
     const handleStorageChange = (e) => {
       if (e.key === 'user' || e.key === 'authToken' || e.key === 'jwt') {
-        const newAuthStatus = isUserAuthenticated();
-        setIsAuthenticated(newAuthStatus);
+        try {
+          const newAuthStatus = isUserAuthenticated();
+          setIsAuthenticated(newAuthStatus);
+        } catch (error) {
+          console.error('Error updating auth status:', error);
+          setAppError('GENERAL_ERROR');
+        }
       }
     };
 
+    // Listen for online/offline events
+    const handleOnline = () => {
+      setAppError(null);
+      // Recheck authentication when coming back online
+      const authStatus = isUserAuthenticated();
+      setIsAuthenticated(authStatus);
+    };
+
+    const handleOffline = () => {
+      setAppError('NO_INTERNET');
+    };
+
     window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
   }, []);
 
   // Handle contact button click
@@ -210,314 +294,323 @@ function App() {
     setIsContactModalOpen(false);
   };
 
+  // Handle app-level errors
+  const handleAppError = (error) => {
+    console.error('App-level error:', error);
+    setAppError('GENERAL_ERROR');
+  };
+
   // Show loading screen while checking authentication
   if (isLoading) {
+    return <LoadingScreen />;
+  }
+
+  // Show app-level error if any
+  if (appError) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-500"></div>
-          <p className="mt-4 text-gray-600">Loading...</p>
-        </div>
-      </div>
+      <ErrorDisplay 
+        errorType={appError}
+        onRetry={() => {
+          setAppError(null);
+          window.location.reload();
+        }}
+        customMessage="Something went wrong with the application. Please try again."
+      />
     );
   }
 
   return (
-    <Router>
-      <div className="App">
-        <Routes>
-          {/* Public Routes - Accessible without authentication */}
-          <Route 
-            path="/signin" 
-            element={
-              <PublicRoute>
-                <SimpleLayout>
-                  <SignInPage />
-                </SimpleLayout>
-              </PublicRoute>
-            } 
-          />
-          <Route 
-            path="/signup" 
-            element={
-              <PublicRoute>
-                <SimpleLayout>
-                  <SignupForm />
-                </SimpleLayout>
-              </PublicRoute>
-            } 
-          />
-          <Route 
-            path="/forgotpwd" 
-            element={
-              <PublicRoute>
-                <SimpleLayout>
-                  <ForgotPasswordPage />
-                </SimpleLayout>
-              </PublicRoute>
-            } 
-          />
-          <Route 
-            path="/reset-password" 
-            element={
-              <PublicRoute>
-                <SimpleLayout>
-                  <ResetPasswordPage />
-                </SimpleLayout>
-              </PublicRoute>
-            } 
-          />
-          <Route 
-            path="/termsandconditions" 
-            element={
-              <SimpleLayout>
-                <TermsAndConditions />
-              </SimpleLayout>
-            }
-          />
-          <Route 
-            path="/policy" 
-            element={
-              <SimpleLayout>
-                <PrivacyPolicy />
-              </SimpleLayout>
-            }
-          />
-         
-          <Route 
-            path="/ssl" 
-            element={
-              <SimpleLayout>
-                <SSLCertificateInstallation />
-              </SimpleLayout>
-            }
-          />
+    <ErrorBoundary>
+      <NetworkStatusHandler>
+        <Router>
+          <div className="App">
+            <ErrorBoundary>
+              <Routes>
+                {/* Public Routes - Accessible without authentication */}
+                <Route 
+                  path="/signin" 
+                  element={
+                    <PublicRoute>
+                      <SimpleLayout>
+                        <SignInPage />
+                      </SimpleLayout>
+                    </PublicRoute>
+                  } 
+                />
+                <Route 
+                  path="/signup" 
+                  element={
+                    <PublicRoute>
+                      <SimpleLayout>
+                        <SignupForm />
+                      </SimpleLayout>
+                    </PublicRoute>
+                  } 
+                />
+                <Route 
+                  path="/forgotpwd" 
+                  element={
+                    <PublicRoute>
+                      <SimpleLayout>
+                        <ForgotPasswordPage />
+                      </SimpleLayout>
+                    </PublicRoute>
+                  } 
+                />
+                <Route 
+                  path="/reset-password" 
+                  element={
+                    <PublicRoute>
+                      <SimpleLayout>
+                        <ResetPasswordPage />
+                      </SimpleLayout>
+                    </PublicRoute>
+                  } 
+                />
+                <Route 
+                  path="/termsandconditions" 
+                  element={
+                    <ErrorBoundary>
+                      <SimpleLayout>
+                        <TermsAndConditions />
+                      </SimpleLayout>
+                    </ErrorBoundary>
+                  }
+                />
+                <Route 
+                  path="/policy" 
+                  element={
+                    <ErrorBoundary>
+                      <SimpleLayout>
+                        <PrivacyPolicy />
+                      </SimpleLayout>
+                    </ErrorBoundary>
+                  }
+                />
+                <Route 
+                  path="/ssl" 
+                  element={
+                    <ErrorBoundary>
+                      <SimpleLayout>
+                        <SSLCertificateInstallation />
+                      </SimpleLayout>
+                    </ErrorBoundary>
+                  }
+                />
 
-          {/* Protected Routes - Require authentication */}
-          <Route 
-            path="/mywork" 
-            element={
-              <ProtectedRoute>
-                <Layout>
-                  <MyWork />
-                </Layout>
-              </ProtectedRoute>
-            }
-          />
-          <Route 
-            path="/history" 
-            element={
-              <ProtectedRoute>
-                <Layout>
-                  <CreditPage/>
-                </Layout>
-              </ProtectedRoute>
-            }
-          />
-          <Route 
-            path="/estimate" 
-            element={
-              <ProtectedRoute>
-                <Layout>
-                  <EstimateForm />
-                </Layout>
-              </ProtectedRoute>
-            }
-          />
-          <Route 
-            path="/upgradeplan" 
-            element={
-              <ProtectedRoute>
-                <Layout>
-                  <UpgradePlanPage />
-                </Layout>
-              </ProtectedRoute>
-            }
-          />
-          <Route 
-            path="/modifyplan" 
-            element={
-              <ProtectedRoute>
-                <Layout>
-                  <ModifySubscriptionPage />
-                </Layout>
-              </ProtectedRoute>
-            }
-          />
-          
-          <Route 
-            path="/subestimate" 
-            element={
-              <ProtectedRoute>
-                <Layout>
-                  <SubEstimate />
-                </Layout>
-              </ProtectedRoute>
-            }
-          />
-          <Route 
-            path="/stepper" 
-            element={
-              <ProtectedRoute>
-                <Layout>
-                  <StepperPage />
-                </Layout>
-              </ProtectedRoute>
-            }
-          />
-          <Route 
-            path="/profile" 
-            element={
-              <ProtectedRoute>
-                <Layout>
-                  <ProfilePage />
-                </Layout>
-              </ProtectedRoute>
-            }
-          />
-          <Route 
-            path="/pdf-preview" 
-            element={
-              <ProtectedRoute>
-                <Layout>
-                  <PDFGenerator />
-                </Layout>
-              </ProtectedRoute>
-            }
-          />
-          <Route 
-            path="/report" 
-            element={
-              <ProtectedRoute>
-                <Layout>
-                  <PDFPage />
-                </Layout>
-              </ProtectedRoute>
-            }
-          />
-          <Route 
-            path="/duplicateestimate" 
-            element={
-              <ProtectedRoute>
-                <Layout>
-                  <DuplicateEstimate />
-                </Layout>
-              </ProtectedRoute>
-            }
-          />
-          <Route 
-            path="/cover" 
-            element={
-              <ProtectedRoute>
-                <Layout>
-                  <CoverPageGenerator />
-                </Layout>
-              </ProtectedRoute>
-            }
-          />
-          <Route 
-            path="/abstract" 
-            element={
-              <ProtectedRoute>
-                <Layout>
-                  <ConstructionEstimateComponent />
-                </Layout>
-              </ProtectedRoute>
-            }
-          />
-          <Route 
-            path="/measurementcomponent" 
-            element={
-              <ProtectedRoute>
-                <Layout>
-                  <MeasurementComponent />
-                </Layout>
-              </ProtectedRoute>
-            }
-          />
-          <Route 
-            path="/matsum" 
-            element={
-              <ProtectedRoute>
-                <Layout>
-                  <MaterialSummaryComponent />
-                </Layout>
-              </ProtectedRoute>
-            }
-          />
-          <Route 
-            path="/payment" 
-            element={
-              <ProtectedRoute>
-                <SimpleLayout>
-                  <PaymentPage />
-                </SimpleLayout>
-              </ProtectedRoute>
-            }
-          />
-          <Route 
-            path="/subscription" 
-            element={
-              <ProtectedRoute>
-                <SimpleLayout>
-                  <SubscriptionPage />
-                </SimpleLayout>
-              </ProtectedRoute>
-            }
-          />
-          <Route 
-            path="/plandetails" 
-            element={
-              <ProtectedRoute>
-                <SimpleLayout>
-                  <PlanDetailsPage />
-                </SimpleLayout>
-              </ProtectedRoute>
-            }
-          />
+                {/* Protected Routes - Require authentication */}
+                <Route 
+                  path="/mywork" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <MyWork />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/history" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <CreditPage/>
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/estimate" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <EstimateForm />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/upgradeplan" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <UpgradePlanPage />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/modifyplan" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <ModifySubscriptionPage />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/subestimate" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <SubEstimate />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/stepper" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <StepperPage />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/profile" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <ProfilePage />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/pdf-preview" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <PDFGenerator />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/report" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <PDFPage />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/duplicateestimate" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <DuplicateEstimate />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/cover" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <CoverPageGenerator />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/abstract" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <ConstructionEstimateComponent />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/measurementcomponent" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <MeasurementComponent />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/matsum" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <MaterialSummaryComponent />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/payment" 
+                  element={
+                    <ProtectedRoute>
+                      <SimpleLayout>
+                        <PaymentPage />
+                      </SimpleLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/subscription" 
+                  element={
+                    <ProtectedRoute>
+                      <SimpleLayout>
+                        <SubscriptionPage />
+                      </SimpleLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/plandetails" 
+                  element={
+                    <ProtectedRoute>
+                      <SimpleLayout>
+                        <PlanDetailsPage />
+                      </SimpleLayout>
+                    </ProtectedRoute>
+                  }
+                />
 
-          {/* Default route - redirect based on authentication */}
-          <Route 
-            path="/" 
-            element={
-              isAuthenticated ? 
-                <Navigate to="/mywork" replace /> : 
-                <Navigate to="/signin" replace />
-            }
-          />
+                {/* Default route - redirect based on authentication */}
+                <Route 
+                  path="/" 
+                  element={
+                    isAuthenticated ? 
+                      <Navigate to="/mywork" replace /> : 
+                      <Navigate to="/signin" replace />
+                  }
+                />
 
-          {/* Catch-all route for undefined paths */}
-          <Route 
-            path="*" 
-            element={
-              <div className="min-h-screen flex items-center justify-center bg-gray-50">
-                <div className="text-center">
-                  <h1 className="text-4xl font-bold text-gray-800 mb-4">404</h1>
-                  <p className="text-gray-600 mb-4">Page not found</p>
-                  <button 
-                    onClick={() => window.location.href = isAuthenticated ? '/mywork' : '/signin'}
-                    className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors"
-                  >
-                    Go {isAuthenticated ? 'Home' : 'to Login'}
-                  </button>
-                </div>
-              </div>
-            }
-          />
-        </Routes>
+                {/* 404 - Catch-all route with custom error display */}
+                <Route path="*" element={<NotFoundPage />} />
+              </Routes>
+            </ErrorBoundary>
 
-        {/* Floating Contact Button */}
-        <FloatingContactButton onClick={handleContactClick} />
+            {/* Floating Contact Button */}
+            <FloatingContactButton onClick={handleContactClick} />
 
-        {/* Contact Modal */}
-        {isContactModalOpen && (
-          <ContactModal 
-            isOpen={isContactModalOpen} 
-            onClose={handleCloseContactModal} 
-          />
-        )}
-      </div>
-    </Router>
+            {/* Contact Modal */}
+            {isContactModalOpen && (
+              <ErrorBoundary>
+                <ContactModal 
+                  isOpen={isContactModalOpen} 
+                  onClose={handleCloseContactModal} 
+                />
+              </ErrorBoundary>
+            )}
+          </div>
+        </Router>
+      </NetworkStatusHandler>
+    </ErrorBoundary>
   );
 }
 

@@ -705,57 +705,116 @@ const CreditPage = () => {
            localStorage.getItem('token');
   };
 
-  // Fetch user subscription data
   const fetchUserSubscription = async () => {
-    try {
-      const token = getAuthToken();
-      const userId = getCurrentUserId();
+  try {
+    const token = getAuthToken();
+    const userId = getCurrentUserId();
 
-      if (!token || !userId) {
-        console.log('No auth token or user ID found');
-        setDashboardData(prev => ({ ...prev, hasSubscription: false }));
-        return;
+    if (!token || !userId) {
+      console.log('No auth token or user ID found');
+      setDashboardData(prev => ({ ...prev, hasSubscription: false }));
+      return false;
+    }
+
+    const response = await fetch(`${API_BASE_URL}/api/user-subscriptions/searchByUsrId?userId=${userId}`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
       }
+    });
 
-      const response = await fetch(`${API_BASE_URL}/api/user-subscription/${userId}`, {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
+    if (response.ok) {
+      const subscriptionArray = await response.json();
+      
+      if (Array.isArray(subscriptionArray) && subscriptionArray.length > 0) {
+        const activeSubscription = subscriptionArray.find(sub => 
+          sub.status && sub.status.toLowerCase() === 'active'
+        ) || subscriptionArray[subscriptionArray.length - 1];
+
+        // Get credit information for this subscription
+        let creditInfo = { totalCredits: 0, usedCredits: 0, remainingCredits: 0 };
+        
+        try {
+          const creditResponse = await fetch(`${API_BASE_URL}/api/user-credit-points`, {
+            method: 'GET',
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Accept': '*/*'
+            }
+          });
+          
+          if (creditResponse.ok) {
+            const creditData = await creditResponse.json();
+            const userCredits = Array.isArray(creditData) 
+              ? creditData.filter(credit => credit.userId == userId && credit.userSubscriptionId == activeSubscription.id)
+              : [];
+            
+            if (userCredits.length > 0) {
+              // Get the latest credit record for this subscription
+              const latestCredit = userCredits.sort((a, b) => new Date(b.startDate) - new Date(a.startDate))[0];
+              creditInfo = {
+                totalCredits: latestCredit.availableCredits,
+                usedCredits: latestCredit.usedCredits,
+                remainingCredits: latestCredit.availableCredits - latestCredit.usedCredits
+              };
+            }
+          }
+        } catch (creditError) {
+          console.error('Error fetching credit info:', creditError);
         }
-      });
 
-      if (response.ok) {
-        const subscriptionData = await response.json();
+        const transformedSubscription = {
+          id: activeSubscription.id,
+          planName: activeSubscription.planName || 'Subscription Plan',
+          planType: 'Subscription',
+          status: activeSubscription.status || 'Active',
+          ...creditInfo, // Use credit info from API
+          startDate: activeSubscription.startDate,
+          endDate: activeSubscription.endDate,
+          renewalDate: activeSubscription.nextBillingDate || activeSubscription.endDate,
+          monthlyPrice: activeSubscription.price || 0,
+          autoRenewal: activeSubscription.autoRenewal
+        };
+
         setDashboardData(prev => ({
           ...prev,
           hasSubscription: true,
-          currentSubscription: subscriptionData
+          currentSubscription: transformedSubscription,
+          allSubscriptions: subscriptionArray
         }));
         return true;
-      } else if (response.status === 404 || response.status === 401) {
-        // User doesn't have subscription or unauthorized - this is not an error
-        console.log('No subscription found for user');
+      } else {
+        console.log('No subscriptions found for user');
         setDashboardData(prev => ({ ...prev, hasSubscription: false }));
         return false;
-      } else {
-        // This is a real error (500, network issues, etc.)
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
-    } catch (error) {
-      console.error('Error fetching subscription:', error);
-      // Only set critical error if it's a network/server error, not a missing subscription
-      if (error.message.includes('fetch') || error.message.includes('Network') || error.message.includes('500')) {
-        setCriticalError(true);
-        setError(' Purchase the subscription Plan ');
-      } else {
-        setDashboardData(prev => ({ ...prev, hasSubscription: false }));
-      }
+    } else if (response.status === 404) {
+      console.log('No subscription found for user (404)');
+      setDashboardData(prev => ({ ...prev, hasSubscription: false }));
       return false;
+    } else if (response.status === 401) {
+      console.log('Unauthorized access - token might be invalid');
+      setCriticalError(true);
+      setError('Session expired. Please login again.');
+      return false;
+    } else {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
-  };
+  } catch (error) {
+    console.error('Error fetching subscription:', error);
+    if (error.message.includes('fetch') || error.message.includes('Network') || error.message.includes('500')) {
+      setCriticalError(true);
+      setError('Unable to connect to server. Please check your connection.');
+    } else {
+      setDashboardData(prev => ({ ...prev, hasSubscription: false }));
+    }
+    return false;
+  }
+};
 
   // Fetch payment history
+ // Fetch payment history
   const fetchPaymentHistory = async () => {
     try {
       const token = getAuthToken();
@@ -763,19 +822,40 @@ const CreditPage = () => {
 
       if (!token || !userId) return;
 
-      const response = await fetch(`${API_BASE_URL}/api/payment-history/${userId}`, {
+      const response = await fetch(`${API_BASE_URL}/api/user-payments/getAll`, {
         method: 'GET',
         headers: {
           'Authorization': `Bearer ${token}`,
+          'Accept': '*/*',
           'Content-Type': 'application/json'
         }
       });
 
       if (response.ok) {
         const paymentData = await response.json();
+        
+        // Filter payments for current user and transform the data
+        const userPayments = Array.isArray(paymentData) 
+          ? paymentData
+              .filter(payment => payment.userId == userId) // Filter by current user
+              .map(payment => ({
+                id: payment.paymentId,
+                date: payment.paymentDate,
+                amount: payment.amount,
+                status: payment.status || 'Success',
+                method: payment.paymentMethod || 'Credit Card',
+                plan: payment.planName || 'Subscription Plan',
+                credits: payment.credits || 0,
+                orderId: payment.orderId || `ORD-${payment.paymentId}`,
+                subscriptionId: payment.userSubscriptionId,
+                transactionId: payment.transactionId
+              }))
+              .sort((a, b) => new Date(b.date) - new Date(a.date)) // Sort by date, newest first
+          : [];
+
         setDashboardData(prev => ({
           ...prev,
-          paymentHistory: Array.isArray(paymentData) ? paymentData : []
+          paymentHistory: userPayments
         }));
       } else if (response.status === 404) {
         // No payment history is not an error
@@ -791,37 +871,68 @@ const CreditPage = () => {
 
   // Fetch credit history
   const fetchCreditHistory = async () => {
-    try {
-      const token = getAuthToken();
-      const userId = getCurrentUserId();
+  try {
+    const token = getAuthToken();
+    const userId = getCurrentUserId();
 
-      if (!token || !userId) return;
+    if (!token || !userId) return;
 
-      const response = await fetch(`${API_BASE_URL}/api/credit-history/${userId}`, {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
-      if (response.ok) {
-        const creditData = await response.json();
-        setDashboardData(prev => ({
-          ...prev,
-          creditHistory: Array.isArray(creditData) ? creditData : []
-        }));
-      } else if (response.status === 404) {
-        // No credit history is not an error
-        setDashboardData(prev => ({ ...prev, creditHistory: [] }));
-      } else {
-        throw new Error('Failed to fetch credit history');
+    // Use the correct API endpoint
+    const response = await fetch(`${API_BASE_URL}/api/user-credit-points`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Accept': '*/*',
+        'Content-Type': 'application/json'
       }
-    } catch (error) {
-      console.error('Error fetching credit history:', error);
+    });
+
+    if (response.ok) {
+      const creditData = await response.json();
+      
+      // Transform the API response to match the expected format
+      const transformedCreditHistory = Array.isArray(creditData) 
+        ? creditData
+            .filter(credit => credit.userId == userId) // Filter by current user
+            .map(credit => ({
+              id: credit.creditId,
+              date: credit.startDate,
+              type: 'Credit', // All entries from this API are credit additions
+              amount: credit.availableCredits,
+              description: `${credit.creditType} credits added`,
+              balance: credit.availableCredits - credit.usedCredits,
+              creditType: credit.creditType,
+              usedCredits: credit.usedCredits,
+              totalCredits: credit.availableCredits,
+              expiryDate: credit.endDate,
+              subscriptionId: credit.userSubscriptionId,
+              paymentId: credit.userPaymentId
+            }))
+            .sort((a, b) => new Date(b.date) - new Date(a.date)) // Sort by date, newest first
+        : [];
+
+      setDashboardData(prev => ({
+        ...prev,
+        creditHistory: transformedCreditHistory,
+        // Also update current subscription with credit info if available
+        currentSubscription: prev.currentSubscription ? {
+          ...prev.currentSubscription,
+          totalCredits: transformedCreditHistory.length > 0 ? transformedCreditHistory[0].totalCredits : prev.currentSubscription.totalCredits,
+          usedCredits: transformedCreditHistory.length > 0 ? transformedCreditHistory[0].usedCredits : prev.currentSubscription.usedCredits,
+          remainingCredits: transformedCreditHistory.length > 0 ? transformedCreditHistory[0].balance : prev.currentSubscription.remainingCredits
+        } : prev.currentSubscription
+      }));
+    } else if (response.status === 404) {
+      // No credit history is not an error
       setDashboardData(prev => ({ ...prev, creditHistory: [] }));
+    } else {
+      throw new Error('Failed to fetch credit history');
     }
-  };
+  } catch (error) {
+    console.error('Error fetching credit history:', error);
+    setDashboardData(prev => ({ ...prev, creditHistory: [] }));
+  }
+};
 
   // Fetch usage statistics
   const fetchUsageStats = async () => {

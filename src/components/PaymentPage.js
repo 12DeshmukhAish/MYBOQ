@@ -341,54 +341,134 @@ const PaymentPage = () => {
   };
 
   const createSubscription = async (paymentId) => {
-    try {
-      const userId = getCurrentUserId();
-      const jwtToken = getAuthToken();
-      
-      const startDate = new Date();
-      const endDate = new Date();
-      endDate.setDate(startDate.getDate() + subscriptionData.plan.creditExpirationDays);
-      
-      const nextBillingDate = subscriptionData.plan.planType === 'Subscription' ? 
-        new Date(startDate.getTime() + (subscriptionData.plan.planDuration === 'monthly' ? 30 : 365) * 24 * 60 * 60 * 1000) :
-        null;
+  try {
+    const userId = getCurrentUserId();
+    const jwtToken = getAuthToken();
+    
+    const startDate = new Date();
+    const endDate = new Date();
+    endDate.setDate(startDate.getDate() + subscriptionData.plan.creditExpirationDays);
+    
+    const nextBillingDate = subscriptionData.plan.planType === 'Subscription' ? 
+      new Date(startDate.getTime() + (subscriptionData.plan.planDuration === 'monthly' ? 30 : 365) * 24 * 60 * 60 * 1000) :
+      null;
 
-      const subscriptionPayload = {
-        masterSubscriptionId: subscriptionData.plan.subscriptionId,
-        userId: parseInt(userId),
-        startDate: startDate.toISOString(),
-        endDate: endDate.toISOString(),
-        price: subscriptionData.pricing.finalPrice,
-        status: "active",
-        autoRenewal: subscriptionData.autoRenewal ? "yes" : "no",
-        nextBillingDate: nextBillingDate ? nextBillingDate.toISOString() : null,
-        prevUserSubscriptionId: 0,
-        paymentId: paymentId
-      };
+    // Step 1: Create subscription
+    const subscriptionPayload = {
+      masterSubscriptionId: subscriptionData.plan.subscriptionId,
+      userId: parseInt(userId),
+      startDate: startDate.toISOString(),
+      endDate: endDate.toISOString(),
+      price: subscriptionData.pricing.finalPrice,
+      status: "active",
+      autoRenewal: subscriptionData.autoRenewal ? "yes" : "no",
+      nextBillingDate: nextBillingDate ? nextBillingDate.toISOString() : null,
+      prevUserSubscriptionId: 0,
+      paymentId: paymentId
+    };
 
-      const response = await fetch(`${API_BASE_URL}/api/user-subscriptions`, {
-        method: 'POST',
-        headers: {
-          'Accept': '*/*',
-          'Authorization': `Bearer ${jwtToken}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(subscriptionPayload)
-      });
+    const subscriptionResponse = await fetch(`${API_BASE_URL}/api/user-subscriptions`, {
+      method: 'POST',
+      headers: {
+        'Accept': '*/*',
+        'Authorization': `Bearer ${jwtToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(subscriptionPayload)
+    });
 
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      const result = await response.json();
-      showCustomDialog("Payment Successful! Your subscription has been activated.", 'success');
-      setTimeout(() => navigate('/dashboard'), 2000);
-      
-    } catch (err) {
-      console.error('Error creating subscription:', err);
-      showCustomDialog("Payment successful but subscription creation failed. Please contact support.");
+    if (!subscriptionResponse.ok) {
+      throw new Error(`Subscription creation failed! status: ${subscriptionResponse.status}`);
     }
-  };
+
+    const subscriptionResult = await subscriptionResponse.json();
+    const userSubscriptionId = subscriptionResult.id || subscriptionResult.userSubscriptionId;
+
+    // Step 2: Save payment information
+    const paymentPayload = {
+      transactionId: paymentId,
+      userId: parseInt(userId),
+      paymentDate: new Date().toISOString(),
+      amount: subscriptionData.pricing.finalPrice,
+      paymentMethod: "Razorpay",
+      userSubscriptionId: userSubscriptionId,
+      creditId: 0, // Will be updated after credit creation
+      transactionStatus: "completed",
+      currency: "INR",
+      isPartialPayment: false,
+      discountAmount: subscriptionData.pricing.discount || 0,
+      discountCode: subscriptionData.couponCode || "",
+      processingDate: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+
+    const paymentResponse = await fetch(`${API_BASE_URL}/api/user-payments/save`, {
+      method: 'POST',
+      headers: {
+        'Accept': '*/*',
+        'Authorization': `Bearer ${jwtToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(paymentPayload)
+    });
+
+    if (!paymentResponse.ok) {
+      throw new Error(`Payment save failed! status: ${paymentResponse.status}`);
+    }
+
+    const paymentResult = await paymentResponse.json();
+    console.log('Payment API Response:', paymentResult); // Debug log
+    
+    // Handle different possible response structures
+    const userPaymentId = paymentResult.id || 
+                         paymentResult.userPaymentId || 
+                         paymentResult.paymentId || 
+                         paymentResult.transactionId ||
+                         paymentId; // Fallback to original paymentId
+
+    // Step 3: Create credit points
+    const creditExpiryDate = new Date();
+    creditExpiryDate.setDate(creditExpiryDate.getDate() + subscriptionData.plan.creditExpirationDays);
+
+    const creditPayload = {
+      creditId: 0,
+      userId: parseInt(userId),
+      creditType: "Subscription",
+      availableCredits: subscriptionData.credits,
+      usedCredits: 0,
+      startDate: startDate.toISOString(),
+      endDate: creditExpiryDate.toISOString(),
+      createdBy: parseInt(userId),
+      updatedBy: parseInt(userId),
+      updatedDate: new Date().toISOString(),
+      userSubscriptionId: userSubscriptionId,
+      userPaymentId: userPaymentId ? userPaymentId.toString() : paymentId
+    };
+
+    const creditResponse = await fetch(`${API_BASE_URL}/api/user-credit-points`, {
+      method: 'POST',
+      headers: {
+        'Accept': '*/*',
+        'Authorization': `Bearer ${jwtToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(creditPayload)
+    });
+
+    if (!creditResponse.ok) {
+      console.error('Credit creation failed, but subscription and payment were successful');
+      // Don't throw error here as subscription is already created
+    }
+
+    showCustomDialog("Payment Successful! Your subscription has been activated and credits have been added to your account.", 'success');
+    setTimeout(() => navigate('/mywork'), 2000);
+    
+  } catch (err) {
+    console.error('Error in subscription process:', err);
+    showCustomDialog(`Error: ${err.message}. Please contact support if payment was deducted.`);
+  }
+};
 
   // Billing Information Card Component (for saved billing info)
   const BillingInfoCard = () => (

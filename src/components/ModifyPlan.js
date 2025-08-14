@@ -761,12 +761,7 @@ const ModifySubscriptionPage = () => {
                               Advanced Analytics
                             </span>
                           </li>
-                          <li className="flex items-center group">
-                            <Check className="w-4 h-4 text-green-500 mr-3 flex-shrink-0 transition-transform duration-300 group-hover:scale-125" />
-                            <span className="text-gray-700">
-                              API Access
-                            </span>
-                          </li>
+                         
                         </ul>
                       </div>
 

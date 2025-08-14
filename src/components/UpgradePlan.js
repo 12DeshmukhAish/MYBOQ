@@ -402,7 +402,7 @@ const UpgradePlanPage = () => {
         <div className="text-center mb-12 animate-fade-in">
           
           <button
-                    onClick={() => navigate('/credit')}
+                    onClick={() => navigate('/history')}
                       className="flex items-center gap-2 text-orange/90 hover:text-orange mb-4 transition-colors"
                     >
                       <ArrowLeft className="w-5 h-5" />
@@ -625,12 +625,7 @@ const UpgradePlanPage = () => {
                             Advanced Analytics
                           </span>
                         </li>
-                        <li className="flex items-center group">
-                          <Check className="w-4 h-4 text-green-500 mr-3 flex-shrink-0 transition-transform duration-300 group-hover:scale-125" />
-                          <span className="text-gray-700">
-                            API Access
-                          </span>
-                        </li>
+                        
                         {planHierarchy[plan.planName?.toLowerCase()] >= 3 && (
                           <>
                             <li className="flex items-center group">
