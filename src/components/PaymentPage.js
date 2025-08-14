@@ -13,9 +13,6 @@ import {
   Mail,
   ChevronDown,
   Lock,
-  Smartphone,
-  Banknote,
-  Wallet,
   X,
   AlertCircle,
   Save,
@@ -29,7 +26,6 @@ const PaymentPage = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [subscriptionData, setSubscriptionData] = useState(null);
-  const [currentStep, setCurrentStep] = useState(1); // 1: Billing, 2: Payment
   const [isEditingBilling, setIsEditingBilling] = useState(false);
   const [billingInfo, setBillingInfo] = useState({
     firstName: '',
@@ -42,11 +38,10 @@ const PaymentPage = () => {
     zipCode: '',
     country: 'India'
   });
-  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('card');
   const [billingInfoSaved, setBillingInfoSaved] = useState(false);
   const [showDialog, setShowDialog] = useState(false);
   const [dialogMessage, setDialogMessage] = useState('');
-  const [dialogType, setDialogType] = useState('error'); // 'error' or 'success'
+  const [dialogType, setDialogType] = useState('error');
   const [savingBilling, setSavingBilling] = useState(false);
 
   // Indian states for dropdown
@@ -192,26 +187,24 @@ const PaymentPage = () => {
 
     setSavingBilling(true);
     
-    // Simulate saving process
+    // Simulate saving process and then directly proceed to payment
     setTimeout(() => {
       setBillingInfoSaved(true);
       setIsEditingBilling(false);
       setSavingBilling(false);
-      showCustomDialog('Billing information saved successfully! You can now proceed to payment.', 'success');
+      showCustomDialog('Billing information saved successfully! Proceeding to payment...', 'success');
+      
+      // Automatically proceed to payment after 2 seconds
+      setTimeout(() => {
+        setShowDialog(false);
+        processPayment();
+      }, 2000);
     }, 1500);
   };
 
   const handleEditBilling = () => {
     setIsEditingBilling(true);
     setBillingInfoSaved(false);
-  };
-
-  const handleContinueToPayment = () => {
-    if (!billingInfoSaved) {
-      showCustomDialog('Please save your billing information first before proceeding to payment.');
-      return;
-    }
-    setCurrentStep(2);
   };
 
   const getCurrentUserId = () => {
@@ -397,7 +390,7 @@ const PaymentPage = () => {
     }
   };
 
-  // Billing Information Card Component
+  // Billing Information Card Component (for saved billing info)
   const BillingInfoCard = () => (
     <div className="bg-white rounded-3xl shadow-xl p-8 border border-gray-100">
       <div className="flex items-center justify-between mb-6">
@@ -458,13 +451,12 @@ const PaymentPage = () => {
         </div>
       </div>
 
-      <div className="mt-8">
-        <button
-          onClick={handleContinueToPayment}
-          className="w-full bg-gradient-to-r from-orange-500 to-red-500 text-white py-4 px-6 rounded-xl font-semibold text-lg hover:from-orange-600 hover:to-red-600 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
-        >
-          Continue to Payment →
-        </button>
+      <div className="mt-8 text-center">
+        <p className="text-gray-600 mb-4">Ready to complete your purchase!</p>
+        <div className="flex items-center justify-center p-4 bg-green-50 rounded-xl border border-green-200">
+          <Shield className="w-5 h-5 text-green-600 mr-2" />
+          <span className="text-sm font-medium text-green-800">Your payment will be processed securely</span>
+        </div>
       </div>
     </div>
   );
@@ -640,7 +632,7 @@ const PaymentPage = () => {
         </div>
       </div>
 
-      {/* Save Button */}
+      {/* Save and Pay Button */}
       <div className="mt-10">
         <button
           onClick={handleSaveBillingInfo}
@@ -648,18 +640,18 @@ const PaymentPage = () => {
           className={`w-full py-4 px-6 rounded-xl font-semibold text-lg transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 flex items-center justify-center ${
             savingBilling 
               ? 'bg-orange-400 text-white cursor-not-allowed' 
-              : 'bg-orange-600 hover:bg-orange-700 text-white'
+              : 'bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white'
           }`}
         >
           {savingBilling ? (
             <>
               <Loader className="w-5 h-5 mr-2 animate-spin" />
-              Saving Information...
+              Processing Payment...
             </>
           ) : (
             <>
-              <Save className="w-5 h-5 mr-2" />
-              Save Billing Information
+              <Lock className="w-5 h-5 mr-2" />
+              Save & Pay ₹{subscriptionData?.pricing.finalPrice.toLocaleString()}
             </>
           )}
         </button>
@@ -701,161 +693,15 @@ const PaymentPage = () => {
           
           <div className="text-right">
             <h1 className="text-2xl font-bold text-gray-900">Secure Checkout</h1>
-            <p className="text-sm text-gray-600">Complete your purchase in 2 simple steps</p>
-          </div>
-        </div>
-
-        {/* Progress Steps */}
-        <div className="flex items-center justify-center mb-10">
-          <div className="flex items-center bg-white rounded-full px-8 py-4 shadow-lg border">
-            <div className={`flex items-center justify-center w-10 h-10 rounded-full transition-all ${billingInfoSaved ? 'bg-green-500 text-white shadow-lg' : currentStep >= 1 ? 'bg-orange-500 text-white shadow-lg' : 'bg-gray-200 text-gray-400'}`}>
-              {billingInfoSaved ? <Check className="w-5 h-5" /> : '1'}
-            </div>
-            <span className={`mx-4 text-sm font-semibold ${currentStep >= 1 ? 'text-orange-600' : 'text-gray-400'}`}>
-              Billing Details
-            </span>
-            <div className={`w-20 h-1 rounded-full mx-2 transition-all ${currentStep > 1 ? 'bg-orange-500' : 'bg-gray-200'}`}></div>
-            <div className={`flex items-center justify-center w-10 h-10 rounded-full transition-all ${currentStep >= 2 ? 'bg-orange-500 text-white shadow-lg' : 'bg-gray-200 text-gray-400'}`}>
-              2
-            </div>
-            <span className={`ml-4 text-sm font-semibold ${currentStep >= 2 ? 'text-orange-600' : 'text-gray-400'}`}>
-              Payment
-            </span>
+            <p className="text-sm text-gray-600">Complete your purchase securely</p>
           </div>
         </div>
 
         <div className="grid lg:grid-cols-3 gap-8">
           {/* Main Content */}
           <div className="lg:col-span-2">
-            {currentStep === 1 ? (
-              /* Billing Address Section */
-              billingInfoSaved && !isEditingBilling ? <BillingInfoCard /> : <BillingForm />
-            ) : (
-              /* Payment Methods */
-              <div className="bg-white rounded-3xl shadow-xl p-8 border border-gray-100">
-                <div className="flex items-center mb-6">
-                  <div className="flex items-center justify-center w-12 h-12 bg-gradient-to-r from-orange-500 to-red-500 text-white rounded-full mr-4 shadow-lg">
-                    <CreditCard className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h2 className="text-2xl font-bold text-gray-900">Choose Payment Method</h2>
-                    <p className="text-gray-600">Select your preferred payment option</p>
-                  </div>
-                </div>
-
-                {/* Payment Options */}
-                <div className="grid md:grid-cols-2 gap-4 mb-6">
-                  {/* Card Payment */}
-                 
-                    {/* <div className="flex items-center justify-between">
-                      <div className="flex items-center">
-                        <div className={`w-5 h-5 rounded-full border-2 mr-3 ${selectedPaymentMethod === 'card' ? 'border-orange-500 bg-orange-500' : 'border-gray-300'}`}>
-                          {selectedPaymentMethod === 'card' && <div className="w-3 h-3 bg-white rounded-full mx-auto mt-0.5"></div>}
-                        </div>
-                        <CreditCard className="w-5 h-5 text-gray-600 mr-2" />
-                        <span className="font-semibold text-gray-900">Credit/Debit Card</span>
-                      </div>
-                      <div className="flex items-center space-x-1 text-xs">
-                        <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded font-medium">VISA</span>
-                        <span className="px-2 py-1 bg-red-100 text-red-800 rounded font-medium">MC</span>
-                      </div>
-                    </div> */}
-                
-
-                  {/* UPI Payment */}
-                  {/* <div 
-                    className={`border-2 rounded-xl p-4 cursor-pointer transition-all hover:shadow-md ${selectedPaymentMethod === 'upi' ? 'border-orange-500 bg-orange-50 shadow-md' : 'border-gray-200 hover:border-orange-200'}`}
-                    onClick={() => setSelectedPaymentMethod('upi')}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center">
-                        <div className={`w-5 h-5 rounded-full border-2 mr-3 ${selectedPaymentMethod === 'upi' ? 'border-orange-500 bg-orange-500' : 'border-gray-300'}`}>
-                          {selectedPaymentMethod === 'upi' && <div className="w-3 h-3 bg-white rounded-full mx-auto mt-0.5"></div>}
-                        </div>
-                        <Smartphone className="w-5 h-5 text-gray-600 mr-2" />
-                        <span className="font-semibold text-gray-900">UPI Payment</span>
-                      </div>
-                      <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded font-medium">INSTANT</span>
-                    </div>
-                  </div> */}
-
-                  {/* Net Banking */}
-                  {/* <div 
-                    className={`border-2 rounded-xl p-4 cursor-pointer transition-all hover:shadow-md ${selectedPaymentMethod === 'netbanking' ? 'border-orange-500 bg-orange-50 shadow-md' : 'border-gray-200 hover:border-orange-200'}`}
-                    onClick={() => setSelectedPaymentMethod('netbanking')}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center">
-                        <div className={`w-5 h-5 rounded-full border-2 mr-3 ${selectedPaymentMethod === 'netbanking' ? 'border-orange-500 bg-orange-500' : 'border-gray-300'}`}>
-                          {selectedPaymentMethod === 'netbanking' && <div className="w-3 h-3 bg-white rounded-full mx-auto mt-0.5"></div>}
-                        </div>
-                        <Banknote className="w-5 h-5 text-gray-600 mr-2" />
-                        <span className="font-semibold text-gray-900">Net Banking</span>
-                      </div>
-                    </div>
-                  </div> */}
-
-                  {/* Wallet */}
-                  {/* <div 
-                    className={`border-2 rounded-xl p-4 cursor-pointer transition-all hover:shadow-md ${selectedPaymentMethod === 'wallet' ? 'border-orange-500 bg-orange-50 shadow-md' : 'border-gray-200 hover:border-orange-200'}`}
-                    onClick={() => setSelectedPaymentMethod('wallet')}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center">
-                        <div className={`w-5 h-5 rounded-full border-2 mr-3 ${selectedPaymentMethod === 'wallet' ? 'border-orange-500 bg-orange-500' : 'border-gray-300'}`}>
-                          {selectedPaymentMethod === 'wallet' && <div className="w-3 h-3 bg-white rounded-full mx-auto mt-0.5"></div>}
-                        </div>
-                        <Wallet className="w-5 h-5 text-gray-600 mr-2" />
-                        <span className="font-semibold text-gray-900">Digital Wallet</span>
-                      </div>
-                    </div>
-                  </div> */}
-                </div>
-
-                {/* Security Badge */}
-                <div className="flex items-center justify-center p-4 bg-green-50 rounded-xl border border-green-200 mb-6">
-                  <Shield className="w-5 h-5 text-green-600 mr-2" />
-                  <span className="text-sm font-medium text-green-800">256-bit SSL Encrypted Payment Gateway</span>
-                </div>
-
-                {/* Action Buttons */}
-                <div className="space-y-3">
-                  <button
-                    onClick={processPayment}
-                    disabled={loading}
-                    className="w-full bg-gradient-to-r from-orange-500 to-red-500 text-white py-4 px-6 rounded-xl font-semibold text-lg hover:from-orange-600 hover:to-red-600 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
-                  >
-                    {loading ? (
-                      <>
-                        <Loader className="w-5 h-5 animate-spin mr-2" />
-                        Processing Payment...
-                      </>
-                    ) : (
-                      <>
-                        <Lock className="w-5 h-5 mr-2" />
-                        Complete Payment - ₹{subscriptionData.pricing.finalPrice.toLocaleString()}
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    onClick={() => setCurrentStep(1)}
-                    className="w-full text-orange-600 hover:text-orange-700 font-medium py-3 px-6 rounded-xl border border-orange-200 hover:bg-orange-50 transition-all"
-                  >
-                    ← Back to Billing Details
-                  </button>
-                </div>
-
-                {/* Terms */}
-                <p className="text-xs text-gray-500 mt-6 text-center leading-relaxed">
-                  By completing your purchase, you agree to our{' '}
-                  <a href="/terms" className="text-orange-600 hover:underline font-medium">Terms of Service</a> and{' '}
-                  <a href="/privacy" className="text-orange-600 hover:underline font-medium">Privacy Policy</a>.
-                  <br />
-                  You can cancel recurring payments anytime from your dashboard.
-                </p>
-              </div>
-            )}
+            {/* Billing Address Section */}
+            {billingInfoSaved && !isEditingBilling ? <BillingInfoCard /> : <BillingForm />}
           </div>
 
           {/* Order Summary Sidebar */}

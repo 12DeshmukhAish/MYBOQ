@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { 
   Check, Star, Zap, Shield, Crown, Calendar, User, 
   ArrowLeft, Calculator, TrendingDown, Gift, Clock, Repeat, 
-  ChevronDown, Info, X, Loader, Plus, CreditCard
+  ChevronDown, Info, X, Loader, Plus, CreditCard, Minus,
+  Percent, Tag, Sparkles
 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '../config';
@@ -15,6 +16,10 @@ const PlanDetailsPage = () => {
   const [userData, setUserData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   
+  // Extra Credits State
+  const [extraCredits, setExtraCredits] = useState(0);
+  const [showExtraCreditsInput, setShowExtraCreditsInput] = useState(false);
+  
   // Coupon state
   const [showCouponInput, setShowCouponInput] = useState(false);
   const [couponCode, setCouponCode] = useState('');
@@ -23,8 +28,53 @@ const PlanDetailsPage = () => {
   const [couponLoading, setCouponLoading] = useState(false);
   const [discount, setDiscount] = useState(0);
   
+  // Festive Season Coupon State
+  const [showFestiveCoupons, setShowFestiveCoupons] = useState(false);
+  const [festiveCoupons, setFestiveCoupons] = useState([]);
+  const [festiveLoading, setFestiveLoading] = useState(false);
+  
   // Get plan data from navigation state
   const { plan, credits, pricing, autoRenewal: defaultAutoRenewal } = location.state || {};
+
+  // Festive season coupons (mock data - replace with API call)
+  const mockFestiveCoupons = [
+    {
+      id: 1,
+      code: 'DIWALI2024',
+      title: 'Diwali Special',
+      description: '25% off on all plans',
+      discount: 25,
+      discountType: 'percentage',
+      minAmount: 500,
+      maxDiscount: 2000,
+      validUntil: '2024-11-15',
+      emoji: '🪔'
+    },
+    {
+      id: 2,
+      code: 'FESTIVE50',
+      title: 'Festival Bonanza',
+      description: 'Flat ₹500 off',
+      discount: 500,
+      discountType: 'fixed',
+      minAmount: 1000,
+      maxDiscount: 500,
+      validUntil: '2024-12-31',
+      emoji: '🎉'
+    },
+    {
+      id: 3,
+      code: 'NEWYEAR2025',
+      title: 'New Year Offer',
+      description: '30% off + bonus credits',
+      discount: 30,
+      discountType: 'percentage',
+      minAmount: 800,
+      maxDiscount: 3000,
+      validUntil: '2025-01-31',
+      emoji: '✨'
+    }
+  ];
 
   useEffect(() => {
     if (defaultAutoRenewal !== undefined) {
@@ -32,8 +82,35 @@ const PlanDetailsPage = () => {
     }
   }, [defaultAutoRenewal]);
 
+  // Calculate totals
+  const calculateTotals = () => {
+    const basePlanPrice = plan.totalPrice;
+    const extraCreditsCost = extraCredits * (plan.extraCreditPrice || 0);
+    const subtotal = basePlanPrice + extraCreditsCost;
+    const discountAmount = appliedCoupon 
+      ? appliedCoupon.discountType === 'percentage' 
+        ? Math.min((subtotal * appliedCoupon.discount) / 100, appliedCoupon.maxDiscount || subtotal)
+        : appliedCoupon.discount
+      : discount;
+    
+    const discountedSubtotal = subtotal - discountAmount;
+    const gstAmount = (discountedSubtotal * 18) / 100;
+    const finalTotal = discountedSubtotal + gstAmount;
+    
+    return {
+      basePlanPrice,
+      extraCreditsCost,
+      subtotal,
+      discountAmount,
+      discountedSubtotal,
+      gstAmount,
+      finalTotal
+    };
+  };
+
+  const totals = calculateTotals();
   
-    // Fetch user data with enhanced API calls
+  // Fetch user data with enhanced API calls
   useEffect(() => {
     const fetchUserData = async () => {
       try {
@@ -167,7 +244,31 @@ const PlanDetailsPage = () => {
 
     fetchUserData();
   }, []);
-// Redirect if no plan data
+
+  // Load festive coupons
+  useEffect(() => {
+    const loadFestiveCoupons = async () => {
+      setFestiveLoading(true);
+      try {
+        // Replace with actual API call
+        // const response = await fetch(`${API_BASE_URL}/api/coupons/festive`);
+        // const data = await response.json();
+        // setFestiveCoupons(data);
+        
+        // For now, using mock data
+        setFestiveCoupons(mockFestiveCoupons);
+      } catch (error) {
+        console.error('Error loading festive coupons:', error);
+        setFestiveCoupons(mockFestiveCoupons);
+      } finally {
+        setFestiveLoading(false);
+      }
+    };
+
+    loadFestiveCoupons();
+  }, []);
+
+  // Redirect if no plan data
   if (!plan) {
     navigate('/subscription');
     return null;
@@ -208,13 +309,42 @@ const PlanDetailsPage = () => {
     }
   };
 
+  // Extra Credits Handlers
+  const handleExtraCreditsChange = (value) => {
+    const numValue = Math.max(0, parseInt(value) || 0);
+    setExtraCredits(numValue);
+  };
+
+  const incrementExtraCredits = () => {
+    setExtraCredits(prev => prev + 1);
+  };
+
+  const decrementExtraCredits = () => {
+    setExtraCredits(prev => Math.max(0, prev - 1));
+  };
 
   // Coupon validation function
-  const validateCoupon = async (code) => {
+  const validateCoupon = async (code, isFestive = false) => {
     setCouponLoading(true);
     setCouponError('');
     
     try {
+      if (isFestive) {
+        // Handle festive coupon validation
+        const festiveCoupon = festiveCoupons.find(c => c.code === code);
+        if (festiveCoupon && totals.subtotal >= festiveCoupon.minAmount) {
+          setAppliedCoupon(festiveCoupon);
+          setShowCouponInput(false);
+          setShowFestiveCoupons(false);
+          setCouponError('');
+          setCouponCode(code);
+          return;
+        } else {
+          setCouponError(festiveCoupon ? `Minimum order amount ₹${festiveCoupon.minAmount} required` : 'Invalid coupon');
+          return;
+        }
+      }
+
       const jwtToken = localStorage.getItem('authToken') || 
                        localStorage.getItem('token') || 
                        localStorage.getItem('accessToken');
@@ -230,7 +360,7 @@ const PlanDetailsPage = () => {
           couponCode: code,
           planId: plan.id,
           userId: currentUserId,
-          planPrice: plan.totalPrice
+          planPrice: totals.subtotal
         })
       });
 
@@ -265,6 +395,11 @@ const PlanDetailsPage = () => {
     }
   };
 
+  // Apply festive coupon handler
+  const handleApplyFestiveCoupon = (coupon) => {
+    validateCoupon(coupon.code, true);
+  };
+
   // Remove coupon handler
   const handleRemoveCoupon = () => {
     setAppliedCoupon(null);
@@ -296,8 +431,13 @@ const PlanDetailsPage = () => {
         pricing: pricing,
         autoRenewal: autoRenewal,
         appliedCoupon: appliedCoupon,
-        discount: discount,
-        finalPrice: plan.totalPrice - discount
+        extraCredits: extraCredits,
+        extraCreditsCost: totals.extraCreditsCost,
+        discount: totals.discountAmount,
+        subtotal: totals.subtotal,
+        gstAmount: totals.gstAmount,
+        finalPrice: totals.finalTotal,
+        totalCredits: plan.totalCredits + extraCredits
       }
     });
   };
@@ -316,11 +456,10 @@ const PlanDetailsPage = () => {
   };
 
   const yearlySavings = calculateYearlySavings();
-  const finalPrice = plan.totalPrice - discount;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-orange-50 overflow-x-hidden">
-      {/* Reduced Header Height */}
+      {/* Header */}
       <div className="bg-gradient-to-r from-orange-500 to-red-500 text-white py-8">
         <div className="container mx-auto px-4">
           <button
@@ -336,10 +475,10 @@ const PlanDetailsPage = () => {
         </div>
       </div>
 
-      {/* Main Content with Scroll Handling */}
+      {/* Main Content */}
       <div className="container mx-auto px-4 py-8 max-w-7xl">
         <div className="grid lg:grid-cols-3 gap-8">
-          {/* Left Side - Plan Details (2/3 width) */}
+          {/* Left Side - Plan Details */}
           <div className="lg:col-span-2 space-y-6">
             {/* Plan Card */}
             <div className="bg-white rounded-xl shadow-lg overflow-hidden">
@@ -358,9 +497,8 @@ const PlanDetailsPage = () => {
                 </div>
               </div>
 
-              {/* Period Selection */}
+              {/* Plan Details */}
               <div className="p-6 border-b">
-                {/* Pricing */}
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mt-6 gap-4">
                   <div className="flex items-baseline gap-2">
                     <span className="text-3xl font-bold text-gray-900">
@@ -382,6 +520,76 @@ const PlanDetailsPage = () => {
                   Renews at ₹{(plan.totalPrice * 1.2).toLocaleString()}/mo for a year. Cancel anytime.
                 </p>
               </div>
+
+              {/* Extra Credits Section */}
+              {plan.extraCreditPrice && plan.extraCreditPrice > 0 && (
+                <div className="p-6 border-b bg-blue-50">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Extra Credits</h3>
+                  
+                  {!showExtraCreditsInput ? (
+                    <button
+                      onClick={() => setShowExtraCreditsInput(true)}
+                      className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Add Extra Credits
+                    </button>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="flex items-center gap-3">
+                        <label className="text-sm font-medium text-gray-700 min-w-0">
+                          Number of Credits:
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={decrementExtraCredits}
+                            className="p-2 bg-gray-200 hover:bg-gray-300 rounded-lg transition-colors"
+                            disabled={extraCredits === 0}
+                          >
+                            <Minus className="w-4 h-4" />
+                          </button>
+                          <input
+                            type="number"
+                            min="0"
+                            value={extraCredits}
+                            onChange={(e) => handleExtraCreditsChange(e.target.value)}
+                            className="w-20 px-3 py-2 border border-gray-300 rounded-lg text-center focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                          />
+                          <button
+                            onClick={incrementExtraCredits}
+                            className="p-2 bg-gray-200 hover:bg-gray-300 rounded-lg transition-colors"
+                          >
+                            <Plus className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                      
+                      <div className="bg-white border border-blue-200 rounded-lg p-4">
+                        <div className="flex justify-between items-center mb-2">
+                          <span className="text-sm text-gray-600">Price per credit:</span>
+                          <span className="font-semibold">₹{plan.extraCreditPrice}</span>
+                        </div>
+                        {extraCredits > 0 && (
+                          <div className="flex justify-between items-center">
+                            <span className="text-sm text-gray-600">{extraCredits} credits:</span>
+                            <span className="font-bold text-blue-600">₹{totals.extraCreditsCost.toLocaleString()}</span>
+                          </div>
+                        )}
+                      </div>
+                      
+                      <button
+                        onClick={() => {
+                          setShowExtraCreditsInput(false);
+                          setExtraCredits(0);
+                        }}
+                        className="text-gray-500 hover:text-gray-700 text-sm"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Free Benefits */}
               {plan.planExtraCredit > 0 && (
@@ -407,9 +615,12 @@ const PlanDetailsPage = () => {
                 <div className="flex items-start gap-3">
                   <Check className="w-5 h-5 text-green-500 mt-0.5 flex-shrink-0" />
                   <div>
-                    <div className="font-medium text-gray-900">{plan.totalCredits} Total Credits</div>
+                    <div className="font-medium text-gray-900">
+                      {plan.totalCredits + extraCredits} Total Credits
+                    </div>
                     <div className="text-sm text-gray-600">
                       {plan.baseCredits} base + {plan.planExtraCredit} bonus
+                      {extraCredits > 0 && ` + ${extraCredits} extra`}
                     </div>
                   </div>
                 </div>
@@ -441,44 +652,9 @@ const PlanDetailsPage = () => {
                 </div>
               </div>
             </div>
-
-            {/* Extra Credit Pricing Information */}
-            {plan.extraCreditPrice && plan.extraCreditPrice > 0 && (
-              <div className="bg-white rounded-xl shadow-lg p-6">
-                <h3 className="text-xl font-bold text-gray-900 mb-6">Additional Credit Information</h3>
-                
-                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                  <div className="flex items-start gap-3">
-                    <Plus className="w-5 h-5 text-blue-600 mt-0.5 flex-shrink-0" />
-                    <div className="flex-1">
-                      <div className="font-semibold text-blue-900 mb-2">Need More Credits?</div>
-                      <div className="space-y-2">
-                        <div className="flex justify-between items-center">
-                          <span className="text-blue-700">Extra Credit Price:</span>
-                          <span className="font-bold text-blue-900">₹{plan.extraCreditPrice}/credit</span>
-                        </div>
-                        <div className="text-sm text-blue-600">
-                          You can purchase additional credits at any time for ₹{plan.extraCreditPrice} per credit.
-                        </div>
-                        {plan.totalCredits > 0 && (
-                          <div className="text-xs text-blue-500 mt-2">
-                            <strong>Your current plan:</strong> ₹{costPerCredit.toFixed(2)} per credit 
-                            {costPerCredit < plan.extraCreditPrice && (
-                              <span className="text-green-600 ml-2">
-                                (Save ₹{(plan.extraCreditPrice - costPerCredit).toFixed(2)} per credit!)
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
 
-          {/* Right Side - Order Summary (1/3 width) */}
+          {/* Right Side - Order Summary */}
           <div className="lg:col-span-1">
             <div className="bg-white rounded-xl shadow-lg p-6 sticky top-4">
               <h3 className="text-xl font-bold text-gray-900 mb-6">Order Summary</h3>
@@ -486,45 +662,22 @@ const PlanDetailsPage = () => {
               {/* Plan Summary */}
               <div className="space-y-4 mb-6">
                 <div className="flex justify-between">
-                  <span className="text-gray-700">{plan.planName}</span>
-                  <span className="line-through text-gray-400">₹{(plan.totalPrice * 1.2).toLocaleString()}</span>
-                </div>
-                
-                <div className="flex justify-between">
-                  <span className="text-gray-700">{plan.planDuration || 'One-time'} plan</span>
+                  <span className="text-gray-700">{plan.planName} Plan</span>
                   <span className="font-semibold">₹{plan.totalPrice.toLocaleString()}</span>
                 </div>
                 
-                {/* Base Credits */}
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-600">{plan.baseCredits} base credits</span>
-                  <span className="text-gray-600">₹{plan.basePrice.toLocaleString()}</span>
-                </div>
-                
                 {/* Extra Credits */}
-                {plan.planExtraCredit > 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-600">{plan.planExtraCredit} bonus credits</span>
-                    <span className="text-green-600">FREE</span>
+                {extraCredits > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-700">{extraCredits} Extra Credits</span>
+                    <span className="font-semibold">₹{totals.extraCreditsCost.toLocaleString()}</span>
                   </div>
                 )}
                 
-                {/* Extra Credit Price Information */}
-                {plan.extraCreditPrice && plan.extraCreditPrice > 0 && (
-                  <div className="bg-orange-50 border border-orange-200 rounded-lg p-3 my-3">
-                    <div className="flex items-center gap-2 mb-2">
-                      <CreditCard className="w-4 h-4 text-orange-600" />
-                      <span className="text-sm font-medium text-orange-900">Extra Credits</span>
-                    </div>
-                    <div className="text-xs text-orange-700">
-                      Additional credits: ₹{plan.extraCreditPrice} each
-                    </div>
-                  </div>
-                )}
-                
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-600">Credit cost optimization</span>
-                  <span className="text-green-600">₹0.00</span>
+                {/* Subtotal */}
+                <div className="flex justify-between font-semibold text-lg border-t pt-2">
+                  <span>Subtotal</span>
+                  <span>₹{totals.subtotal.toLocaleString()}</span>
                 </div>
 
                 {/* Applied Coupon Display */}
@@ -534,7 +687,7 @@ const PlanDetailsPage = () => {
                       <div className="flex items-center gap-2">
                         <Gift className="w-4 h-4 text-green-600" />
                         <span className="text-sm font-medium text-green-900">
-                          Coupon: {appliedCoupon.code}
+                          {appliedCoupon.code}
                         </span>
                       </div>
                       <button
@@ -547,14 +700,29 @@ const PlanDetailsPage = () => {
                     <div className="flex justify-between mt-2">
                       <span className="text-sm text-green-700">Discount</span>
                       <span className="text-sm font-semibold text-green-700">
-                        -₹{discount.toLocaleString()}
+                        -₹{totals.discountAmount.toLocaleString()}
                       </span>
                     </div>
                   </div>
                 )}
+
+                {/* GST */}
+                <div className="flex justify-between items-center">
+                  <div className="flex items-center gap-2">
+                    <span className="text-gray-700">GST (18%)</span>
+                    <Info className="w-4 h-4 text-gray-400" />
+                  </div>
+                  <span className="font-semibold">₹{totals.gstAmount.toLocaleString()}</span>
+                </div>
+
+                {/* Final Total */}
+                <div className="flex justify-between items-center text-xl font-bold text-orange-600 border-t pt-4">
+                  <span>Total Amount</span>
+                  <span>₹{totals.finalTotal.toLocaleString()}</span>
+                </div>
               </div>
 
-              {/* User Info with Full Name */}
+              {/* User Info */}
               <div className="border-t pt-4 mb-6">
                 <div className="flex items-center gap-2 mb-2">
                   <User className="w-4 h-4 text-gray-400" />
@@ -592,36 +760,9 @@ const PlanDetailsPage = () => {
                 </div>
               )}
 
-              {/* Taxes */}
-              <div className="border-t pt-4 mb-6">
-                <div className="flex justify-between items-center">
-                  <span className="text-gray-700">Taxes</span>
-                  <span className="text-gray-500">–</span>
-                </div>
-                <p className="text-xs text-gray-500 mt-1">
-                  Calculated after you provide your billing address
-                </p>
-              </div>
-
-              {/* Total */}
-              <div className="border-t pt-4 mb-6">
-                <div className="flex justify-between items-center">
-                  <span className="text-lg font-semibold text-gray-900">Subtotal</span>
-                  <div className="text-right">
-                    {discount > 0 && (
-                      <div className="line-through text-gray-400 text-sm">
-                        ₹{plan.totalPrice.toLocaleString()}
-                      </div>
-                    )}
-                    <div className="text-xl font-bold text-gray-900">
-                      ₹{finalPrice.toLocaleString()}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
               {/* Enhanced Coupon Section */}
-              <div className="mb-6">
+              <div className="mb-6 space-y-4">
+                {/* Regular Coupon Input */}
                 {!showCouponInput && !appliedCoupon ? (
                   <button 
                     onClick={() => setShowCouponInput(true)}
@@ -670,6 +811,70 @@ const PlanDetailsPage = () => {
                     </button>
                   </div>
                 ) : null}
+
+                {/* Festive Season Coupons */}
+                {!appliedCoupon && (
+                  <div className="border-t pt-4">
+                    <button
+                      onClick={() => setShowFestiveCoupons(!showFestiveCoupons)}
+                      className="flex items-center gap-2 text-purple-600 hover:text-purple-700 text-sm font-medium w-full justify-between"
+                    >
+                      <div className="flex items-center gap-2">
+                        <Sparkles className="w-4 h-4" />
+                        Festive Season Offers
+                      </div>
+                      <ChevronDown className={`w-4 h-4 transition-transform ${showFestiveCoupons ? 'rotate-180' : ''}`} />
+                    </button>
+
+                    {showFestiveCoupons && (
+                      <div className="mt-3 space-y-2 max-h-64 overflow-y-auto">
+                        {festiveLoading ? (
+                          <div className="flex items-center justify-center py-4">
+                            <Loader className="w-6 h-6 animate-spin text-purple-600" />
+                          </div>
+                        ) : (
+                          festiveCoupons.map((coupon) => (
+                            <div
+                              key={coupon.id}
+                              className="bg-gradient-to-r from-purple-50 to-pink-50 border border-purple-200 rounded-lg p-3 hover:shadow-md transition-shadow cursor-pointer"
+                              onClick={() => handleApplyFestiveCoupon(coupon)}
+                            >
+                              <div className="flex items-start justify-between">
+                                <div className="flex-1">
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <span className="text-lg">{coupon.emoji}</span>
+                                    <span className="font-semibold text-purple-900 text-sm">
+                                      {coupon.title}
+                                    </span>
+                                  </div>
+                                  <p className="text-xs text-purple-700 mb-2">
+                                    {coupon.description}
+                                  </p>
+                                  <div className="flex items-center justify-between text-xs">
+                                    <span className="font-mono bg-purple-200 text-purple-800 px-2 py-1 rounded">
+                                      {coupon.code}
+                                    </span>
+                                    <span className="text-purple-600">
+                                      Valid till {new Date(coupon.validUntil).toLocaleDateString()}
+                                    </span>
+                                  </div>
+                                  {totals.subtotal < coupon.minAmount && (
+                                    <p className="text-xs text-red-600 mt-1">
+                                      Min. order: ₹{coupon.minAmount}
+                                    </p>
+                                  )}
+                                </div>
+                                <div className="ml-2">
+                                  <Tag className="w-4 h-4 text-purple-600" />
+                                </div>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Continue Button */}
@@ -677,7 +882,7 @@ const PlanDetailsPage = () => {
                 onClick={handleProceedToPayment}
                 className="w-full py-4 bg-gradient-to-r from-orange-500 to-red-500 text-white rounded-lg font-bold text-lg hover:from-orange-600 hover:to-red-600 transition-all duration-300 transform hover:scale-[1.02] shadow-lg hover:shadow-xl"
               >
-                Continue
+                Continue to Payment
               </button>
 
               {/* Trust Indicators */}
@@ -690,6 +895,14 @@ const PlanDetailsPage = () => {
                   <div className="flex items-center gap-1">
                     <Check className="w-4 h-4" />
                     <span>Money Back Guarantee</span>
+                  </div>
+                </div>
+                
+                {/* GST Information */}
+                <div className="mt-4 p-3 bg-gray-50 rounded-lg">
+                  <div className="flex items-center justify-center gap-2 text-xs text-gray-600">
+                    <Percent className="w-3 h-3" />
+                    <span>GST included as per Indian tax regulations</span>
                   </div>
                 </div>
               </div>

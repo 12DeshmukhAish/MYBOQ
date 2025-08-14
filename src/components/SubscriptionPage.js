@@ -534,7 +534,37 @@ const SubscriptionPage = () => {
                               /{plan.planDuration === 'monthly' ? 'mo' : 'yr'}
                             </span>
                           </div>
-                          
+                          {plan.planDuration === 'monthly' && (
+  <div className="relative mb-3">
+    <div className="bg-gradient-to-r from-slate-50 via-blue-50 to-indigo-50 border border-slate-200 rounded-xl px-4 py-3 mx-auto inline-block shadow-sm hover:shadow-lg transition-all duration-300 transform hover:scale-[1.02] group">
+      <div className="flex items-center justify-center gap-3">
+        <div className="flex items-center">
+          <Calculator className="w-4 h-4 text-slate-600 mr-2 group-hover:text-blue-600 transition-colors duration-300" />
+          <span className="text-xs text-slate-600 font-semibold uppercase tracking-wide">
+            Annual Cost:
+          </span>
+        </div>
+        <span className="text-base font-bold text-slate-900 group-hover:text-blue-900 transition-colors duration-300">
+          ₹{(plan.totalPrice * 12).toLocaleString()}
+        </span>
+        {/* <div className="bg-blue-100 text-blue-700 text-xs px-3 py-1 rounded-full font-semibold border border-blue-200">
+          12 months
+        </div> */}
+      </div>
+      
+      <div className="flex items-center justify-center mt-2 pt-2 border-t border-slate-100">
+        <TrendingDown className="w-3 h-3 text-emerald-500 mr-1.5 group-hover:animate-bounce" />
+        <span className="text-xs text-slate-600 font-medium group-hover:text-emerald-600 transition-colors duration-300">
+          Switch to yearly plan for better value
+        </span>
+      </div>
+    </div>
+    
+    {/* Subtle decorative elements */}
+    <div className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 bg-blue-400 rounded-full opacity-40 group-hover:opacity-70 transition-opacity duration-300"></div>
+    <div className="absolute -bottom-0.5 -left-0.5 w-1.5 h-1.5 bg-indigo-400 rounded-full opacity-40 group-hover:opacity-70 transition-opacity duration-300"></div>
+  </div>
+)}
                           <div className="text-sm text-gray-600 mb-2">
                             ₹{costPerCredit.toFixed(2)} per credit
                           </div>
@@ -581,12 +611,7 @@ const SubscriptionPage = () => {
                                 Advanced Analytics
                               </span>
                             </li>
-                            <li className="flex items-center group">
-                              <Check className="w-4 h-4 text-green-500 mr-3 flex-shrink-0 transition-transform duration-300 group-hover:scale-125" />
-                              <span className="text-gray-700">
-                                API Access
-                              </span>
-                            </li>
+                           
                           </ul>
                         </div>
 
