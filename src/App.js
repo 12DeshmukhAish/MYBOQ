@@ -40,6 +40,8 @@ import PlanDetailsPage from "./components/PlanDetails";
 import CreditPage from "./components/Credit";
 import UpgradePlanPage from "./components/UpgradePlan";
 import ModifySubscriptionPage from "./components/ModifyPlan";
+import BuyExtraCreditsPage from "./components/ExtraCredit";
+import RenewPlanPage from "./components/RenewPlan";
 
 // Authentication Helper Functions
 const isUserAuthenticated = () => {
@@ -559,6 +561,16 @@ function App() {
                     </ProtectedRoute>
                   }
                 />
+                  <Route 
+                  path="/renew-plan" 
+                  element={
+                    <ProtectedRoute>
+                      <SimpleLayout>
+                        <RenewPlanPage />
+                      </SimpleLayout>
+                    </ProtectedRoute>
+                  }
+                />
                 <Route 
                   path="/subscription" 
                   element={
@@ -579,7 +591,16 @@ function App() {
                     </ProtectedRoute>
                   }
                 />
-
+ <Route 
+                  path="/buy-extra-credits" 
+                  element={
+                    <ProtectedRoute>
+                      <SimpleLayout>
+                        <BuyExtraCreditsPage />
+                      </SimpleLayout>
+                    </ProtectedRoute>
+                  }
+                />
                 {/* Default route - redirect based on authentication */}
                 <Route 
                   path="/" 

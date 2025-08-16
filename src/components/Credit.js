@@ -82,7 +82,7 @@ const [showPaymentModal, setShowPaymentModal] = useState(false);
            localStorage.getItem('authToken') || 
            localStorage.getItem('token');
   };
-const fetchUserSubscription = async () => {
+ const fetchUserSubscription = async () => {
   try {
     const token = getAuthToken();
     const userId = getCurrentUserId();
@@ -113,7 +113,7 @@ const fetchUserSubscription = async () => {
           sub.status && sub.status.toLowerCase() === 'active'
         ) || sortedSubscriptions[0];
 
-        // Get credit information for ALL subscriptions of this user
+        // Get credit information for ALL subscriptions of this user (same as buy extra credits page)
         let totalCreditsInfo = { 
           totalAvailableCredits: 0, 
           totalUsedCredits: 0, 
@@ -137,7 +137,7 @@ const fetchUserSubscription = async () => {
               : [];
             
             if (userCredits.length > 0) {
-              // Calculate total credits across all subscriptions
+              // Calculate total credits across all subscriptions (same as buy extra credits)
               totalCreditsInfo.totalAvailableCredits = userCredits.reduce((sum, credit) => sum + credit.availableCredits, 0);
               totalCreditsInfo.totalUsedCredits = userCredits.reduce((sum, credit) => sum + credit.usedCredits, 0);
               totalCreditsInfo.totalRemainingCredits = totalCreditsInfo.totalAvailableCredits - totalCreditsInfo.totalUsedCredits;
@@ -148,12 +148,13 @@ const fetchUserSubscription = async () => {
           console.error('Error fetching credit info:', creditError);
         }
 
+        // Create final subscription object with calculated credits (same pattern as buy extra credits)
         const transformedSubscription = {
           id: activeSubscription.id,
           planName: activeSubscription.planName || 'Subscription Plan',
           planType: 'Subscription',
           status: activeSubscription.status || 'Active',
-          // Use total credits across all subscriptions
+          // Use total credits across all subscriptions (same as buy extra credits page)
           totalCredits: totalCreditsInfo.totalAvailableCredits,
           usedCredits: totalCreditsInfo.totalUsedCredits,
           remainingCredits: totalCreditsInfo.totalRemainingCredits,
@@ -165,6 +166,7 @@ const fetchUserSubscription = async () => {
           currentPlan: activeSubscription
         };
 
+        // SINGLE STATE UPDATE - Only set state once with complete data (same as buy extra credits)
         setDashboardData(prev => ({
           ...prev,
           hasSubscription: true,
@@ -172,6 +174,7 @@ const fetchUserSubscription = async () => {
           allSubscriptions: subscriptionArray,
           allCredits: totalCreditsInfo.allCredits
         }));
+        
         return true;
       } else {
         console.log('No subscriptions found for user');
@@ -225,52 +228,12 @@ const navigateToBuyExtraCredits = () => {
       return;
     }
     
-    // For other plans, construct proper plan object for PlanDetailsPage
-    const planData = {
-      id: currentPlan?.id || currentSub?.id || Date.now(),
-      planName: planName || 'Current Plan',
-      planType: currentPlan?.planType || 'Subscription',
-      totalPrice: currentPlan?.price || currentSub?.monthlyPrice || 0, // Fixed: ensure totalPrice is never undefined
-      totalCredits: currentPlan?.baseCredits || currentSub?.totalCredits || 0,
-      baseCredits: currentPlan?.baseCredits || currentSub?.totalCredits || 0,
-      planExtraCredit: currentPlan?.bonusCredits || 0,
-      creditExpirationDays: currentPlan?.validityDays || 365,
-      creditRollover: currentPlan?.rollover || 0,
-      extraCreditPrice: currentPlan?.extraCreditPrice || 1,
-      planDuration: currentPlan?.duration || 'monthly'
-    };
-
-    // Validate essential fields before proceeding
-    if (!planData.totalPrice && planData.totalPrice !== 0) {
-      console.error('Unable to determine plan price, redirecting to subscription');
-      window.location.href = '/subscription';
-      return;
-    }
-
-    // Store data in localStorage with proper validation
-    const tempData = {
-      plan: planData,
-      credits: planData.baseCredits,
-      pricing: planData.totalPrice,
-      autoRenewal: currentPlan?.autoRenewal || false
-    };
-
-    // Validate the temp data before storing
-    if (!tempData.plan || tempData.plan.totalPrice === undefined || tempData.plan.totalPrice === null) {
-      console.error('Invalid plan data, cannot proceed');
-      alert('Unable to load plan details. Please try again or contact support.');
-      return;
-    }
-    
-    localStorage.setItem('tempPlanData', JSON.stringify(tempData));
-    
-    window.location.href = '/plandetails';
+    // For subscription plans, redirect to buy extra credits page
+    window.location.href = '/buy-extra-credits';
     
   } catch (error) {
     console.error('Error in navigateToBuyExtraCredits:', error);
-    alert('An error occurred while loading plan details. Redirecting to subscription page.');
-    // Fallback: redirect to subscription page
-    window.location.href = '/subscription';
+    alert('An error occurred while loading extra credits page. Please try again.');
   }
 };
 const fetchPaymentHistory = async () => {
@@ -365,7 +328,31 @@ const fetchPaymentHistory = async () => {
     setDashboardData(prev => ({ ...prev, paymentHistory: [] }));
   }
 };
+// Add this function to check if plan is Pay As You Go
+const isPayAsYouGoPlan = () => {
+  const planName = dashboardData.currentSubscription?.currentPlan?.planName || 
+                   dashboardData.currentSubscription?.planName || 
+                   '';
+  return planName && planName.toLowerCase().includes('pay as you go');
+};
 
+// Add this function to handle renew navigation
+const navigateToRenewPlan = () => {
+  try {
+    if (!dashboardData.currentSubscription) {
+      console.error('No current subscription found');
+      alert('Unable to find current subscription details');
+      return;
+    }
+
+    // For Pay As You Go plans, redirect to renew page
+    window.location.href = '/renew-plan';
+    
+  } catch (error) {
+    console.error('Error in navigateToRenewPlan:', error);
+    alert('An error occurred while loading renew page. Please try again.');
+  }
+};
   // Fetch credit history
   const fetchCreditHistory = async () => {
   try {
@@ -410,14 +397,7 @@ const fetchPaymentHistory = async () => {
 
       setDashboardData(prev => ({
         ...prev,
-        creditHistory: transformedCreditHistory,
-        // Also update current subscription with credit info if available
-        currentSubscription: prev.currentSubscription ? {
-          ...prev.currentSubscription,
-          totalCredits: transformedCreditHistory.length > 0 ? transformedCreditHistory[0].totalCredits : prev.currentSubscription.totalCredits,
-          usedCredits: transformedCreditHistory.length > 0 ? transformedCreditHistory[0].usedCredits : prev.currentSubscription.usedCredits,
-          remainingCredits: transformedCreditHistory.length > 0 ? transformedCreditHistory[0].balance : prev.currentSubscription.remainingCredits
-        } : prev.currentSubscription
+        creditHistory: transformedCreditHistory
       }));
     } else if (response.status === 404) {
       // No credit history is not an error
@@ -911,49 +891,72 @@ const canBuyExtraCredits = () => {
         </div>
 
         {/* Overview Tab */}
-        {activeTab === 'overview' && dashboardData.currentSubscription && (
-          <div className="space-y-6">
-            {/* Stats Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-             <div className="bg-white rounded-xl shadow-lg p-6">
-  <div className="flex items-center justify-between">
-    <div>
-      <p className="text-sm font-medium text-gray-500">Total Available Credits</p>
-      <p className="text-2xl font-bold text-gray-900">
-        {(dashboardData.currentSubscription.remainingCredits || 0).toLocaleString()}
-      </p>
-      <div className="flex items-center gap-4 mt-2">
-        <p className="text-sm text-gray-500">
-          Total: {(dashboardData.currentSubscription.totalCredits || 0).toLocaleString()}
-        </p>
-        <p className="text-sm text-gray-500">
-          Used: {(dashboardData.currentSubscription.usedCredits || 0).toLocaleString()}
-        </p>
-      </div>
-    </div>
-    <div className="bg-orange-100 p-3 rounded-full">
-      <Activity className="w-6 h-6 text-orange-600" />
-    </div>
-  </div>
-  
-  {/* Buy Extra Credits Button */}
-  <div className="mt-4 pt-4 border-t border-gray-200">
+       {activeTab === 'overview' && dashboardData.currentSubscription && (
+  <div className="space-y-6">
+    {/* Stats Cards */}
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="bg-white rounded-xl shadow-lg p-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm font-medium text-gray-500">Total Available Credits</p>
+            <p className="text-2xl font-bold text-gray-900">
+              {(dashboardData.currentSubscription.remainingCredits || 0).toLocaleString()}
+            </p>
+            <div className="flex items-center gap-4 mt-2">
+              <p className="text-sm text-gray-500">
+                Total: {(dashboardData.currentSubscription.totalCredits || 0).toLocaleString()}
+              </p>
+              <p className="text-sm text-gray-500">
+                Used: {(dashboardData.currentSubscription.usedCredits || 0).toLocaleString()}
+              </p>
+            </div>
+            {/* Show breakdown if multiple subscriptions */}
+            {dashboardData.currentSubscription.totalSubscriptions > 1 && (
+              <div className="mt-2 p-2 bg-blue-50 rounded-lg">
+                <p className="text-xs text-blue-700">
+                  <Info className="w-3 h-3 inline mr-1" />
+                  Credits from {dashboardData.currentSubscription.totalSubscriptions} subscription(s)
+                </p>
+              </div>
+            )}
+          </div>
+          <div className="bg-orange-100 p-3 rounded-full">
+            <Activity className="w-6 h-6 text-orange-600" />
+          </div>
+        </div>
+        
+      <div className="mt-4 pt-4 border-t border-gray-200">
+  {isPayAsYouGoPlan() ? (
+    // Pay As You Go: Only show Renew button
     <button
-  onClick={navigateToBuyExtraCredits}
-  className={`w-full px-4 py-2 rounded-lg font-medium transition-colors flex items-center justify-center gap-2 ${
-    (dashboardData.currentSubscription?.currentPlan?.planName || dashboardData.currentSubscription?.planName || '').toLowerCase().includes('pay as you go')
-      ? 'bg-blue-100 text-blue-700 hover:bg-blue-200'
-      : 'bg-orange-100 text-orange-700 hover:bg-orange-200'
-  }`}
->
-  <Plus className="w-4 h-4" />
-  {(dashboardData.currentSubscription?.currentPlan?.planName || dashboardData.currentSubscription?.planName || '').toLowerCase().includes('pay as you go')
-    ? 'Upgrade Plan'
-    : 'Buy Extra Credits'
-  }
-</button>
-  </div>
+      onClick={navigateToRenewPlan}
+      className="w-full px-4 py-2 rounded-lg font-medium transition-colors flex items-center justify-center gap-2 bg-green-100 text-green-700 hover:bg-green-200 border border-green-200"
+    >
+      <RefreshCw className="w-4 h-4" />
+      Renew Current Plan
+    </button>
+  ) : (
+    // Subscription Plans: Show both buttons
+    <div className="flex flex-col gap-2">
+      <button
+        onClick={navigateToBuyExtraCredits}
+        className="w-full px-4 py-2 rounded-lg font-medium transition-colors flex items-center justify-center gap-2 bg-orange-100 text-orange-700 hover:bg-orange-200 border border-orange-200"
+      >
+        <Plus className="w-4 h-4" />
+        Buy Extra Credits
+      </button>
+      <button
+        onClick={navigateToRenewPlan}
+        className="w-full px-4 py-2 rounded-lg font-medium transition-colors flex items-center justify-center gap-2 bg-green-100 text-green-700 hover:bg-green-200 border border-green-200"
+      >
+        <RefreshCw className="w-4 h-4" />
+        Renew Current Plan
+      </button>
+    </div>
+  )}
 </div>
+      </div>
+
 
               {/* <div className="bg-white rounded-xl shadow-lg p-6">
                 <div className="flex items-center justify-between">
@@ -995,52 +998,62 @@ const canBuyExtraCredits = () => {
               {/* <div className="bg-white rounded-xl shadow-lg p-6">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm font-medium text-gray-500">Monthly Spend</p>
-                    <p className="text-2xl font-bold text-gray-900">
-                      {formatCurrency(dashboardData.currentSubscription.monthlyPrice)}
-                    </p>
-                    <p className="text-sm text-gray-500">per month</p>
-                  </div>
+                    
+                    {/* <p className="text-sm text-gray-500">per month</p> */}
+                  {/* </div>
                   <div className="bg-purple-100 p-3 rounded-full">
                     <CreditCard className="w-6 h-6 text-purple-600" />
                   </div>
                 </div>
-              </div> */}
+              </div> */} 
             </div>
 
             {/* Credit Usage Chart */}
-          <div className="bg-white rounded-xl shadow-lg p-6">
-  <h3 className="text-lg font-semibold text-gray-900 mb-4">Credit Usage Overview</h3>
-  <div className="space-y-4">
-    <div className="flex items-center justify-between text-sm">
-      <span className="text-gray-600">Credits Used (All Plans)</span>
-      <span className="font-medium">
-        {(dashboardData.currentSubscription.usedCredits || 0).toLocaleString()} / {(dashboardData.currentSubscription.totalCredits || 0).toLocaleString()}
-      </span>
-    </div>
-    <div className="w-full bg-gray-200 rounded-full h-3">
-      <div 
-        className="bg-gradient-to-r from-orange-500 to-red-500 h-3 rounded-full transition-all duration-300"
-        style={{ width: `${creditUsagePercentage}%` }}
-      ></div>
-    </div>
-    <div className="flex justify-between text-sm text-gray-500">
-      <span>0</span>
-      <span>{Math.round(creditUsagePercentage)}% used</span>
-      <span>{(dashboardData.currentSubscription.totalCredits || 0).toLocaleString()}</span>
-    </div>
-    
-    {/* Additional info for multiple subscriptions */}
-    {dashboardData.allSubscriptions && dashboardData.allSubscriptions.length > 1 && (
-      <div className="mt-4 p-3 bg-blue-50 rounded-lg">
-        <p className="text-xs text-blue-700">
-          <Info className="w-3 h-3 inline mr-1" />
-          Credits from {dashboardData.allSubscriptions.length} subscription(s) combined
-        </p>
+         <div className="bg-white rounded-xl shadow-lg p-6">
+      <h3 className="text-lg font-semibold text-gray-900 mb-4">Credit Usage Overview</h3>
+      <div className="space-y-4">
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-gray-600">Credits Used (All Plans Combined)</span>
+          <span className="font-medium">
+            {(dashboardData.currentSubscription.usedCredits || 0).toLocaleString()} / {(dashboardData.currentSubscription.totalCredits || 0).toLocaleString()}
+          </span>
+        </div>
+        <div className="w-full bg-gray-200 rounded-full h-3">
+          <div 
+            className="bg-gradient-to-r from-orange-500 to-red-500 h-3 rounded-full transition-all duration-300"
+            style={{ 
+              width: `${dashboardData.currentSubscription.totalCredits > 0 ? 
+                (dashboardData.currentSubscription.usedCredits / dashboardData.currentSubscription.totalCredits) * 100 : 0}%` 
+            }}
+          ></div>
+        </div>
+        <div className="flex justify-between text-sm text-gray-500">
+          <span>0</span>
+          <span>
+            {dashboardData.currentSubscription.totalCredits > 0 ? 
+              Math.round((dashboardData.currentSubscription.usedCredits / dashboardData.currentSubscription.totalCredits) * 100) : 0}% used
+          </span>
+          <span>{(dashboardData.currentSubscription.totalCredits || 0).toLocaleString()}</span>
+        </div>
+        
+        {/* Additional info for multiple subscriptions */}
+        {dashboardData.currentSubscription.totalSubscriptions > 1 && (
+          <div className="mt-4 p-3 bg-blue-50 rounded-lg">
+            <p className="text-xs text-blue-700 mb-2">
+              <Info className="w-3 h-3 inline mr-1" />
+              Credits breakdown from {dashboardData.currentSubscription.totalSubscriptions} subscription(s):
+            </p>
+            {dashboardData.currentSubscription.creditBreakdown && 
+             dashboardData.currentSubscription.creditBreakdown.map((breakdown, index) => (
+              <div key={index} className="text-xs text-blue-600 flex justify-between">
+                <span>{breakdown.creditType}:</span>
+                <span>{breakdown.remaining.toLocaleString()} / {breakdown.available.toLocaleString()}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
-    )}
-  </div>
-</div>
+    </div>
             {/* Recent Activity */}
             <div className="bg-white rounded-xl shadow-lg p-6">
               <h3 className="text-lg font-semibold text-gray-900 mb-4">Recent Activity</h3>
@@ -1104,10 +1117,7 @@ const canBuyExtraCredits = () => {
                   </div>
                   
                   <div className="space-y-2">
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Monthly Price:</span>
-                      <span className="font-medium">{formatCurrency(dashboardData.currentSubscription.monthlyPrice)}</span>
-                    </div>
+                    
                     <div className="flex justify-between">
                       <span className="text-gray-600">Total Credits:</span>
                       <span className="font-medium">{(dashboardData.currentSubscription.totalCredits || 0).toLocaleString()}</span>
@@ -1149,40 +1159,54 @@ const canBuyExtraCredits = () => {
               </div>
 
               <div className="mt-6 pt-6 border-t border-gray-200">
-                <div className="flex flex-col sm:flex-row gap-4">
-                 <button 
-  onClick={navigateToBuyExtraCredits}
-  className={`px-6 py-2 rounded-lg font-medium transition-colors flex items-center gap-2 ${
-    (dashboardData.currentSubscription?.currentPlan?.planName || dashboardData.currentSubscription?.planName || '').toLowerCase().includes('pay as you go')
-      ? 'bg-blue-500 text-white hover:bg-blue-600'
-      : 'bg-green-500 text-white hover:bg-green-600'
-  }`}
->
-  <Plus className="w-4 h-4" />
-  {(dashboardData.currentSubscription?.currentPlan?.planName || dashboardData.currentSubscription?.planName || '').toLowerCase().includes('pay as you go')
-    ? 'Upgrade to Subscription Plan'
-    : 'Buy Extra Credits'
-  }
-</button>
-
+  <div className="flex flex-col sm:flex-row gap-4">
+    {isPayAsYouGoPlan() ? (
+      // Pay As You Go: Only show Renew button
+      <button 
+        onClick={navigateToRenewPlan}
+        className="bg-green-500 text-white px-6 py-2 rounded-lg hover:bg-green-600 transition-colors font-medium flex items-center gap-2"
+      >
+        <RefreshCw className="w-4 h-4" />
+        Renew Current Plan
+      </button>
+    ) : (
+      // Subscription Plans: Show both Buy Extra Credits and Renew buttons
+      <>
+        <button 
+          onClick={navigateToBuyExtraCredits}
+          className="bg-green-500 text-white px-6 py-2 rounded-lg hover:bg-green-600 transition-colors font-medium flex items-center gap-2"
+        >
+          <Plus className="w-4 h-4" />
+          Buy Extra Credits
+        </button>
+        <button 
+          onClick={navigateToRenewPlan}
+          className="bg-blue-500 text-white px-6 py-2 rounded-lg hover:bg-blue-600 transition-colors font-medium flex items-center gap-2"
+        >
+          <RefreshCw className="w-4 h-4" />
+          Renew Current Plan
+        </button>
+      </>
+    )}
     
-                  <button 
-                    onClick={navigateToUpgrade}
-                    className="bg-orange-500 text-white px-6 py-2 rounded-lg hover:bg-orange-600 transition-colors font-medium"
-                  >
-                    Upgrade Plan
-                  </button>
-                  <button 
-                    onClick={navigateToModify}
-                    className="bg-gray-100 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-200 transition-colors font-medium"
-                  >
-                    Modify Subscription
-                  </button>
-                  <button className="bg-red-100 text-red-600 px-6 py-2 rounded-lg hover:bg-red-200 transition-colors font-medium">
-                    Cancel Subscription
-                  </button>
-                </div>
-              </div>
+    <button 
+      onClick={navigateToUpgrade}
+      className="bg-orange-500 text-white px-6 py-2 rounded-lg hover:bg-orange-600 transition-colors font-medium"
+    >
+      Upgrade Plan
+    </button>
+    <button 
+      onClick={navigateToModify}
+      className="bg-gray-100 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-200 transition-colors font-medium"
+    >
+      Modify Subscription
+    </button>
+    <button className="bg-red-100 text-red-600 px-6 py-2 rounded-lg hover:bg-red-200 transition-colors font-medium">
+      Cancel Subscription
+    </button>
+  </div>
+</div>
+
             </div>
 
             {/* Credit History Section integrated here */}
@@ -1632,16 +1656,7 @@ const canBuyExtraCredits = () => {
             <Download className="w-4 h-4" />
             Download Receipt
           </button>
-          <button
-            onClick={() => {
-              navigator.clipboard.writeText(selectedPayment.transactionReference || `TXN-${selectedPayment.id}`);
-              alert('Transaction Reference copied to clipboard!');
-            }}
-            className="bg-gray-100 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-200 transition-colors font-medium flex items-center justify-center gap-2"
-          >
-            <AlertCircle className="w-4 h-4" />
-            Copy Transaction Reference
-          </button>
+        
           <button
             onClick={() => window.location.href = '/contact'}
             className="bg-blue-100 text-blue-700 px-6 py-2 rounded-lg hover:bg-blue-200 transition-colors font-medium flex items-center justify-center gap-2"
