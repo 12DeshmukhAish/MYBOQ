@@ -318,86 +318,69 @@ const handleAboutModalClose = () => {
   };
 
   // Fetch current subscription/plan
-  const fetchCurrentPlan = async () => {
-    setIsLoadingPlan(true);
-    try {
-      const uid = getCurrentUserId();
-      const token = localStorage.getItem('authToken') || localStorage.getItem('token');
+const fetchCurrentPlan = async () => {
+  setIsLoadingPlan(true);
+  try {
+    const uid = getCurrentUserId();
+    const token = localStorage.getItem('authToken') || localStorage.getItem('token');
+    
+    if (!uid || !token) {
+      setCurrentPlan('Free');
+      return;
+    }
+
+    const response = await fetch(`${API_BASE_URL}/api/user-subscriptions/searchByUsrId?userId=${uid}`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      }
+    });
+
+    if (response.ok) {
+      const subscriptionArray = await response.json();
       
-      if (!uid || !token) {
-        setCurrentPlan('Free Plan');
-        return;
-      }
+      if (Array.isArray(subscriptionArray) && subscriptionArray.length > 0) {
+        const activeSubscription = subscriptionArray.find(sub => 
+          sub.status && sub.status.toLowerCase() === 'active'
+        ) || subscriptionArray[subscriptionArray.length - 1];
 
-      // Try multiple endpoints for subscription/plan data
-      const endpointsToTry = [
-        `${API_BASE_URL}/api/subscriptions/user/${uid}`,
-        `${API_BASE_URL}/api/subscriptions/current/${uid}`,
-        `${API_BASE_URL}/api/user/${uid}/subscription`,
-        `${API_BASE_URL}/api/plans/user/${uid}`,
-        `${API_BASE_URL}/api/user/${uid}/plan`
-      ];
-
-      let planData = null;
-
-      for (const endpoint of endpointsToTry) {
-        try {
-          const response = await fetch(endpoint, {
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'Content-Type': 'application/json'
-            }
-          });
-
-          if (response.ok) {
-            const data = await response.json();
-            planData = data;
-            break;
+        if (activeSubscription) {
+          const planName = activeSubscription.planName || 'Basic';
+          const billingCycle = activeSubscription.billingCycle || 
+                              activeSubscription.subscriptionType || 
+                              activeSubscription.planType || 'Monthly';
+          
+          // Create compact display format
+          const compactPlan = planName.charAt(0).toUpperCase() + planName.slice(1).toLowerCase();
+          let compactCycle = '';
+          
+          if (billingCycle.toLowerCase().includes('month')) {
+            compactCycle = 'Monthly';
+          } else if (billingCycle.toLowerCase().includes('year') || billingCycle.toLowerCase().includes('annual')) {
+            compactCycle = 'Annual';
+          } else {
+            compactCycle = billingCycle.charAt(0).toUpperCase() + billingCycle.slice(1).toLowerCase();
           }
-        } catch (fetchError) {
-          console.log(`Endpoint ${endpoint} failed:`, fetchError);
-          continue;
-        }
-      }
-
-      if (planData) {
-        // Extract plan name from various possible response structures
-        let planName = '';
-        
-        if (Array.isArray(planData)) {
-          // If it's an array, get the first active subscription
-          const activeSubscription = planData.find(sub => 
-            sub.status === 'active' || sub.isActive || !sub.endDate || new Date(sub.endDate) > new Date()
-          );
-          planName = activeSubscription?.planName || activeSubscription?.plan?.name || activeSubscription?.subscriptionType;
+          
+          setCurrentPlan(`${compactPlan}, ${compactCycle}`);
         } else {
-          // If it's an object
-          planName = planData.planName || planData.plan?.name || planData.subscriptionType || planData.name;
-        }
-
-        // Format plan name
-        if (planName) {
-          setCurrentPlan(planName.charAt(0).toUpperCase() + planName.slice(1).toLowerCase() + ' Plan');
-        } else {
-          setCurrentPlan('Active Plan');
+          setCurrentPlan('Active');
         }
       } else {
-        // Fallback: check localStorage for cached plan data
-        const cachedPlan = localStorage.getItem('userPlan') || localStorage.getItem('currentPlan');
-        if (cachedPlan) {
-          setCurrentPlan(cachedPlan);
-        } else {
-          setCurrentPlan('Free Plan');
-        }
+        setCurrentPlan('Free');
       }
-
-    } catch (err) {
-      console.error('Failed to fetch current plan:', err);
-      setCurrentPlan('Free Plan');
-    } finally {
-      setIsLoadingPlan(false);
+    } else {
+      setCurrentPlan('Free');
     }
-  };
+
+  } catch (err) {
+    console.error('Failed to fetch current plan:', err);
+    setCurrentPlan('Free');
+  } finally {
+    setIsLoadingPlan(false);
+  }
+};
 
   // Get work order status function
   const getWorkOrderStatusQuick = async (workorderId, token) => {
@@ -775,11 +758,20 @@ const handleAboutModalClose = () => {
   }, []);
 
   // Fetch plan data when on credits page
-  useEffect(() => {
-    if (isCreditsPage) {
+ useEffect(() => {
+  if (isCreditsPage) {
+    fetchCurrentPlan();
+  }
+  
+  // Also fetch plan data on component mount for better UX
+  if (!currentPlan || currentPlan === '') {
+    const timer = setTimeout(() => {
       fetchCurrentPlan();
-    }
-  }, [isCreditsPage]);
+    }, 1000); // Small delay to ensure user data is loaded first
+    
+    return () => clearTimeout(timer);
+  }
+}, [isCreditsPage, userFullName]);
 
   // Close dropdowns when clicking outside
   useEffect(() => {
@@ -842,17 +834,38 @@ const handleAboutModalClose = () => {
 
   // Get plan color based on plan name
   const getPlanColor = (planName) => {
-    const lowerPlan = planName.toLowerCase();
-    if (lowerPlan.includes('premium') || lowerPlan.includes('pro')) {
-      return 'text-yellow-600 bg-yellow-50 border-yellow-200';
-    } else if (lowerPlan.includes('basic') || lowerPlan.includes('standard')) {
-      return 'text-blue-600 bg-blue-50 border-blue-200';
-    } else if (lowerPlan.includes('free')) {
-      return 'text-gray-600 bg-gray-50 border-gray-200';
-    } else {
-      return 'text-green-600 bg-green-50 border-green-200';
-    }
-  };
+  const lowerPlan = planName.toLowerCase();
+  
+  // Check for premium/pro plans
+  if (lowerPlan.includes('premium') || lowerPlan.includes('pro') || lowerPlan.includes('professional')) {
+    return 'text-yellow-600 bg-gradient-to-r from-yellow-50 to-amber-50 border-yellow-200';
+  } 
+  // Check for standard/plus plans
+  else if (lowerPlan.includes('standard') || lowerPlan.includes('plus')) {
+    return 'text-blue-600 bg-gradient-to-r from-blue-50 to-indigo-50 border-blue-200';
+  } 
+  // Check for basic/starter plans
+  else if (lowerPlan.includes('basic') || lowerPlan.includes('starter')) {
+    return 'text-green-600 bg-gradient-to-r from-green-50 to-emerald-50 border-green-200';
+  } 
+  // Check for free/trial plans
+  else if (lowerPlan.includes('free') || lowerPlan.includes('trial')) {
+    return 'text-gray-600 bg-gradient-to-r from-gray-50 to-slate-50 border-gray-200';
+  } 
+  // Check for enterprise/business plans
+  else if (lowerPlan.includes('enterprise') || lowerPlan.includes('business')) {
+    return 'text-purple-600 bg-gradient-to-r from-purple-50 to-violet-50 border-purple-200';
+  }
+  // Check for yearly plans (special styling for annual subscriptions)
+  else if (lowerPlan.includes('yearly') || lowerPlan.includes('annual')) {
+    return 'text-indigo-600 bg-gradient-to-r from-indigo-50 to-blue-50 border-indigo-200';
+  }
+  // Default styling
+  else {
+    return 'text-orange-600 bg-gradient-to-r from-orange-50 to-red-50 border-orange-200';
+  }
+};
+
 
   return (
     <>
@@ -862,21 +875,21 @@ const handleAboutModalClose = () => {
             Welcome {getDisplayName()}
           </h1>
           {/* Show current plan only on credits page */}
-          {isCreditsPage && (
-            <div className="mt-1">
-              {isLoadingPlan ? (
-                <div className="flex items-center gap-2">
-                  <FaSpinner className="animate-spin w-3 h-3 text-gray-500" />
-                  <span className="text-sm text-gray-500">Loading plan...</span>
-                </div>
-              ) : (
-                <div className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-sm font-medium border ${getPlanColor(currentPlan)}`}>
-                  <FaCrown className="w-3 h-3" />
-                  <span>{currentPlan}</span>
-                </div>
-              )}
-            </div>
-          )}
+       {isCreditsPage && (
+  <div className="mt-1">
+    {isLoadingPlan ? (
+      <div className="flex items-center gap-2">
+        <FaSpinner className="animate-spin w-3 h-3 text-gray-500" />
+        <span className="text-sm text-gray-500">Loading...</span>
+      </div>
+    ) : (
+      <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${getPlanColor(currentPlan)}`}>
+        <FaCrown className="w-3 h-3" />
+        <span className="font-semibold">{currentPlan}</span>
+      </div>
+    )}
+  </div>
+)}
         </div>
 
         {/* Right side icons */}

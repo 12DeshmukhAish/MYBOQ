@@ -68,40 +68,93 @@ const ModifySubscriptionPage = () => {
 
   // Fetch current subscription details
   const fetchCurrentSubscription = async () => {
-    try {
-      const token = getAuthToken();
-      const userId = getCurrentUserId();
-      
-      if (!userId) {
-        throw new Error('User ID not found. Please login again.');
-      }
-
-      const response = await fetch(`${API_BASE_URL}/api/user-subscriptions/${userId}`, {
-        method: 'GET',
-        headers: {
-          'Accept': '*/*',
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to fetch current subscription. Status: ${response.status}`);
-      }
-
-      const data = await response.json();
-      console.log('Current subscription data:', data);
-      
-      // Find active subscription
-      const activeSubscription = data.find(sub => sub.status === 'active' && new Date(sub.endDate) > new Date());
-      setCurrentSubscription(activeSubscription);
-      
-      return activeSubscription;
-    } catch (err) {
-      console.error('Error fetching current subscription:', err);
-      throw err;
+  try {
+    const userId = getCurrentUserId();
+    const token = getAuthToken();
+    
+    if (!userId || !token) {
+      throw new Error('User ID or token not found');
     }
-  };
+
+    const response = await fetch(`${API_BASE_URL}/api/user-subscriptions/searchByUsrId?userId=${userId}`, {
+      method: 'GET',
+      headers: {
+        'Accept': '*/*',
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      }
+    });
+
+    if (!response.ok) {
+      if (response.status === 404) {
+        console.log('No subscription found for user');
+        return null;
+      }
+      throw new Error(`Failed to fetch current subscription. Status: ${response.status}`);
+    }
+
+    const subscriptionArray = await response.json();
+    console.log('Current subscription data:', subscriptionArray);
+    
+    if (Array.isArray(subscriptionArray) && subscriptionArray.length > 0) {
+      const activeSubscription = subscriptionArray.find(sub => 
+        sub.status && sub.status.toLowerCase() === 'active'
+      ) || subscriptionArray[subscriptionArray.length - 1];
+
+      // Get credit information for this subscription (similar to credit page)
+      let creditInfo = { totalCredits: 0, usedCredits: 0, remainingCredits: 0 };
+      
+      try {
+        const creditResponse = await fetch(`${API_BASE_URL}/api/user-credit-points`, {
+          method: 'GET',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Accept': '*/*'
+          }
+        });
+        
+        if (creditResponse.ok) {
+          const creditData = await creditResponse.json();
+          const userCredits = Array.isArray(creditData) 
+            ? creditData.filter(credit => credit.userId == userId && credit.userSubscriptionId == activeSubscription.id)
+            : [];
+          
+          if (userCredits.length > 0) {
+            // Get the latest credit record for this subscription
+            const latestCredit = userCredits.sort((a, b) => new Date(b.startDate) - new Date(a.startDate))[0];
+            creditInfo = {
+              totalCredits: latestCredit.availableCredits,
+              usedCredits: latestCredit.usedCredits,
+              remainingCredits: latestCredit.availableCredits - latestCredit.usedCredits
+            };
+          }
+        }
+      } catch (creditError) {
+        console.error('Error fetching credit info:', creditError);
+      }
+
+      // Enhanced subscription with actual credit data
+      const enhancedSubscription = {
+        ...activeSubscription,
+        ...creditInfo, // Add actual credit information
+        planDuration: activeSubscription.billingCycle || 
+                     activeSubscription.subscriptionType || 
+                     activeSubscription.planType || 
+                     activeSubscription.planDuration || 
+                     'monthly'
+      };
+      
+      console.log('Enhanced subscription with credits:', enhancedSubscription);
+      return enhancedSubscription;
+    }
+    
+    return null;
+  } catch (err) {
+    console.error('Error fetching current subscription:', err);
+    throw err;
+  }
+};
+
 
   // Fetch available subscription plans
   const fetchSubscriptionData = async () => {
@@ -134,142 +187,127 @@ const ModifySubscriptionPage = () => {
     }
   };
 
-  // Mock data for development/preview
-  const loadMockData = () => {
-    setLoading(true);
-    setError(null);
-    
-    // Simulate API delay
-    setTimeout(() => {
-      // Mock current subscription
-      const mockCurrentSubscription = {
-        subscriptionId: 2,
-        planName: 'basic',
-        planDuration: 'monthly',
-        planType: 'Subscription',
-        totalCredits: 1000,
-        remainingCredits: 750,
-        totalPrice: 999,
-        startDate: '2024-01-15T00:00:00Z',
-        endDate: '2024-12-15T23:59:59Z',
-        status: 'active',
-        creditExpirationDays: 30,
-        creditRollover: 1
-      };
-      
-      // Mock available subscription plans
-      const mockSubscriptionData = [
-        // Pay As You Go Plan
-        {
-          subscriptionId: 1,
-          planName: 'pay as you go',
-          planType: 'OneTime',
-          planDuration: 'oneTime',
-          totalPrice: 500,
-          totalCredits: 500,
-          creditExpirationDays: 90,
-          creditRollover: 0,
-          isActive: true
-        },
-        // Monthly Plans
-        {
-          subscriptionId: 2,
-          planName: 'basic',
-          planType: 'Subscription',
-          planDuration: 'monthly',
-          totalPrice: 999,
-          totalCredits: 1000,
-          creditExpirationDays: 30,
-          creditRollover: 1,
-          isActive: true
-        },
-        {
-          subscriptionId: 3,
-          planName: 'standard',
-          planType: 'Subscription',
-          planDuration: 'monthly',
-          totalPrice: 1999,
-          totalCredits: 2500,
-          creditExpirationDays: 30,
-          creditRollover: 1,
-          isActive: true
-        },
-        {
-          subscriptionId: 4,
-          planName: 'pro',
-          planType: 'Subscription',
-          planDuration: 'monthly',
-          totalPrice: 3999,
-          totalCredits: 6000,
-          creditExpirationDays: 30,
-          creditRollover: 1,
-          isActive: true
-        },
-        // Yearly Plans
-        {
-          subscriptionId: 5,
-          planName: 'basic',
-          planType: 'Subscription',
-          planDuration: 'yearly',
-          totalPrice: 9999,
-          totalCredits: 12000,
-          creditExpirationDays: 365,
-          creditRollover: 1,
-          isActive: true
-        },
-        {
-          subscriptionId: 6,
-          planName: 'standard',
-          planType: 'Subscription',
-          planDuration: 'yearly',
-          totalPrice: 19999,
-          totalCredits: 30000,
-          creditExpirationDays: 365,
-          creditRollover: 1,
-          isActive: true
-        },
-        {
-          subscriptionId: 7,
-          planName: 'pro',
-          planType: 'Subscription',
-          planDuration: 'yearly',
-          totalPrice: 39999,
-          totalCredits: 72000,
-          creditExpirationDays: 365,
-          creditRollover: 1,
-          isActive: true
-        }
-      ];
-      
-      setCurrentSubscription(mockCurrentSubscription);
-      setSubscriptionData(mockSubscriptionData);
-      setLoading(false);
-    }, 1500); // 1.5 second delay to show loading state
-  };
-
+  
   // Fetch all data on component mount
-  const fetchAllData = async () => {
-    // For demo purposes, use mock data
-    // Comment out the line below and uncomment the try-catch block to use real API
-    loadMockData();
-    return;
+ const fetchAllData = async () => {
+  setLoading(true);
+  setError(null);
+  
+  try {
+    // Remove the mock data loading and use real API calls
+    const [currentSub, availablePlans] = await Promise.all([
+      fetchCurrentSubscription(),
+      fetchSubscriptionData()
+    ]);
     
-    /* Uncomment this block to use real API calls
-    setLoading(true);
-    setError(null);
+    setCurrentSubscription(currentSub);
+    setSubscriptionData(availablePlans);
     
-    try {
-      await Promise.all([
-        fetchCurrentSubscription(),
-        fetchSubscriptionData()
-      ]);
-    } catch (err) {
-      setError(err.message || 'Unable to load subscription data. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-    */
+    console.log('All data loaded:', {
+      currentSub,
+      availablePlansCount: availablePlans.length
+    });
+    
+  } catch (err) {
+    console.error('Error fetching data:', err);
+    setError(err.message || 'Unable to load subscription data. Please try again.');
+  } finally {
+    setLoading(false);
+  }
+};
+
+const getCurrentPlanDetails = () => {
+  if (!currentSubscription) {
+    return {
+      planName: 'No Active Plan',
+      totalCredits: 0,
+      planDuration: 'N/A',
+      isPayAsYouGo: false,
+      displayName: 'No Active Plan',
+      billingCycle: 'N/A',
+      fullDisplayName: 'No Active Plan',
+      usedCredits: 0,
+      remainingCredits: 0
+    };
+  }
+
+  // Get plan name and normalize it
+  const planName = currentSubscription.planName || 'Current Plan';
+  const isPayAsYouGoPlan = planName.toLowerCase() === 'pay as you go';
+  
+  // Use actual credit data from current subscription (fetched like credit page)
+  const actualTotalCredits = currentSubscription.totalCredits || 0;
+  const actualUsedCredits = currentSubscription.usedCredits || 0;
+  const actualRemainingCredits = currentSubscription.remainingCredits || 0;
+  
+  // Get billing cycle info
+  const billingCycle = currentSubscription.billingCycle || 
+                      currentSubscription.subscriptionType || 
+                      currentSubscription.planType || 
+                      currentSubscription.planDuration || 
+                      'monthly';
+  
+  let planDuration = 'monthly';
+  let displayCycle = 'Monthly';
+  
+  if (billingCycle.toLowerCase().includes('month')) {
+    planDuration = 'monthly';
+    displayCycle = 'Monthly';
+  } else if (billingCycle.toLowerCase().includes('year') || billingCycle.toLowerCase().includes('annual')) {
+    planDuration = 'yearly';
+    displayCycle = 'Yearly';
+  } else {
+    planDuration = billingCycle.toLowerCase();
+    displayCycle = billingCycle.charAt(0).toUpperCase() + billingCycle.slice(1);
+  }
+
+  if (isPayAsYouGoPlan) {
+    return {
+      planName: planName,
+      totalCredits: actualTotalCredits,
+      usedCredits: actualUsedCredits,
+      remainingCredits: actualRemainingCredits,
+      planDuration: 'one-time',
+      isPayAsYouGo: true,
+      displayName: 'Pay as you go',
+      billingCycle: 'One-time',
+      fullDisplayName: 'Pay as you go'
+    };
+  }
+  
+  // For subscription plans, find matching master plan for additional details
+  let matchingMasterPlan = null;
+  
+  // Try to find by subscriptionId first
+  if (currentSubscription.subscriptionId) {
+    matchingMasterPlan = subscriptionData.find(plan => 
+      plan.subscriptionId === currentSubscription.subscriptionId
+    );
+  }
+  
+  // If not found, try to match by plan name and duration
+  if (!matchingMasterPlan) {
+    matchingMasterPlan = subscriptionData.find(plan => 
+      plan.planName?.toLowerCase() === planName.toLowerCase() &&
+      plan.planDuration?.toLowerCase() === planDuration.toLowerCase() &&
+      plan.planType === 'Subscription'
+    );
+  }
+  
+  const cleanPlanName = planName.charAt(0).toUpperCase() + planName.slice(1).toLowerCase();
+  
+  return {
+    planName: planName,
+    totalCredits: actualTotalCredits, // Use actual data from API
+    usedCredits: actualUsedCredits,   // Use actual data from API
+    remainingCredits: actualRemainingCredits, // Use actual data from API
+    planDuration: planDuration,
+    isPayAsYouGo: false,
+    displayName: cleanPlanName,
+    billingCycle: displayCycle,
+    fullDisplayName: `${cleanPlanName} ${displayCycle}`
   };
+};
 
   // Handle plan modification
   const handleModifySubscription = async (newPlan) => {
@@ -446,6 +484,12 @@ const ModifySubscriptionPage = () => {
     fetchAllData();
   }, []);
 
+  // Get current plan details for use in render
+  const currentPlanDetails = getCurrentPlanDetails();
+  const allPlans = getAllPlansInOrder();
+  const subscriptionPlans = getFilteredSubscriptionPlans();
+  const daysRemaining = currentSubscription ? getDaysRemaining(currentSubscription.endDate) : 0;
+
   // Loading state
   if (loading) {
     return (
@@ -499,10 +543,6 @@ const ModifySubscriptionPage = () => {
     );
   }
 
-  const allPlans = getAllPlansInOrder();
-  const subscriptionPlans = getFilteredSubscriptionPlans();
-  const daysRemaining = currentSubscription ? getDaysRemaining(currentSubscription.endDate) : 0;
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 py-12 px-4">
       <div className="max-w-7xl mx-auto">
@@ -511,7 +551,7 @@ const ModifySubscriptionPage = () => {
         <div className="text-center mb-8 animate-fade-in">
          
               <button
-                                 onClick={() => navigate('/credit')}
+                                 onClick={() => navigate('/history')}
                                    className="flex items-center gap-2 text-orange/90 hover:text-orange mb-4 transition-colors"
                                  >
                                    <ArrowLeft className="w-5 h-5" />
@@ -547,44 +587,64 @@ const ModifySubscriptionPage = () => {
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               <div className="bg-gradient-to-r from-orange-50 to-orange-100 p-4 rounded-lg">
                 <div className="flex items-center gap-2 mb-2">
-                  {getPlanIcon(currentSubscription.planName)}
-                  <h3 className="font-semibold text-gray-900 capitalize">
-                    {currentSubscription.planName}
+                  {getPlanIcon(currentPlanDetails.planName)}
+                  <h3 className="font-semibold text-gray-900">
+                    {currentPlanDetails.displayName}
                   </h3>
                 </div>
-                <p className="text-sm text-gray-600 capitalize">
-                  {currentSubscription.planDuration} Plan
+                <p className="text-sm text-gray-600">
+                  {currentPlanDetails.billingCycle}
                 </p>
               </div>
               
               <div className="bg-gradient-to-r from-blue-50 to-blue-100 p-4 rounded-lg">
                 <div className="flex items-center gap-2 mb-2">
                   <TrendingUp className="w-5 h-5 text-blue-600" />
-                  <h3 className="font-semibold text-gray-900">Credits</h3>
+                  <h3 className="font-semibold text-gray-900">Total Credits</h3>
                 </div>
                 <p className="text-sm text-gray-600">
-                  {currentSubscription.remainingCredits || 0} / {currentSubscription.totalCredits || 0} left
+                  {currentPlanDetails.totalCredits.toLocaleString()} credits allocated
                 </p>
               </div>
               
               <div className="bg-gradient-to-r from-green-50 to-green-100 p-4 rounded-lg">
                 <div className="flex items-center gap-2 mb-2">
                   <Calendar className="w-5 h-5 text-green-600" />
-                  <h3 className="font-semibold text-gray-900">Start Date</h3>
+                  <h3 className="font-semibold text-gray-900">Used Credits</h3>
                 </div>
                 <p className="text-sm text-gray-600">
-                  {formatDate(currentSubscription.startDate)}
+                  {currentPlanDetails.usedCredits.toLocaleString()} credits used
                 </p>
               </div>
               
               <div className="bg-gradient-to-r from-purple-50 to-purple-100 p-4 rounded-lg">
                 <div className="flex items-center gap-2 mb-2">
                   <Clock className="w-5 h-5 text-purple-600" />
-                  <h3 className="font-semibold text-gray-900">End Date</h3>
+                  <h3 className="font-semibold text-gray-900">Remaining</h3>
                 </div>
                 <p className="text-sm text-gray-600">
-                  {formatDate(currentSubscription.endDate)}
+                  {currentPlanDetails.remainingCredits.toLocaleString()} credits left
                 </p>
+              </div>
+            </div>
+            
+            {/* Credit Usage Progress Bar */}
+            <div className="mt-6 bg-gray-100 rounded-lg p-4">
+              <div className="flex justify-between items-center mb-2">
+                <span className="text-sm font-medium text-gray-700">Credit Usage</span>
+                <span className="text-sm text-gray-600">
+                  {currentPlanDetails.totalCredits > 0 ? 
+                    Math.round((currentPlanDetails.usedCredits / currentPlanDetails.totalCredits) * 100) : 0}% used
+                </span>
+              </div>
+              <div className="w-full bg-gray-200 rounded-full h-2">
+                <div 
+                  className="bg-gradient-to-r from-orange-500 to-red-500 h-2 rounded-full transition-all duration-300"
+                  style={{ 
+                    width: `${currentPlanDetails.totalCredits > 0 ? 
+                      (currentPlanDetails.usedCredits / currentPlanDetails.totalCredits) * 100 : 0}%` 
+                  }}
+                ></div>
               </div>
             </div>
           </div>

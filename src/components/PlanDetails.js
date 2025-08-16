@@ -34,7 +34,46 @@ const PlanDetailsPage = () => {
   const [festiveLoading, setFestiveLoading] = useState(false);
   
   // Get plan data from navigation state
-  const { plan, credits, pricing, autoRenewal: defaultAutoRenewal } = location.state || {};
+  const { plan, credits, pricing, autoRenewal: defaultAutoRenewal } = location.state || 
+  (() => {
+    // Fallback: try to get data from localStorage
+    try {
+      const tempData = localStorage.getItem('tempPlanData');
+      if (tempData) {
+        const parsed = JSON.parse(tempData);
+        localStorage.removeItem('tempPlanData'); // Clean up
+        
+        // Validate parsed data
+        if (parsed.plan && typeof parsed.plan.totalPrice === 'number') {
+          return parsed;
+        } else {
+          console.error('Invalid plan data in localStorage');
+          return {};
+        }
+      }
+    } catch (e) {
+      console.error('Error parsing temp plan data:', e);
+    }
+    return {};
+  })();
+
+  // Early return for invalid plan data - BEFORE any calculations
+  if (!plan || typeof plan.totalPrice !== 'number') {
+    useEffect(() => {
+      console.error('Invalid or missing plan data, redirecting to subscription');
+      navigate('/subscription');
+    }, [navigate]);
+    
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-orange-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-16 h-16 border-4 border-gray-200 border-t-orange-500 rounded-full animate-spin mx-auto mb-6"></div>
+          <h2 className="text-2xl font-bold text-gray-900 mb-2">Loading Plan Details</h2>
+          <p className="text-gray-600">Redirecting to subscription page...</p>
+        </div>
+      </div>
+    );
+  }
 
   // Festive season coupons (mock data - replace with API call)
   const mockFestiveCoupons = [
@@ -84,6 +123,19 @@ const PlanDetailsPage = () => {
 
   // Calculate totals
   const calculateTotals = () => {
+    // Additional safety check
+    if (!plan || typeof plan.totalPrice !== 'number') {
+      return {
+        basePlanPrice: 0,
+        extraCreditsCost: 0,
+        subtotal: 0,
+        discountAmount: 0,
+        discountedSubtotal: 0,
+        gstAmount: 0,
+        finalTotal: 0
+      };
+    }
+
     const basePlanPrice = plan.totalPrice;
     const extraCreditsCost = extraCredits * (plan.extraCreditPrice || 0);
     const subtotal = basePlanPrice + extraCreditsCost;

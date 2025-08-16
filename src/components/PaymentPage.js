@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { 
@@ -105,20 +105,22 @@ const PaymentPage = () => {
     setShowDialog(true);
   };
 
-  useEffect(() => {
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.async = true;
-    document.body.appendChild(script);
+  // 1. Update the state initialization to handle extra credits properly
+useEffect(() => {
+  const script = document.createElement("script");
+  script.src = "https://checkout.razorpay.com/v1/checkout.js";
+  script.async = true;
+  document.body.appendChild(script);
 
-    if (location.state) {
-      setSubscriptionData(location.state);
-      prefillBillingInfo();
-    } else {
-      showCustomDialog('No subscription data found. Redirecting to subscription page.');
-      setTimeout(() => navigate('/plan'), 2000);
-    }
-  }, [location.state, navigate]);
+  if (location.state) {
+    console.log('Payment Page - Received Data:', location.state); // Debug log
+    setSubscriptionData(location.state);
+    prefillBillingInfo();
+  } else {
+    showCustomDialog('No subscription data found. Redirecting to subscription page.');
+    setTimeout(() => navigate('/plan'), 2000);
+  }
+}, [location.state, navigate]);
 
   const prefillBillingInfo = () => {
     try {
@@ -138,13 +140,13 @@ const PaymentPage = () => {
     }
   };
 
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setBillingInfo(prev => ({
-      ...prev,
-      [name]: value
-    }));
-  };
+ const handleInputChange = useCallback((e) => {
+  const { name, value } = e.target;
+  setBillingInfo(prev => ({
+    ...prev,
+    [name]: value
+  }));
+}, []);
 
   const validateBillingForm = () => {
     const required = ['firstName', 'lastName', 'email', 'phone', 'address', 'city', 'state', 'zipCode'];
@@ -246,101 +248,107 @@ const PaymentPage = () => {
            localStorage.getItem('authToken') || 
            localStorage.getItem('token');
   };
+const processPayment = async () => {
+  if (!subscriptionData) {
+    showCustomDialog('Subscription data not found. Please try again.');
+    return;
+  }
 
-  const processPayment = async () => {
-    if (!subscriptionData) {
-      showCustomDialog('Subscription data not found. Please try again.');
-      return;
+  setLoading(true);
+  try {
+    const userId = getCurrentUserId();
+    if (!userId) {
+      throw new Error('User ID not found. Please login again.');
     }
 
-    setLoading(true);
-    try {
-      const userId = getCurrentUserId();
-      if (!userId) {
-        throw new Error('User ID not found. Please login again.');
-      }
+    // Use finalPrice which includes extra credits cost
+    const amount = subscriptionData.finalPrice || subscriptionData.pricing.finalPrice;
+    const jwtToken = getAuthToken();
 
-      const amount = subscriptionData.pricing.finalPrice;
-      const jwtToken = getAuthToken();
+    console.log('Processing payment for amount:', amount); // Debug log
 
-      // Create Razorpay order
-      const orderResponse = await axios.post(`${API_BASE_URL}/api/payments/create`, null, {
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${jwtToken}`
-        },
-        params: {
-          amount: amount,
-          currency: 'INR',
-          userId: userId
-        }
-      });
-
-      const { orderId, razorpayKey } = orderResponse.data;
-
-      // Razorpay options
-      const options = {
-        key: razorpayKey,
-        amount: amount * 100,
+    // Create Razorpay order
+    const orderResponse = await axios.post(`${API_BASE_URL}/api/payments/create`, null, {
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${jwtToken}`
+      },
+      params: {
+        amount: amount,
         currency: 'INR',
-        name: 'myBOQ',
-        description: `${subscriptionData.plan.planName.toUpperCase()} Plan - ${subscriptionData.credits} Credits`,
-        order_id: orderId,
-        handler: async function (response) {
-          try {
-            setLoading(true);
-            
-            const verificationData = {
-              orderId: response.razorpay_order_id,
-              paymentId: response.razorpay_payment_id,
-              signature: response.razorpay_signature
-            };
+        userId: userId
+      }
+    });
 
-            const verify = await axios.post(`${API_BASE_URL}/api/payments/verify`, verificationData, { 
-              headers: {
-                "Content-Type": "application/json",
-                "Authorization": `Bearer ${jwtToken}`
-              }
-            });
+    const { orderId, razorpayKey } = orderResponse.data;
 
-            if (verify.data === true) {
-              await createSubscription(response.razorpay_payment_id);
-            } else {
-              showCustomDialog("Payment verification failed.");
+    // Enhanced description for payment
+    const paymentDescription = subscriptionData.extraCredits && subscriptionData.extraCredits > 0 
+      ? `${subscriptionData.plan.planName.toUpperCase()} Plan - ${subscriptionData.totalCredits || subscriptionData.credits} Credits (includes ${subscriptionData.extraCredits} extra credits)`
+      : `${subscriptionData.plan.planName.toUpperCase()} Plan - ${subscriptionData.credits} Credits`;
+
+    // Razorpay options
+    const options = {
+      key: razorpayKey,
+      amount: amount * 100,
+      currency: 'INR',
+      name: 'myBOQ',
+      description: paymentDescription,
+      order_id: orderId,
+      handler: async function (response) {
+        try {
+          setLoading(true);
+          
+          const verificationData = {
+            orderId: response.razorpay_order_id,
+            paymentId: response.razorpay_payment_id,
+            signature: response.razorpay_signature
+          };
+
+          const verify = await axios.post(`${API_BASE_URL}/api/payments/verify`, verificationData, { 
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${jwtToken}`
             }
-          } catch (verifyError) {
-            console.error('Payment verification error:', verifyError);
-            showCustomDialog("Payment verification failed. Please contact support.");
-          } finally {
-            setLoading(false);
+          });
+
+          if (verify.data === true) {
+            await createSubscription(response.razorpay_payment_id);
+          } else {
+            showCustomDialog("Payment verification failed.");
           }
-        },
-        prefill: {
-          name: `${billingInfo.firstName} ${billingInfo.lastName}`,
-          email: billingInfo.email,
-          contact: billingInfo.phone
-        },
-        theme: {
-          color: "#f97316"
-        },
-        modal: {
-          ondismiss: function(){
-            setLoading(false);
-          }
+        } catch (verifyError) {
+          console.error('Payment verification error:', verifyError);
+          showCustomDialog("Payment verification failed. Please contact support.");
+        } finally {
+          setLoading(false);
         }
-      };
+      },
+      prefill: {
+        name: `${billingInfo.firstName} ${billingInfo.lastName}`,
+        email: billingInfo.email,
+        contact: billingInfo.phone
+      },
+      theme: {
+        color: "#f97316"
+      },
+      modal: {
+        ondismiss: function(){
+          setLoading(false);
+        }
+      }
+    };
 
-      const razorpay = new window.Razorpay(options);
-      razorpay.open();
+    const razorpay = new window.Razorpay(options);
+    razorpay.open();
 
-    } catch (err) {
-      console.error('Payment initiation error:', err);
-      showCustomDialog("Error occurred while initiating payment. Please try again.");
-      setLoading(false);
-    }
-  };
-
-  const createSubscription = async (paymentId) => {
+  } catch (err) {
+    console.error('Payment initiation error:', err);
+    showCustomDialog("Error occurred while initiating payment. Please try again.");
+    setLoading(false);
+  }
+};
+const createSubscription = async (paymentId) => {
   try {
     const userId = getCurrentUserId();
     const jwtToken = getAuthToken();
@@ -353,13 +361,13 @@ const PaymentPage = () => {
       new Date(startDate.getTime() + (subscriptionData.plan.planDuration === 'monthly' ? 30 : 365) * 24 * 60 * 60 * 1000) :
       null;
 
-    // Step 1: Create subscription
+    // Step 1: Create subscription with updated pricing
     const subscriptionPayload = {
       masterSubscriptionId: subscriptionData.plan.subscriptionId,
       userId: parseInt(userId),
       startDate: startDate.toISOString(),
       endDate: endDate.toISOString(),
-      price: subscriptionData.pricing.finalPrice,
+      price: subscriptionData.finalPrice || subscriptionData.pricing.finalPrice,
       status: "active",
       autoRenewal: subscriptionData.autoRenewal ? "yes" : "no",
       nextBillingDate: nextBillingDate ? nextBillingDate.toISOString() : null,
@@ -384,23 +392,28 @@ const PaymentPage = () => {
     const subscriptionResult = await subscriptionResponse.json();
     const userSubscriptionId = subscriptionResult.id || subscriptionResult.userSubscriptionId;
 
-    // Step 2: Save payment information
+    // Step 2: Save payment information with proper breakdown
     const paymentPayload = {
       transactionId: paymentId,
       userId: parseInt(userId),
       paymentDate: new Date().toISOString(),
-      amount: subscriptionData.pricing.finalPrice,
+      amount: subscriptionData.finalPrice || subscriptionData.pricing.finalPrice,
       paymentMethod: "Razorpay",
       userSubscriptionId: userSubscriptionId,
-      creditId: 0, // Will be updated after credit creation
+      creditId: 0,
       transactionStatus: "completed",
       currency: "INR",
       isPartialPayment: false,
-      discountAmount: subscriptionData.pricing.discount || 0,
-      discountCode: subscriptionData.couponCode || "",
+      discountAmount: subscriptionData.discount || 0,
+      discountCode: subscriptionData.appliedCoupon?.code || "",
       processingDate: new Date().toISOString(),
       createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
+      // Additional fields for extra credits tracking
+      extraCreditsQuantity: subscriptionData.extraCredits || 0,
+      extraCreditsCost: subscriptionData.extraCreditsCost || 0,
+      subtotal: subscriptionData.subtotal || 0,
+      gstAmount: subscriptionData.gstAmount || 0
     };
 
     const paymentResponse = await fetch(`${API_BASE_URL}/api/user-payments/save`, {
@@ -418,24 +431,17 @@ const PaymentPage = () => {
     }
 
     const paymentResult = await paymentResponse.json();
-    console.log('Payment API Response:', paymentResult); // Debug log
-    
-    // Handle different possible response structures
-    const userPaymentId = paymentResult.id || 
-                         paymentResult.userPaymentId || 
-                         paymentResult.paymentId || 
-                         paymentResult.transactionId ||
-                         paymentId; // Fallback to original paymentId
+    const userPaymentId = paymentResult.id || paymentResult.userPaymentId || paymentResult.paymentId || paymentId;
 
-    // Step 3: Create credit points
+    // Step 3: Create base subscription credits
     const creditExpiryDate = new Date();
     creditExpiryDate.setDate(creditExpiryDate.getDate() + subscriptionData.plan.creditExpirationDays);
 
-    const creditPayload = {
+    const baseCreditPayload = {
       creditId: 0,
       userId: parseInt(userId),
       creditType: "Subscription",
-      availableCredits: subscriptionData.credits,
+      availableCredits: subscriptionData.credits, // Base plan credits only
       usedCredits: 0,
       startDate: startDate.toISOString(),
       endDate: creditExpiryDate.toISOString(),
@@ -446,23 +452,89 @@ const PaymentPage = () => {
       userPaymentId: userPaymentId ? userPaymentId.toString() : paymentId
     };
 
-    const creditResponse = await fetch(`${API_BASE_URL}/api/user-credit-points`, {
+    const baseCreditResponse = await fetch(`${API_BASE_URL}/api/user-credit-points`, {
       method: 'POST',
       headers: {
         'Accept': '*/*',
         'Authorization': `Bearer ${jwtToken}`,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify(creditPayload)
+      body: JSON.stringify(baseCreditPayload)
     });
 
-    if (!creditResponse.ok) {
-      console.error('Credit creation failed, but subscription and payment were successful');
-      // Don't throw error here as subscription is already created
+    // Step 4: Handle extra credits separately if they exist
+    if (subscriptionData.extraCredits && subscriptionData.extraCredits > 0) {
+      console.log('Creating extra credits:', subscriptionData.extraCredits);
+      
+      // Create separate payment record for extra credits
+      const extraCreditPaymentPayload = {
+        transactionId: paymentId + '_extra',
+        userId: parseInt(userId),
+        paymentDate: new Date().toISOString(),
+        amount: subscriptionData.extraCreditsCost || 0,
+        paymentMethod: "Razorpay",
+        userSubscriptionId: userSubscriptionId,
+        creditId: 0,
+        transactionStatus: "completed",
+        currency: "INR",
+        isPartialPayment: false,
+        discountAmount: 0,
+        discountCode: "",
+        processingDate: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        paymentType: "ExtraCredits" // Additional identifier
+      };
+
+      const extraPaymentResponse = await fetch(`${API_BASE_URL}/api/user-payments/save`, {
+        method: 'POST',
+        headers: {
+          'Accept': '*/*',
+          'Authorization': `Bearer ${jwtToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(extraCreditPaymentPayload)
+      });
+
+      let extraUserPaymentId = paymentId + '_extra';
+      if (extraPaymentResponse.ok) {
+        const extraPaymentResult = await extraPaymentResponse.json();
+        extraUserPaymentId = extraPaymentResult.id || extraPaymentResult.userPaymentId || extraPaymentResult.paymentId || (paymentId + '_extra');
+      }
+
+      // Create extra credits entry
+      const extraCreditPayload = {
+        creditId: 0,
+        userId: parseInt(userId),
+        creditType: "Purchased", // As per your requirement
+        availableCredits: subscriptionData.extraCredits,
+        usedCredits: 0,
+        startDate: startDate.toISOString(),
+        endDate: creditExpiryDate.toISOString(), // Same as subscription end_date
+        createdBy: parseInt(userId),
+        updatedBy: parseInt(userId),
+        updatedDate: new Date().toISOString(),
+        userSubscriptionId: userSubscriptionId,
+        userPaymentId: extraUserPaymentId.toString()
+      };
+
+      const extraCreditResponse = await fetch(`${API_BASE_URL}/api/user-credit-points`, {
+        method: 'POST',
+        headers: {
+          'Accept': '*/*',
+          'Authorization': `Bearer ${jwtToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(extraCreditPayload)
+      });
+
+      if (!extraCreditResponse.ok) {
+        console.error('Extra credit creation failed');
+      }
     }
 
-    showCustomDialog("Payment Successful! Your subscription has been activated and credits have been added to your account.", 'success');
-    setTimeout(() => navigate('/mywork'), 2000);
+    showCustomDialog(`Payment Successful! Your subscription has been activated and ${subscriptionData.totalCredits || subscriptionData.credits} credits have been added to your account.`, 'success');
+    setTimeout(() => navigate('/history'), 2000);
     
   } catch (err) {
     console.error('Error in subscription process:', err);
@@ -542,202 +614,224 @@ const PaymentPage = () => {
   );
 
   // Billing Form Component
-  const BillingForm = () => (
-    <div className="bg-white rounded-3xl shadow-xl p-8 border border-gray-100">
-      <div className="flex items-center mb-8">
-        <div className="flex items-center justify-center w-12 h-12 bg-gradient-to-r from-orange-500 to-red-500 text-white rounded-full mr-4 shadow-lg">
-          <User className="w-6 h-6" />
-        </div>
-        <div className="flex-1">
-          <h2 className="text-2xl font-bold text-gray-900">Billing Information</h2>
-          <p className="text-gray-600">Enter your billing details for invoice generation</p>
-        </div>
+  const BillingForm = React.memo(() => (
+  <div className="bg-white rounded-3xl shadow-xl p-8 border border-gray-100">
+    <div className="flex items-center mb-8">
+      <div className="flex items-center justify-center w-12 h-12 bg-gradient-to-r from-orange-500 to-red-500 text-white rounded-full mr-4 shadow-lg">
+        <User className="w-6 h-6" />
       </div>
-
-      <div className="grid md:grid-cols-2 gap-6">
-        {/* First Name */}
-        <div>
-          <label className="block text-sm font-semibold text-gray-700 mb-3">
-            First Name <span className="text-red-500">*</span>
-          </label>
-          <div className="relative">
-            <User className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-            <input
-              type="text"
-              name="firstName"
-              value={billingInfo.firstName}
-              onChange={handleInputChange}
-              className="w-full pl-12 pr-4 py-4 border-2 border-gray-200 rounded-xl transition-all focus:ring-2 focus:ring-orange-500 focus:border-orange-500 bg-gray-50 focus:bg-white"
-              placeholder="Enter first name"
-            />
-          </div>
-        </div>
-
-        {/* Last Name */}
-        <div>
-          <label className="block text-sm font-semibold text-gray-700 mb-3">
-            Last Name <span className="text-red-500">*</span>
-          </label>
-          <input
-            type="text"
-            name="lastName"
-            value={billingInfo.lastName}
-            onChange={handleInputChange}
-            className="w-full px-4 py-4 border-2 border-gray-200 rounded-xl transition-all focus:ring-2 focus:ring-orange-500 focus:border-orange-500 bg-gray-50 focus:bg-white"
-            placeholder="Enter last name"
-          />
-        </div>
-
-        {/* Email */}
-        <div className="md:col-span-2">
-          <label className="block text-sm font-semibold text-gray-700 mb-3">
-            Email Address <span className="text-red-500">*</span>
-          </label>
-          <div className="relative">
-            <Mail className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-            <input
-              type="email"
-              name="email"
-              value={billingInfo.email}
-              onChange={handleInputChange}
-              className="w-full pl-12 pr-4 py-4 border-2 border-gray-200 rounded-xl transition-all focus:ring-2 focus:ring-orange-500 focus:border-orange-500 bg-gray-50 focus:bg-white"
-              placeholder="Enter email address"
-            />
-          </div>
-        </div>
-
-        {/* Phone Number */}
-        <div className="md:col-span-2">
-          <label className="block text-sm font-semibold text-gray-700 mb-3">
-            Phone Number <span className="text-red-500">*</span>
-          </label>
-          <div className="flex rounded-xl border-2 border-gray-200 bg-gray-50 focus-within:bg-white focus-within:border-orange-500 transition-all">
-            <div className="flex items-center px-4 py-4 bg-gray-100 rounded-l-xl border-r border-gray-200">
-              <span className="text-gray-700 font-medium">+91</span>
-            </div>
-            <div className="relative flex-1">
-              <Phone className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-              <input
-                type="tel"
-                name="phone"
-                value={billingInfo.phone}
-                onChange={handleInputChange}
-                className="w-full pl-12 pr-4 py-4 bg-transparent rounded-r-xl focus:outline-none"
-                placeholder="Enter phone number"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Address */}
-        <div className="md:col-span-2">
-          <label className="block text-sm font-semibold text-gray-700 mb-3">
-            Street Address <span className="text-red-500">*</span>
-          </label>
-          <div className="relative">
-            <MapPin className="absolute left-4 top-4 text-gray-400 w-5 h-5" />
-            <textarea
-              name="address"
-              value={billingInfo.address}
-              onChange={handleInputChange}
-              rows="3"
-              className="w-full pl-12 pr-4 py-4 border-2 border-gray-200 rounded-xl transition-all resize-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 bg-gray-50 focus:bg-white"
-              placeholder="Enter full address"
-            />
-          </div>
-        </div>
-
-        {/* City and State */}
-        <div>
-          <label className="block text-sm font-semibold text-gray-700 mb-3">
-            City <span className="text-red-500">*</span>
-          </label>
-          <input
-            type="text"
-            name="city"
-            value={billingInfo.city}
-            onChange={handleInputChange}
-            className="w-full px-4 py-4 border-2 border-gray-200 rounded-xl transition-all focus:ring-2 focus:ring-orange-500 focus:border-orange-500 bg-gray-50 focus:bg-white"
-            placeholder="Enter city"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-semibold text-gray-700 mb-3">
-            State <span className="text-red-500">*</span>
-          </label>
-          <div className="relative">
-            <select
-              name="state"
-              value={billingInfo.state}
-              onChange={handleInputChange}
-              className="w-full px-4 py-4 border-2 border-gray-200 rounded-xl transition-all appearance-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 bg-gray-50 focus:bg-white"
-            >
-              <option value="">Select state</option>
-              {indianStates.map(state => (
-                <option key={state} value={state}>{state}</option>
-              ))}
-            </select>
-            <ChevronDown className="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5 pointer-events-none" />
-          </div>
-        </div>
-
-        {/* ZIP Code and Country */}
-        <div>
-          <label className="block text-sm font-semibold text-gray-700 mb-3">
-            PIN Code <span className="text-red-500">*</span>
-          </label>
-          <input
-            type="text"
-            name="zipCode"
-            value={billingInfo.zipCode}
-            onChange={handleInputChange}
-            maxLength="6"
-            className="w-full px-4 py-4 border-2 border-gray-200 rounded-xl transition-all focus:ring-2 focus:ring-orange-500 focus:border-orange-500 bg-gray-50 focus:bg-white"
-            placeholder="Enter PIN code"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-semibold text-gray-700 mb-3">
-            Country <span className="text-red-500">*</span>
-          </label>
-          <input
-            type="text"
-            name="country"
-            value="India"
-            disabled
-            className="w-full px-4 py-4 border-2 border-gray-200 rounded-xl bg-gray-100 text-gray-600 cursor-not-allowed"
-          />
-        </div>
-      </div>
-
-      {/* Save and Pay Button */}
-      <div className="mt-10">
-        <button
-          onClick={handleSaveBillingInfo}
-          disabled={savingBilling}
-          className={`w-full py-4 px-6 rounded-xl font-semibold text-lg transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 flex items-center justify-center ${
-            savingBilling 
-              ? 'bg-orange-400 text-white cursor-not-allowed' 
-              : 'bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white'
-          }`}
-        >
-          {savingBilling ? (
-            <>
-              <Loader className="w-5 h-5 mr-2 animate-spin" />
-              Processing Payment...
-            </>
-          ) : (
-            <>
-              <Lock className="w-5 h-5 mr-2" />
-              Save & Pay ₹{subscriptionData?.pricing.finalPrice.toLocaleString()}
-            </>
-          )}
-        </button>
+      <div className="flex-1">
+        <h2 className="text-2xl font-bold text-gray-900">Billing Information</h2>
+        <p className="text-gray-600">Enter your billing details for invoice generation</p>
       </div>
     </div>
-  );
+
+    <div className="grid md:grid-cols-2 gap-6">
+      {/* First Name */}
+      <div>
+        <label htmlFor="firstName" className="block text-sm font-semibold text-gray-700 mb-3">
+          First Name <span className="text-red-500">*</span>
+        </label>
+        <div className="relative">
+          <User className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5 pointer-events-none" />
+          <input
+            id="firstName"
+            type="text"
+            name="firstName"
+            value={billingInfo.firstName}
+            onChange={handleInputChange}
+            className="w-full pl-12 pr-4 py-4 border-2 border-gray-200 rounded-xl transition-all focus:ring-2 focus:ring-orange-500 focus:border-orange-500 bg-gray-50 focus:bg-white"
+            placeholder="Enter first name"
+            autoComplete="given-name"
+          />
+        </div>
+      </div>
+
+      {/* Last Name */}
+      <div>
+        <label htmlFor="lastName" className="block text-sm font-semibold text-gray-700 mb-3">
+          Last Name <span className="text-red-500">*</span>
+        </label>
+        <input
+          id="lastName"
+          type="text"
+          name="lastName"
+          value={billingInfo.lastName}
+          onChange={handleInputChange}
+          className="w-full px-4 py-4 border-2 border-gray-200 rounded-xl transition-all focus:ring-2 focus:ring-orange-500 focus:border-orange-500 bg-gray-50 focus:bg-white"
+          placeholder="Enter last name"
+          autoComplete="family-name"
+        />
+      </div>
+
+      {/* Email */}
+      <div className="md:col-span-2">
+        <label htmlFor="email" className="block text-sm font-semibold text-gray-700 mb-3">
+          Email Address <span className="text-red-500">*</span>
+        </label>
+        <div className="relative">
+          <Mail className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5 pointer-events-none" />
+          <input
+            id="email"
+            type="email"
+            name="email"
+            value={billingInfo.email}
+            onChange={handleInputChange}
+            className="w-full pl-12 pr-4 py-4 border-2 border-gray-200 rounded-xl transition-all focus:ring-2 focus:ring-orange-500 focus:border-orange-500 bg-gray-50 focus:bg-white"
+            placeholder="Enter email address"
+            autoComplete="email"
+          />
+        </div>
+      </div>
+
+      {/* Phone Number */}
+      <div className="md:col-span-2">
+        <label htmlFor="phone" className="block text-sm font-semibold text-gray-700 mb-3">
+          Phone Number <span className="text-red-500">*</span>
+        </label>
+        <div className="flex rounded-xl border-2 border-gray-200 bg-gray-50 focus-within:bg-white focus-within:border-orange-500 transition-all">
+          <div className="flex items-center px-4 py-4 bg-gray-100 rounded-l-xl border-r border-gray-200">
+            <span className="text-gray-700 font-medium">+91</span>
+          </div>
+          <div className="relative flex-1">
+            <Phone className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5 pointer-events-none" />
+            <input
+              id="phone"
+              type="tel"
+              name="phone"
+              value={billingInfo.phone}
+              onChange={handleInputChange}
+              className="w-full pl-12 pr-4 py-4 bg-transparent rounded-r-xl focus:outline-none"
+              placeholder="Enter phone number"
+              autoComplete="tel"
+              maxLength="10"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Address */}
+      <div className="md:col-span-2">
+        <label htmlFor="address" className="block text-sm font-semibold text-gray-700 mb-3">
+          Street Address <span className="text-red-500">*</span>
+        </label>
+        <div className="relative">
+          <MapPin className="absolute left-4 top-4 text-gray-400 w-5 h-5 pointer-events-none" />
+          <textarea
+            id="address"
+            name="address"
+            value={billingInfo.address}
+            onChange={handleInputChange}
+            rows="3"
+            className="w-full pl-12 pr-4 py-4 border-2 border-gray-200 rounded-xl transition-all resize-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 bg-gray-50 focus:bg-white"
+            placeholder="Enter full address"
+            autoComplete="street-address"
+          />
+        </div>
+      </div>
+
+      {/* City */}
+      <div>
+        <label htmlFor="city" className="block text-sm font-semibold text-gray-700 mb-3">
+          City <span className="text-red-500">*</span>
+        </label>
+        <input
+          id="city"
+          type="text"
+          name="city"
+          value={billingInfo.city}
+          onChange={handleInputChange}
+          className="w-full px-4 py-4 border-2 border-gray-200 rounded-xl transition-all focus:ring-2 focus:ring-orange-500 focus:border-orange-500 bg-gray-50 focus:bg-white"
+          placeholder="Enter city"
+          autoComplete="address-level2"
+        />
+      </div>
+
+      {/* State */}
+      <div>
+        <label htmlFor="state" className="block text-sm font-semibold text-gray-700 mb-3">
+          State <span className="text-red-500">*</span>
+        </label>
+        <div className="relative">
+          <select
+            id="state"
+            name="state"
+            value={billingInfo.state}
+            onChange={handleInputChange}
+            className="w-full px-4 py-4 border-2 border-gray-200 rounded-xl transition-all appearance-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 bg-gray-50 focus:bg-white"
+            autoComplete="address-level1"
+          >
+            <option value="">Select state</option>
+            {indianStates.map(state => (
+              <option key={state} value={state}>{state}</option>
+            ))}
+          </select>
+          <ChevronDown className="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5 pointer-events-none" />
+        </div>
+      </div>
+
+      {/* PIN Code */}
+      <div>
+        <label htmlFor="zipCode" className="block text-sm font-semibold text-gray-700 mb-3">
+          PIN Code <span className="text-red-500">*</span>
+        </label>
+        <input
+          id="zipCode"
+          type="text"
+          name="zipCode"
+          value={billingInfo.zipCode}
+          onChange={handleInputChange}
+          maxLength="6"
+          className="w-full px-4 py-4 border-2 border-gray-200 rounded-xl transition-all focus:ring-2 focus:ring-orange-500 focus:border-orange-500 bg-gray-50 focus:bg-white"
+          placeholder="Enter PIN code"
+          autoComplete="postal-code"
+        />
+      </div>
+
+      {/* Country */}
+      <div>
+        <label htmlFor="country" className="block text-sm font-semibold text-gray-700 mb-3">
+          Country <span className="text-red-500">*</span>
+        </label>
+        <input
+          id="country"
+          type="text"
+          name="country"
+          value="India"
+          disabled
+          className="w-full px-4 py-4 border-2 border-gray-200 rounded-xl bg-gray-100 text-gray-600 cursor-not-allowed"
+          autoComplete="country"
+        />
+      </div>
+    </div>
+
+    {/* Save and Pay Button */}
+    <div className="mt-10">
+      <button
+        onClick={handleSaveBillingInfo}
+        disabled={savingBilling}
+        type="button"
+        className={`w-full py-4 px-6 rounded-xl font-semibold text-lg transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 flex items-center justify-center ${
+          savingBilling 
+            ? 'bg-orange-400 text-white cursor-not-allowed' 
+            : 'bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white'
+        }`}
+      >
+        {savingBilling ? (
+          <>
+            <Loader className="w-5 h-5 mr-2 animate-spin" />
+            Processing Payment...
+          </>
+        ) : (
+          <>
+            <Lock className="w-5 h-5 mr-2" />
+            Save & Pay ₹{(subscriptionData?.finalPrice || subscriptionData?.pricing?.finalPrice || 0).toLocaleString()}
+          </>
+        )}
+      </button>
+    </div>
+  </div>
+));
 
   if (!subscriptionData) {
     return (
@@ -807,70 +901,121 @@ const PaymentPage = () => {
               </div>
 
               {/* Price Details */}
-              <div className="space-y-4 mb-6">
-                <div className="flex justify-between items-center">
-                  <span className="text-gray-600">Credits:</span>
-                  <span className="font-bold text-lg text-orange-600">{subscriptionData.credits}</span>
-                </div>
-                
-                <div className="flex justify-between items-center">
-                  <span className="text-gray-600">Validity:</span>
-                  <span className="font-semibold">{subscriptionData.plan.creditExpirationDays} days</span>
-                </div>
+             <div className="space-y-4 mb-6">
+  <div className="flex justify-between items-center">
+    <span className="text-gray-600">Base Credits:</span>
+    <span className="font-bold text-lg text-orange-600">
+      {subscriptionData.credits}
+    </span>
+  </div>
+  
+  {/* Show extra credits if present */}
+  {subscriptionData.extraCredits && subscriptionData.extraCredits > 0 && (
+    <div className="flex justify-between items-center">
+      <span className="text-gray-600">Extra Credits:</span>
+      <span className="font-bold text-lg text-blue-600">
+        {subscriptionData.extraCredits}
+      </span>
+    </div>
+  )}
+  
+  <div className="flex justify-between items-center">
+    <span className="text-gray-600">Total Credits:</span>
+    <span className="font-bold text-xl text-green-600">
+      {subscriptionData.totalCredits || subscriptionData.credits}
+    </span>
+  </div>
+  
+  <div className="flex justify-between items-center">
+    <span className="text-gray-600">Validity:</span>
+    <span className="font-semibold">{subscriptionData.plan.creditExpirationDays} days</span>
+  </div>
 
-                <hr className="border-gray-200" />
+  <hr className="border-gray-200" />
 
-                <div className="flex justify-between items-center">
-                  <span className="text-gray-600">Original Price:</span>
-                  <span className="line-through text-gray-400 text-sm">
-                    ₹{subscriptionData.pricing.originalPrice.toLocaleString()}
-                  </span>
-                </div>
+  <div className="flex justify-between items-center">
+    <span className="text-gray-600">Plan Price:</span>
+    <span className="text-gray-900">₹{subscriptionData.plan.totalPrice.toLocaleString()}</span>
+  </div>
 
-                {subscriptionData.pricing.discount > 0 && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-green-600 font-medium">Discount:</span>
-                    <span className="text-green-600 font-bold">
-                      -₹{subscriptionData.pricing.discount.toLocaleString()}
-                    </span>
-                  </div>
-                )}
+  {/* Show extra credits cost if present */}
+  {subscriptionData.extraCredits && subscriptionData.extraCredits > 0 && (
+    <div className="flex justify-between items-center">
+      <span className="text-gray-600">Extra Credits Cost:</span>
+      <span className="text-gray-900">₹{subscriptionData.extraCreditsCost.toLocaleString()}</span>
+    </div>
+  )}
 
-                <hr className="border-gray-200" />
+  <div className="flex justify-between items-center">
+    <span className="text-gray-600">Subtotal:</span>
+    <span className="text-gray-900">₹{subscriptionData.subtotal.toLocaleString()}</span>
+  </div>
 
-                <div className="flex justify-between items-center">
-                  <span className="text-xl font-bold text-gray-900">Total:</span>
-                  <span className="text-2xl font-bold text-orange-600">
-                    ₹{subscriptionData.pricing.finalPrice.toLocaleString()}
-                  </span>
-                </div>
-              </div>
+  {/* Show discount if applied */}
+  {subscriptionData.discount && subscriptionData.discount > 0 && (
+    <div className="flex justify-between items-center">
+      <span className="text-green-600 font-medium">Discount:</span>
+      <span className="text-green-600 font-bold">
+        -₹{subscriptionData.discount.toLocaleString()}
+      </span>
+    </div>
+  )}
+
+  {/* Show GST */}
+  <div className="flex justify-between items-center">
+    <span className="text-gray-600">GST (18%):</span>
+    <span className="text-gray-900">₹{subscriptionData.gstAmount.toLocaleString()}</span>
+  </div>
+
+  <hr className="border-gray-200" />
+
+  <div className="flex justify-between items-center">
+    <span className="text-xl font-bold text-gray-900">Final Total:</span>
+    <span className="text-2xl font-bold text-orange-600">
+      ₹{(subscriptionData.finalPrice || subscriptionData.pricing.finalPrice).toLocaleString()}
+    </span>
+  </div>
+</div>
+
 
               {/* Features List */}
               <div className="bg-gray-50 rounded-2xl p-4 mb-6">
-                <h4 className="font-semibold text-gray-900 mb-3 flex items-center">
-                  <Check className="w-4 h-4 text-green-500 mr-2" />
-                  What's Included
-                </h4>
-                <div className="space-y-2 text-sm">
-                  <div className="flex items-center text-gray-600">
-                    <div className="w-2 h-2 bg-orange-500 rounded-full mr-3"></div>
-                    <span>{subscriptionData.credits} BOQ Credits</span>
-                  </div>
-                  <div className="flex items-center text-gray-600">
-                    <div className="w-2 h-2 bg-orange-500 rounded-full mr-3"></div>
-                    <span>Instant activation</span>
-                  </div>
-                  <div className="flex items-center text-gray-600">
-                    <div className="w-2 h-2 bg-orange-500 rounded-full mr-3"></div>
-                    <span>Priority support</span>
-                  </div>
-                  <div className="flex items-center text-gray-600">
-                    <div className="w-2 h-2 bg-orange-500 rounded-full mr-3"></div>
-                    <span>Mobile app access</span>
-                  </div>
-                </div>
-              </div>
+  <h4 className="font-semibold text-gray-900 mb-3 flex items-center">
+    <Check className="w-4 h-4 text-green-500 mr-2" />
+    What's Included
+  </h4>
+  <div className="space-y-2 text-sm">
+    <div className="flex items-center text-gray-600">
+      <div className="w-2 h-2 bg-orange-500 rounded-full mr-3"></div>
+      <span>
+        {subscriptionData.totalCredits || subscriptionData.credits} BOQ Credits
+        {subscriptionData.extraCredits > 0 && (
+          <span className="text-blue-600 ml-1">
+            (includes {subscriptionData.extraCredits} extra)
+          </span>
+        )}
+      </span>
+    </div>
+    <div className="flex items-center text-gray-600">
+      <div className="w-2 h-2 bg-orange-500 rounded-full mr-3"></div>
+      <span>Instant activation</span>
+    </div>
+    <div className="flex items-center text-gray-600">
+      <div className="w-2 h-2 bg-orange-500 rounded-full mr-3"></div>
+      <span>Priority support</span>
+    </div>
+    <div className="flex items-center text-gray-600">
+      <div className="w-2 h-2 bg-orange-500 rounded-full mr-3"></div>
+      <span>Mobile app access</span>
+    </div>
+    {subscriptionData.extraCredits > 0 && (
+      <div className="flex items-center text-blue-600">
+        <div className="w-2 h-2 bg-blue-500 rounded-full mr-3"></div>
+        <span>Extra credits at ₹{subscriptionData.plan.extraCreditPrice || 200} per credit</span>
+      </div>
+    )}
+  </div>
+</div>
 
               {/* Security Badges */}
               <div className="space-y-3">
