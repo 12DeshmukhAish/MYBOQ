@@ -56,25 +56,7 @@ const PlanDetailsPage = () => {
     }
     return {};
   })();
-
-  // Early return for invalid plan data - BEFORE any calculations
-  if (!plan || typeof plan.totalPrice !== 'number') {
-    useEffect(() => {
-      console.error('Invalid or missing plan data, redirecting to subscription');
-      navigate('/subscription');
-    }, [navigate]);
-    
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-orange-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-16 h-16 border-4 border-gray-200 border-t-orange-500 rounded-full animate-spin mx-auto mb-6"></div>
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">Loading Plan Details</h2>
-          <p className="text-gray-600">Redirecting to subscription page...</p>
-        </div>
-      </div>
-    );
-  }
-
+  const isValidPlan = plan && typeof plan.totalPrice === 'number';
   // Festive season coupons (mock data - replace with API call)
   const mockFestiveCoupons = [
     {
@@ -120,51 +102,14 @@ const PlanDetailsPage = () => {
       setAutoRenewal(defaultAutoRenewal);
     }
   }, [defaultAutoRenewal]);
-
-  // Calculate totals
-  const calculateTotals = () => {
-    // Additional safety check
-    if (!plan || typeof plan.totalPrice !== 'number') {
-      return {
-        basePlanPrice: 0,
-        extraCreditsCost: 0,
-        subtotal: 0,
-        discountAmount: 0,
-        discountedSubtotal: 0,
-        gstAmount: 0,
-        finalTotal: 0
-      };
-    }
-
-    const basePlanPrice = plan.totalPrice;
-    const extraCreditsCost = extraCredits * (plan.extraCreditPrice || 0);
-    const subtotal = basePlanPrice + extraCreditsCost;
-    const discountAmount = appliedCoupon 
-      ? appliedCoupon.discountType === 'percentage' 
-        ? Math.min((subtotal * appliedCoupon.discount) / 100, appliedCoupon.maxDiscount || subtotal)
-        : appliedCoupon.discount
-      : discount;
-    
-    const discountedSubtotal = subtotal - discountAmount;
-    const gstAmount = (discountedSubtotal * 18) / 100;
-    const finalTotal = discountedSubtotal + gstAmount;
-    
-    return {
-      basePlanPrice,
-      extraCreditsCost,
-      subtotal,
-      discountAmount,
-      discountedSubtotal,
-      gstAmount,
-      finalTotal
-    };
-  };
-
-  const totals = calculateTotals();
-  
-  // Fetch user data with enhanced API calls
-  useEffect(() => {
+ useEffect(() => {
     const fetchUserData = async () => {
+      // Only proceed if we have valid plan data
+      if (!isValidPlan) {
+        setIsLoading(false);
+        return;
+      }
+
       try {
         setIsLoading(true);
         
@@ -295,11 +240,11 @@ const PlanDetailsPage = () => {
     };
 
     fetchUserData();
-  }, []);
-
-  // Load festive coupons
-  useEffect(() => {
+  }, [isValidPlan]);
+   useEffect(() => {
     const loadFestiveCoupons = async () => {
+      if (!isValidPlan) return;
+
       setFestiveLoading(true);
       try {
         // Replace with actual API call
@@ -318,7 +263,211 @@ const PlanDetailsPage = () => {
     };
 
     loadFestiveCoupons();
-  }, []);
+  }, [isValidPlan]);
+  useEffect(() => {
+    if (!isValidPlan) {
+      console.error('Invalid or missing plan data, redirecting to subscription');
+      navigate('/subscription');
+    }
+  }, [isValidPlan, navigate]);
+
+  // Early return AFTER all hooks have been called
+  if (!isValidPlan) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-orange-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-16 h-16 border-4 border-gray-200 border-t-orange-500 rounded-full animate-spin mx-auto mb-6"></div>
+          <h2 className="text-2xl font-bold text-gray-900 mb-2">Loading Plan Details</h2>
+          <p className="text-gray-600">Redirecting to subscription page...</p>
+        </div>
+      </div>
+    );
+  }
+  // Calculate totals
+  const calculateTotals = () => {
+    const basePlanPrice = plan.totalPrice;
+    const extraCreditsCost = extraCredits * (plan.extraCreditPrice || 0);
+    const subtotal = basePlanPrice + extraCreditsCost;
+    const discountAmount = appliedCoupon 
+      ? appliedCoupon.discountType === 'percentage' 
+        ? Math.min((subtotal * appliedCoupon.discount) / 100, appliedCoupon.maxDiscount || subtotal)
+        : appliedCoupon.discount
+      : discount;
+    
+    const discountedSubtotal = subtotal - discountAmount;
+    const gstAmount = (discountedSubtotal * 18) / 100;
+    const finalTotal = discountedSubtotal + gstAmount;
+    
+    return {
+      basePlanPrice,
+      extraCreditsCost,
+      subtotal,
+      discountAmount,
+      discountedSubtotal,
+      gstAmount,
+      finalTotal
+    };
+  };
+
+  const totals = calculateTotals();
+  
+  // Fetch user data with enhanced API calls
+  // useEffect(() => {
+  //   const fetchUserData = async () => {
+  //     try {
+  //       setIsLoading(true);
+        
+  //       // Get current user ID
+  //       const userId = getCurrentUserId();
+  //       setCurrentUserId(userId);
+  //       console.log('Retrieved User ID:', userId);
+        
+  //       // Get JWT token - try multiple possible keys
+  //       const jwtToken = localStorage.getItem('authToken') || 
+  //                        localStorage.getItem('token') || 
+  //                        localStorage.getItem('accessToken');
+        
+  //       console.log('JWT Token exists:', !!jwtToken);
+        
+  //       if (!jwtToken) {
+  //         // Fallback to stored username and fullName
+  //         const username = localStorage.getItem('username');
+  //         const fullName = localStorage.getItem('fullName');
+  //         setUserData({ 
+  //           userName: username || 'User',
+  //           fullName: fullName || username || 'User'
+  //         });
+  //         setIsLoading(false);
+  //         return;
+  //       }
+
+  //       // Try different API endpoints in order of preference
+  //       const endpointsToTry = [];
+        
+  //       if (userId && userId !== localStorage.getItem('username')) {
+  //         // Try with numeric user ID first
+  //         endpointsToTry.push(`${API_BASE_URL}/api/auth/user/${userId}`);
+  //       }
+        
+  //       // Fallback to username-based endpoints
+  //       const username = localStorage.getItem('username');
+  //       if (username) {
+  //         endpointsToTry.push(`${API_BASE_URL}/api/auth/user/username/${username}`);
+  //         endpointsToTry.push(`${API_BASE_URL}/api/auth/user/${username}`);
+  //       }
+        
+  //       // Try current user endpoint
+  //       endpointsToTry.push(`${API_BASE_URL}/api/auth/user/current`);
+  //       endpointsToTry.push(`${API_BASE_URL}/api/auth/me`);
+        
+  //       let userData = null;
+  //       let lastError;
+        
+  //       for (const endpoint of endpointsToTry) {
+  //         try {
+  //           console.log('Trying API URL:', endpoint);
+            
+  //           const response = await fetch(endpoint, {
+  //             method: 'GET',
+  //             headers: {
+  //               'Authorization': `Bearer ${jwtToken}`,
+  //               'Content-Type': 'application/json',
+  //               'Accept': 'application/json'
+  //             }
+  //           });
+            
+  //           console.log('API Response Status:', response.status);
+            
+  //           if (response.ok) {
+  //             const data = await response.json();
+  //             console.log('API Response Data:', data);
+              
+  //             // Store the correct user ID for future use
+  //             if (data.id && data.id !== data.username) {
+  //               setCurrentUserId(data.id.toString());
+  //               localStorage.setItem('uid', data.id.toString());
+  //             }
+              
+  //             userData = {
+  //               id: data.id || 'N/A',
+  //               userName: data.username || 'N/A',
+  //               email: data.email || 'N/A',
+  //               mobile: data.mobile || 'N/A',
+  //               role: data.authorities ? data.authorities.map(auth => auth.authority.replace('ROLE_', '')) : ['N/A'],
+  //               createdAt: data.createdAt || 'N/A',
+  //               fullName: data.fullName || data.username || 'N/A',
+  //               active: data.active !== undefined ? (data.active === 1 || data.active === true) : 'N/A'
+  //             };
+  //             break; // Success, exit the loop
+  //           } else if (response.status === 401) {
+  //             lastError = new Error('Authentication failed. Please login again.');
+  //           } else if (response.status === 403) {
+  //             lastError = new Error('Access forbidden. You do not have permission to view this profile.');
+  //           } else if (response.status === 404) {
+  //             lastError = new Error('User not found.');
+  //             continue; // Try next endpoint
+  //           } else {
+  //             lastError = new Error(`API error: ${response.status}`);
+  //           }
+  //         } catch (fetchError) {
+  //           console.error('Fetch error for endpoint:', endpoint, fetchError);
+  //           lastError = fetchError;
+  //           continue; // Try next endpoint
+  //         }
+  //       }
+        
+  //       if (!userData) {
+  //         console.error("Error fetching user data:", lastError);
+  //         // Use fallback data from localStorage
+  //         const username = localStorage.getItem('username');
+  //         const fullName = localStorage.getItem('fullName');
+  //         userData = { 
+  //           userName: username || 'User',
+  //           fullName: fullName || username || 'User'
+  //         };
+  //       }
+        
+  //       console.log('Final User Data:', userData);
+  //       setUserData(userData);
+  //       setIsLoading(false);
+        
+  //     } catch (error) {
+  //       console.error('Error fetching user data:', error);
+  //       const username = localStorage.getItem('username');
+  //       const fullName = localStorage.getItem('fullName');
+  //       setUserData({ 
+  //         userName: username || 'User',
+  //         fullName: fullName || username || 'User'
+  //       });
+  //       setIsLoading(false);
+  //     }
+  //   };
+
+  //   fetchUserData();
+  // }, []);
+
+  // // Load festive coupons
+  // useEffect(() => {
+  //   const loadFestiveCoupons = async () => {
+  //     setFestiveLoading(true);
+  //     try {
+  //       // Replace with actual API call
+  //       // const response = await fetch(`${API_BASE_URL}/api/coupons/festive`);
+  //       // const data = await response.json();
+  //       // setFestiveCoupons(data);
+        
+  //       // For now, using mock data
+  //       setFestiveCoupons(mockFestiveCoupons);
+  //     } catch (error) {
+  //       console.error('Error loading festive coupons:', error);
+  //       setFestiveCoupons(mockFestiveCoupons);
+  //     } finally {
+  //       setFestiveLoading(false);
+  //     }
+  //   };
+
+  //   loadFestiveCoupons();
+  // }, []);
 
   // Redirect if no plan data
   if (!plan) {
