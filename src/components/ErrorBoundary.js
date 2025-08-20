@@ -6,10 +6,11 @@ import {
   Server, 
   RefreshCw, 
   Home,
-  ArrowLeft 
+  ArrowLeft,
+  Bug
 } from 'lucide-react';
 
-// Error Types Configuration
+// Import your existing ERROR_TYPES (keeping your existing configuration)
 const ERROR_TYPES = {
   NO_INTERNET: {
     title: 'No Internet Connection',
@@ -58,15 +59,18 @@ const ERROR_TYPES = {
   }
 };
 
-// Error Display Component
+// Enhanced Error Display Component with Report Bug Button
 const ErrorDisplay = ({ 
   errorType = 'GENERAL_ERROR', 
   customMessage = null,
   onRetry = null,
   onGoHome = null,
   onGoBack = null,
+  onReportBug = null,
   showBackButton = true,
-  showHomeButton = true 
+  showHomeButton = true,
+  showReportButton = true,
+  errorDetails = null
 }) => {
   const error = ERROR_TYPES[errorType];
   const IconComponent = error.icon;
@@ -92,6 +96,17 @@ const ErrorDisplay = ({
       onGoBack();
     } else {
       window.history.back();
+    }
+  };
+
+  const handleReportBug = () => {
+    if (onReportBug) {
+      onReportBug({
+        errorType: errorType.replace('_', ' '),
+        description: customMessage || error.message,
+        technicalDetails: errorDetails,
+        severity: errorType === 'SERVER_ERROR' ? 'high' : 'medium'
+      });
     }
   };
 
@@ -183,6 +198,17 @@ const ErrorDisplay = ({
               </button>
             )}
           </div>
+
+          {/* Report Bug Button */}
+          {showReportButton && onReportBug && (
+            <button
+              onClick={handleReportBug}
+              className="w-full bg-red-600 hover:bg-red-700 text-white px-6 py-2 rounded-lg font-medium transition-colors duration-200 flex items-center justify-center space-x-2 border border-red-200"
+            >
+              <Bug className="w-4 h-4" />
+              <span>Report This Issue</span>
+            </button>
+          )}
         </motion.div>
 
         {/* Additional Help Text */}
@@ -192,14 +218,14 @@ const ErrorDisplay = ({
           transition={{ delay: 0.8, duration: 0.5 }}
           className="text-sm text-gray-500 mt-8"
         >
-          If the problem persists, please contact our support team.
+          If the problem persists, please contact our support team at support@myboq.in
         </motion.p>
       </motion.div>
     </div>
   );
 };
 
-// React Error Boundary Class Component
+// Enhanced React Error Boundary Class Component
 class ErrorBoundary extends Component {
   constructor(props) {
     super(props);
@@ -239,8 +265,11 @@ class ErrorBoundary extends Component {
       errorType
     });
 
-    // You can also log the error to an error reporting service here
-    // Example: logErrorToService(error, errorInfo);
+    // If error reporting system is available, prepare error data
+    if (this.props.errorReportingRef && this.props.errorReportingRef.current) {
+      // Don't auto-open, just prepare the data
+      console.log('Error boundary caught error, data ready for reporting');
+    }
   }
 
   handleRetry = () => {
@@ -252,13 +281,40 @@ class ErrorBoundary extends Component {
     });
   };
 
+  handleReportBug = (errorData) => {
+    if (this.props.errorReportingRef && this.props.errorReportingRef.current) {
+      const technicalDetails = {
+        error: {
+          name: this.state.error?.name,
+          message: this.state.error?.message,
+          stack: this.state.error?.stack
+        },
+        errorInfo: this.state.errorInfo,
+        componentStack: this.state.errorInfo?.componentStack,
+        timestamp: new Date().toISOString(),
+        url: window.location.href,
+        userAgent: navigator.userAgent
+      };
+
+      this.props.errorReportingRef.current.openReportModal({
+        ...errorData,
+        technicalDetails
+      });
+    }
+  };
+
   render() {
     if (this.state.hasError) {
       return (
         <ErrorDisplay 
           errorType={this.state.errorType}
           onRetry={this.handleRetry}
+          onReportBug={this.handleReportBug}
           customMessage={this.props.customMessage}
+          errorDetails={{
+            error: this.state.error,
+            errorInfo: this.state.errorInfo
+          }}
         />
       );
     }
@@ -267,7 +323,7 @@ class ErrorBoundary extends Component {
   }
 }
 
-// Hook for handling network status
+// Hook for handling network status (keeping your existing implementation)
 const useNetworkStatus = () => {
   const [isOnline, setIsOnline] = React.useState(navigator.onLine);
 
@@ -287,18 +343,29 @@ const useNetworkStatus = () => {
   return isOnline;
 };
 
-// Network Status Component
-const NetworkStatusHandler = ({ children }) => {
+// Enhanced Network Status Component
+const NetworkStatusHandler = ({ children, errorReportingRef }) => {
   const isOnline = useNetworkStatus();
 
+  const handleReportBug = (errorData) => {
+    if (errorReportingRef && errorReportingRef.current) {
+      errorReportingRef.current.openReportModal(errorData);
+    }
+  };
+
   if (!isOnline) {
-    return <ErrorDisplay errorType="NO_INTERNET" />;
+    return (
+      <ErrorDisplay 
+        errorType="NO_INTERNET" 
+        onReportBug={handleReportBug}
+      />
+    );
   }
 
   return children;
 };
 
-// Utility function for API error handling
+// Utility function for API error handling (keeping your existing implementation)
 const handleApiError = (error) => {
   let errorType = 'API_ERROR';
   
@@ -320,7 +387,7 @@ const handleApiError = (error) => {
   return errorType;
 };
 
-// Export everything
+// Export everything (keeping your existing exports + enhanced versions)
 export {
   ErrorBoundary,
   ErrorDisplay,
@@ -330,4 +397,5 @@ export {
   ERROR_TYPES
 };
 
+// For backward compatibility, also export as default
 export default ErrorBoundary;

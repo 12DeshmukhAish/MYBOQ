@@ -4336,16 +4336,18 @@ const getConsumptionMaterialsCacheStats = () => {
 )}
 
 {/* Action Buttons with Enhanced Tooltips */}
-<div className="fixed bottom-6 right-6 flex flex-col gap-3 z-50">
-  <div className="relative group">
-    <motion.button
+<div className="fixed bottom-6 right-6 z-50">
+  <div className="fixed bottom-6 right-6 z-50">
+   <div className="relative group">
+    {/* <motion.button
       onClick={handleAddNew}
       className="bg-gradient-to-r from-orange-500 to-orange-600 text-white p-4 rounded-full shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105 ring-2 ring-orange-200 hover:ring-orange-300"
       whileHover={{ scale: 1.1 }}
       whileTap={{ scale: 0.9 }}
     >
       <FaPlus size={20} />
-    </motion.button>
+    </motion.button> */}
+    
     {/* Enhanced Tooltip */}
     <div className="absolute right-full mr-3 top-1/2 transform -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-all duration-300 pointer-events-none">
       <div className="bg-gray-900 text-white px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shadow-lg">
@@ -4357,25 +4359,13 @@ const getConsumptionMaterialsCacheStats = () => {
       </div>
     </div>
   </div>
+</div> 
 
   <div className="relative group">
-    <motion.button
-      onClick={handleWhatsApp}
-      className="bg-gradient-to-r from-green-500 to-green-600 text-white p-4 rounded-full shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105 ring-2 ring-green-200 hover:ring-green-300"
-      whileHover={{ scale: 1.1 }}
-      whileTap={{ scale: 0.9 }}
-    >
-      <FaWhatsapp size={20} />
-    </motion.button>
+   
     {/* Enhanced Tooltip */}
     <div className="absolute right-full mr-3 top-1/2 transform -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-all duration-300 pointer-events-none">
-      <div className="bg-gray-900 text-white px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shadow-lg">
-        Contact Us on WhatsApp
-        {/* Tooltip Arrow */}
-        <div className="absolute left-full top-1/2 transform -translate-y-1/2">
-          <div className="w-0 h-0 border-l-4 border-l-gray-900 border-t-4 border-t-transparent border-b-4 border-b-transparent"></div>
-        </div>
-      </div>
+      
     </div>
   </div>
 

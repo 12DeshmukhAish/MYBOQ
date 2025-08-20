@@ -466,62 +466,75 @@ const displayMeasurementValue = (value) => {
 
   // Real-time quantity calculation
   const calculateQuantity = (data) => {
-    const number = parseFloat(data.number) || 0;
-    const multiplyNumber = parseFloat(data.multiplyNumber) || 1;
-    const length = parseFloat(data.length) || 0;
-    const width = parseFloat(data.width) || 0;
-    const height = parseFloat(data.height) || 0;
-    
-    const unitType = getUnitType(data.unit || unitLabel);
-    
-    switch (unitType) {
-      case 'NOS':
-        return number > 0 ? (number * multiplyNumber).toFixed(2) : '';
-      case 'RMT':
-        return (number > 0 && length > 0) ? (number * multiplyNumber * length).toFixed(2) : '';
-  case 'SQM':
-      return (number > 0 && length > 0 && width > 0) ? (number * multiplyNumber * length * width).toFixed(2) : ''; 
-      case 'CUM':
-      default:
-        return (number > 0 && length > 0 && width > 0 && height > 0) ? 
-          (number * multiplyNumber * length * width * height).toFixed(2) : '';
-    }
-  };
+  const number = parseFloat(data.number) || 0;
+  const multiplyNumber = parseFloat(data.multiplyNumber) || 1;
+  const length = parseFloat(data.length) || 0;
+  const width = parseFloat(data.width) || 0;
+  const height = parseFloat(data.height) || 0;
+  
+  const unitType = getUnitType(data.unit || unitLabel);
+  
+  switch (unitType) {
+    case 'NOS':
+      return number > 0 ? (number * multiplyNumber).toFixed(2) : '';
+    case 'RMT':
+      // For RMT: Need number and at least one of length, width, or height
+      if (number > 0) {
+        const runningMeasurement = length > 0 ? length : (width > 0 ? width : height);
+        return runningMeasurement > 0 ? (number * multiplyNumber * runningMeasurement).toFixed(2) : '';
+      }
+      return '';
+    case 'SQM':
+      // For SQM: Need number, length, and at least one of width OR height
+      if (number > 0 && length > 0) {
+        const breadthOrHeight = width > 0 ? width : height; // Use width if available, otherwise height
+        return breadthOrHeight > 0 ? (number * multiplyNumber * length * breadthOrHeight).toFixed(2) : '';
+      }
+      return '';
+    case 'CUM':
+    default:
+      return (number > 0 && length > 0 && width > 0 && height > 0) ? 
+        (number * multiplyNumber * length * width * height).toFixed(2) : '';
+  }
+};
+
 
   // Check which fields should be enabled based on unit type
-  const isFieldEnabled = (fieldName) => {
-    const unitType = getUnitType(formData.unit || unitLabel);
-    
-    switch (unitType) {
-      case 'NOS':
-        return fieldName === 'number' || fieldName === 'multiplyNumber';
-      case 'RMT':
-        return ['number', 'multiplyNumber', 'length'].includes(fieldName);
+ const isFieldEnabled = (fieldName) => {
+  const unitType = getUnitType(formData.unit || unitLabel);
+  
+  switch (unitType) {
+    case 'NOS':
+      return fieldName === 'number' || fieldName === 'multiplyNumber';
+    case 'RMT':
+      // For RMT: number, multiplyNumber are required; length, width, height are all optional (but at least one needed)
+      return ['number', 'multiplyNumber', 'length', 'width', 'height'].includes(fieldName);
     case 'SQM':
-      return ['number', 'multiplyNumber', 'length', 'width'].includes(fieldName);
-      case 'CUM':
-      default:
-        return ['number', 'multiplyNumber', 'length', 'width', 'height'].includes(fieldName);
-    }
-  };
+      // For SQM: number, multiplyNumber, length are required; width and height are optional
+      return ['number', 'multiplyNumber', 'length', 'width', 'height'].includes(fieldName);
+    case 'CUM':
+    default:
+      return ['number', 'multiplyNumber', 'length', 'width', 'height'].includes(fieldName);
+  }
+};
 
   // Get fields that should be copied based on unit type
-  const getFieldsForUnit = (unit) => {
-    const unitType = getUnitType(unit);
-    const baseFields = ['description', 'number', 'multiplyNumber'];
-    
-    switch (unitType) {
-      case 'NOS':
-        return [...baseFields];
-      case 'RMT':
-        return [...baseFields, 'length'];
-      case 'SQM':
-        return [...baseFields, 'length', 'width'];
-      case 'CUM':
-      default:
-        return [...baseFields, 'length', 'width', 'height'];
-    }
-  };
+ const getFieldsForUnit = (unit) => {
+  const unitType = getUnitType(unit);
+  const baseFields = ['description', 'number', 'multiplyNumber'];
+  
+  switch (unitType) {
+    case 'NOS':
+      return [...baseFields];
+    case 'RMT':
+      return [...baseFields, 'length', 'width', 'height']; // Include all measurement fields
+    case 'SQM':
+      return [...baseFields, 'length', 'width', 'height']; // Include both width and height
+    case 'CUM':
+    default:
+      return [...baseFields, 'length', 'width', 'height'];
+  }
+};
 
   // Form handling with auto-save
  const handleChange = (e) => {
@@ -800,16 +813,19 @@ const handleInlineEditChange = (field, value) => {
       const width = parseFloat(updated.width) || 0;
       const height = parseFloat(updated.height) || 0;
       
-      // Get unit type from the current unit
       const currentUnitType = getUnitType(updated.unit || unitLabel);
       
       let quantity = 0;
       if (currentUnitType === 'NOS') {
         quantity = number * multiply;
       } else if (currentUnitType === 'RMT') {
-        quantity = number * multiply * length;
+        // For RMT: use length if available, otherwise width, otherwise height
+        const runningMeasurement = length > 0 ? length : (width > 0 ? width : height);
+        quantity = number * multiply * runningMeasurement;
       } else if (currentUnitType === 'SQM') {
-        quantity = number * multiply * length * width;
+        // For SQM: use width if available, otherwise use height
+        const breadthOrHeight = width > 0 ? width : height;
+        quantity = number * multiply * length * breadthOrHeight;
       } else if (currentUnitType === 'CUM') {
         quantity = number * multiply * length * width * height;
       }
@@ -820,6 +836,26 @@ const handleInlineEditChange = (field, value) => {
     return updated;
   });
 };
+const validateRMTFields = (data) => {
+  const unitType = getUnitType(data.unit || unitLabel);
+  
+  if (unitType === 'RMT') {
+    const number = parseFloat(data.number) || 0;
+    const length = parseFloat(data.length) || 0;
+    const width = parseFloat(data.width) || 0;
+    const height = parseFloat(data.height) || 0;
+    
+    if (number <= 0) {
+      return "Number is required for RMT unit";
+    }
+    
+    if (length <= 0 && width <= 0 && height <= 0) {
+      return "At least one measurement (Length, Width, or Height) is required for RMT unit";
+    }
+  }
+  
+  return "";
+};
 const isInlineFieldEnabled = (fieldName, unit) => {
   const currentUnitType = getUnitType(unit || unitLabel);
        
@@ -827,14 +863,17 @@ const isInlineFieldEnabled = (fieldName, unit) => {
     case 'NOS':
       return fieldName === 'number' || fieldName === 'multiplyNumber';
     case 'RMT':
-      return ['number', 'multiplyNumber', 'length'].includes(fieldName);
+      // For RMT: all fields are enabled (number required, length/width/height at least one required)
+      return ['number', 'multiplyNumber', 'length', 'width', 'height'].includes(fieldName);
     case 'SQM':
-      return ['number', 'multiplyNumber', 'length', 'width'].includes(fieldName);
+      // For SQM: all fields are enabled (number, multiply, length required; width, height optional)
+      return ['number', 'multiplyNumber', 'length', 'width', 'height'].includes(fieldName);
     case 'CUM':
     default:
       return ['number', 'multiplyNumber', 'length', 'width', 'height'].includes(fieldName);
   }
 };
+
 // New function to save inline edit
 const handleInlineEditSave = async (measurementId) => {
   setInlineEditSaving(true);
@@ -1154,19 +1193,19 @@ const resetForm = () => {
   };
 
   // Enhanced field labels based on unit type
-  const getFieldLabel = (field) => {
-    const unitType = getUnitType(formData.unit || unitLabel);
-    
-    const labels = {
-      number: 'Number',
-      multiplyNumber: 'Multiply',
-      length: unitType === 'RMT' ? 'Length (m)' : unitType === 'SQM' ? 'Length (m)' : 'Length (m)',
-      width: unitType === 'SQM' ? 'Width (m)' : unitType === 'CUM' ? 'Width (m)' : 'Width/Breadth (m)',
-       height: unitType === 'CUM' ? 'Height (m)' : 'Height/Depth (m)'
-    };
-    
-    return labels[field] || field;
+ const getFieldLabel = (field) => {
+  const unitType = getUnitType(formData.unit || unitLabel);
+  
+  const labels = {
+    number: 'Number',
+    multiplyNumber: 'Multiply',
+    length: unitType === 'RMT' ? 'Length (m)' : unitType === 'SQM' ? 'Length (m)' : 'Length (m)',
+    width: unitType === 'RMT' ? 'Width (m)' : unitType === 'SQM' ? 'Width/Breadth (m)' : unitType === 'CUM' ? 'Width (m)' : 'Width/Breadth (m)',
+    height: unitType === 'RMT' ? 'Height (m)' : unitType === 'SQM' ? 'Height/Depth (m)' : unitType === 'CUM' ? 'Height (m)' : 'Height/Depth (m)'
   };
+  
+  return labels[field] || field;
+};
 
   const getFieldPlaceholder = (field) => {
     const unitType = getUnitType(formData.unit || unitLabel);
@@ -1562,11 +1601,7 @@ const resetForm = () => {
         <>
          <div className="overflow-x-auto" ref={tableRef} onContextMenu={handleContextMenu}>
   {measurements.length === 0 ? (
-    <div className="text-center py-8 text-gray-500">
-      <FontAwesomeIcon icon={faFileText} className="text-4xl mb-2" />
-      <p>No measurements added yet</p>
-      <p className="text-sm">Click "Add" button to create your first measurement</p>
-    </div>
+    null
   ) : (
     <table className="min-w-full divide-y divide-gray-200">
       <thead className="bg-gray-50">
@@ -2037,20 +2072,20 @@ const resetForm = () => {
                       {getFieldLabel('length')}
                       {isFieldEnabled('length') && ' *'}
                     </label>
-                    <input
-                      type="number"
-                      name="length"
-                      value={formData.length}
-                      onChange={handleChange}
-                      placeholder={getFieldPlaceholder('length')}
-                      className={`w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                        !isFieldEnabled('length') ? 'bg-gray-100 text-gray-500' : ''
-                      }`}
-                      step="any"
-                      min="0"
-                      disabled={saving || !isFieldEnabled('length')}
-                      required={isFieldEnabled('length')}
-                    />
+                   <input
+  type="number"
+  name="length"
+  value={formData.length}
+  onChange={handleChange}
+  placeholder={getFieldPlaceholder('length')}
+  className={`w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+    !isFieldEnabled('length') ? 'bg-gray-100 text-gray-500' : ''
+  }`}
+  step="any"
+  min="0"
+  disabled={saving || !isFieldEnabled('length')}
+  required={getUnitType(formData.unit || unitLabel) === 'SQM'} // Only required for SQM
+/>
                   </div>
 
                   {/* Width */}
@@ -2060,19 +2095,20 @@ const resetForm = () => {
                       {isFieldEnabled('width') && ' *'}
                     </label>
                     <input
-                      type="number"
-                      name="width"
-                      value={formData.width}
-                      onChange={handleChange}
-                      placeholder={getFieldPlaceholder('width')}
-                      className={`w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                        !isFieldEnabled('width') ? 'bg-gray-100 text-gray-500' : ''
-                      }`}
-                      step="any"
-                      min="0"
-                      disabled={saving || !isFieldEnabled('width')}
-                      required={isFieldEnabled('width')}
-                    />
+  type="number"
+  name="width"
+  value={formData.width}
+  onChange={handleChange}
+  placeholder={getFieldPlaceholder('width')}
+  className={`w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+    !isFieldEnabled('width') ? 'bg-gray-100 text-gray-500' : ''
+  }`}
+  step="any"
+  min="0"
+  disabled={saving || !isFieldEnabled('width')}
+  required={false} // Not individually required for RMT/SQM, but at least one dimension needed
+/>
+
                   </div>
 
                   {/* Height */}
@@ -2082,19 +2118,19 @@ const resetForm = () => {
                       {isFieldEnabled('height') && ' *'}
                     </label>
                     <input
-                      type="number"
-                      name="height"
-                      value={formData.height}
-                      onChange={handleChange}
-                      placeholder={getFieldPlaceholder('height')}
-                      className={`w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                        !isFieldEnabled('height') ? 'bg-gray-100 text-gray-500' : ''
-                      }`}
-                      step="any"
-                      min="0"
-                      disabled={saving || !isFieldEnabled('height')}
-                      required={isFieldEnabled('height')}
-                    />
+  type="number"
+  name="height"
+  value={formData.height}
+  onChange={handleChange}
+  placeholder={getFieldPlaceholder('height')}
+  className={`w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+    !isFieldEnabled('height') ? 'bg-gray-100 text-gray-500' : ''
+  }`}
+  step="any"
+  min="0"
+  disabled={saving || !isFieldEnabled('height')}
+  required={getUnitType(formData.unit || unitLabel) === 'CUM'} // Required for CUM
+/>
                   </div>
 
                   {/* Calculated Quantity */}

@@ -277,7 +277,21 @@ const Sidebar = () => {
   const handleLogoutClick = () => {
     setShowLogoutDialog(true);
   };
-
+ const handleMouseEnter = () => {
+    setIsHovered(true);
+    // Emit custom event for header to listen
+    window.dispatchEvent(new CustomEvent('sidebarHover', {
+      detail: { expanded: true }
+    }));
+  };
+  
+  const handleMouseLeave = () => {
+    setIsHovered(false);
+    // Emit custom event for header to listen
+    window.dispatchEvent(new CustomEvent('sidebarHover', {
+      detail: { expanded: false }
+    }));
+  };
   // Handle dialog close
   const handleDialogClose = () => {
     setShowLogoutDialog(false);
@@ -288,10 +302,10 @@ return (
   <>
     {/* Fixed Sidebar */}
     <div
-      className={`${isCollapsed ? 'w-20' : 'w-64'} h-screen bg-gray-50 border-r border-gray-200 transition-all duration-300 ease-in-out flex flex-col fixed top-0 left-0 z-30 shadow-lg`}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-    >
+        className={`${isCollapsed ? 'w-20' : 'w-64'} h-screen bg-gray-50 border-r border-gray-200 transition-all duration-300 ease-in-out flex flex-col fixed top-0 left-0 z-30 shadow-lg`}
+        onMouseEnter={handleMouseEnter}  // Updated
+        onMouseLeave={handleMouseLeave}  // Updated
+      >
       {/* Logo Section */}
       <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'} p-4 mb-2 border-b border-gray-200 bg-white group relative h-20`}>
         <img src="/logo.png" alt="SSR Logo" className="w-12 h-12" />

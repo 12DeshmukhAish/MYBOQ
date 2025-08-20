@@ -8,9 +8,9 @@ Font.register({
 });
 
 // Configuration constants
-const PORTRAIT_MAX_MATERIALS = 3; // Switch to landscape if more than 3 materials
-const MAX_COLUMNS_PER_PAGE_PORTRAIT = 3;
-const MAX_COLUMNS_PER_PAGE_LANDSCAPE = 8;
+const PORTRAIT_MAX_MATERIALS = 4; // Increased from 3 to 4 due to optimized widths
+const MAX_COLUMNS_PER_PAGE_PORTRAIT = 4; // Increased from 3 to 4
+const MAX_COLUMNS_PER_PAGE_LANDSCAPE = 12; // Increased from 8 to 12
 const ROWS_PER_PAGE_PORTRAIT = 20;
 const ROWS_PER_PAGE_LANDSCAPE = 15;
 const MIN_FONT_SIZE = 6;
@@ -30,10 +30,12 @@ const calculateFontSize = (materialCount, itemCount, isLandscape) => {
   if (isLandscape) {
     // Landscape mode - smaller font due to more columns
     fontSize = Math.max(MIN_FONT_SIZE, MAX_FONT_SIZE - 1);
-    if (materialCount > 6) fontSize = Math.max(MIN_FONT_SIZE, fontSize - 1);
+    if (materialCount > 8) fontSize = Math.max(MIN_FONT_SIZE, fontSize - 0.5);
+    if (materialCount > 10) fontSize = Math.max(MIN_FONT_SIZE, fontSize - 0.5);
   } else {
-    // Portrait mode - larger font for better readability
-    if (materialCount > 2) fontSize = Math.max(MIN_FONT_SIZE, fontSize - 0.5);
+    // Portrait mode - adjust based on material count
+    if (materialCount > 3) fontSize = Math.max(MIN_FONT_SIZE, fontSize - 0.5);
+    if (materialCount > 4) fontSize = Math.max(MIN_FONT_SIZE, fontSize - 0.5);
   }
   
   if (itemCount > 20) fontSize = Math.max(MIN_FONT_SIZE, fontSize - 0.5);
@@ -41,36 +43,68 @@ const calculateFontSize = (materialCount, itemCount, isLandscape) => {
   return fontSize;
 };
 
-// Calculate column widths based on orientation
+// Calculate column widths based on orientation and material count
 const calculateColumnWidths = (materialCount, isLandscape) => {
   if (isLandscape) {
-    // Landscape: More space available
-    const fixedColumnsWidth = 45; // Sr No (6%) + Item (24%) + Quantity (15%) = 45%
-    const availableWidth = 55; // Remaining width for materials
+    // Landscape: Optimized for more materials
+    let srNoWidth = 4; // Reduced from 6
+    let quantityWidth = 8; // Reduced from 15
+    let itemWidth = 20; // Reduced from 24
     
-    if (materialCount === 0) return { srNo: 6, item: 24, quantity: 15, material: 0 };
+    // Adjust item width based on material count
+    if (materialCount > 8) {
+      itemWidth = 16; // Further reduce item width
+      srNoWidth = 3;
+      quantityWidth = 6;
+    }
+    if (materialCount > 10) {
+      itemWidth = 14;
+      srNoWidth = 3;
+      quantityWidth = 5;
+    }
     
-    const materialColumnWidth = Math.max(6, Math.min(availableWidth / materialCount, 12));
+    const fixedColumnsWidth = srNoWidth + itemWidth + quantityWidth;
+    const availableWidth = 100 - fixedColumnsWidth;
+    
+    if (materialCount === 0) return { srNo: srNoWidth, item: itemWidth, quantity: quantityWidth, material: 0 };
+    
+    const materialColumnWidth = Math.max(4, Math.min(availableWidth / materialCount, 10));
     
     return {
-      srNo: 6,
-      item: 24,
-      quantity: 15,
+      srNo: srNoWidth,
+      item: itemWidth,
+      quantity: quantityWidth,
       material: materialColumnWidth
     };
   } else {
-    // Portrait: Less space, fewer materials
-    const fixedColumnsWidth = 55; // Sr No (8%) + Item (32%) + Quantity (15%) = 55%
-    const availableWidth = 45; // Remaining width for materials
+    // Portrait: Optimized for fewer materials but better space usage
+    let srNoWidth = 5; // Reduced from 8
+    let quantityWidth = 10; // Reduced from 15
+    let itemWidth = 28; // Reduced from 32
     
-    if (materialCount === 0) return { srNo: 8, item: 32, quantity: 15, material: 0 };
+    // Adjust item width based on material count
+    if (materialCount > 3) {
+      itemWidth = 24;
+      srNoWidth = 4;
+      quantityWidth = 8;
+    }
+    if (materialCount > 4) {
+      itemWidth = 20;
+      srNoWidth = 4;
+      quantityWidth = 7;
+    }
     
-    const materialColumnWidth = Math.max(12, Math.min(availableWidth / materialCount, 20));
+    const fixedColumnsWidth = srNoWidth + itemWidth + quantityWidth;
+    const availableWidth = 100 - fixedColumnsWidth;
+    
+    if (materialCount === 0) return { srNo: srNoWidth, item: itemWidth, quantity: quantityWidth, material: 0 };
+    
+    const materialColumnWidth = Math.max(8, Math.min(availableWidth / materialCount, 18));
     
     return {
-      srNo: 8,
-      item: 32,
-      quantity: 15,
+      srNo: srNoWidth,
+      item: itemWidth,
+      quantity: quantityWidth,
       material: materialColumnWidth
     };
   }
@@ -96,6 +130,25 @@ const splitItemsIntoPages = (items, isLandscape) => {
   return pages.length > 0 ? pages : [[]];
 };
 
+// Helper function to truncate text based on available space
+const calculateRowHeight = (text, isLandscape) => {
+  if (!text) return isLandscape ? 28 : 35;
+  
+  // Estimate lines based on text length and available width
+  const avgCharsPerLine = isLandscape ? 20 : 30; // Approximate characters that fit per line
+  const estimatedLines = Math.ceil(text.length / avgCharsPerLine);
+  const lineHeight = isLandscape ? 12 : 14; // Height per line
+  const basePadding = isLandscape ? 6 : 8; // Top and bottom padding
+  
+  // Calculate total height needed
+  const calculatedHeight = (estimatedLines * lineHeight) + basePadding;
+  
+  // Set minimum and maximum heights
+  const minHeight = isLandscape ? 28 : 35;
+  const maxHeight = isLandscape ? 80 : 100;
+  
+  return Math.max(minHeight, Math.min(calculatedHeight, maxHeight));
+};
 export const MeasurementComponentPDF = ({ 
   workName, 
   items = [], 
@@ -128,31 +181,31 @@ export const MeasurementComponentPDF = ({
     page: {
       fontFamily: 'Helvetica',
       fontSize: fontSize,
-      padding: isLandscapeMode ? 20 : 25,
+      padding: isLandscapeMode ? 15 : 20, // Reduced padding for more space
       backgroundColor: '#FFFFFF',
     },
     header: {
       textAlign: 'center',
-      marginBottom: isLandscapeMode ? 15 : 20,
+      marginBottom: isLandscapeMode ? 10 : 15, // Reduced margin
     },
     title: {
-      fontSize: isLandscapeMode ? 14 : 16,
+      fontSize: isLandscapeMode ? 12 : 14, // Slightly smaller
       fontWeight: 'bold',
-      marginBottom: 8,
+      marginBottom: 6,
       textTransform: 'uppercase',
-      lineHeight: 1.3,
+      lineHeight: 1.2,
     },
     subtitle: {
-      fontSize: isLandscapeMode ? 12 : 14,
+      fontSize: isLandscapeMode ? 10 : 12, // Slightly smaller
       fontWeight: 'bold',
-      marginBottom: isLandscapeMode ? 10 : 15,
-      lineHeight: 1.3,
+      marginBottom: isLandscapeMode ? 8 : 12,
+      lineHeight: 1.2,
     },
     orientationNote: {
-      fontSize: 8,
+      fontSize: 7,
       color: '#666',
       textAlign: 'center',
-      marginTop: 5,
+      marginTop: 3,
       fontStyle: 'italic',
     },
     table: {
@@ -161,7 +214,7 @@ export const MeasurementComponentPDF = ({
       borderWidth: 1,
       borderColor: '#000',
       borderStyle: 'solid',
-      marginBottom: isLandscapeMode ? 15 : 20,
+      marginBottom: isLandscapeMode ? 10 : 15,
     },
     tableRow: {
       flexDirection: 'row',
@@ -174,33 +227,33 @@ export const MeasurementComponentPDF = ({
       fontWeight: 'bold',
     },
     tableCell: {
-      padding: isLandscapeMode ? 3 : 4,
-      borderRightWidth: 1,
-      borderRightColor: '#000',
-      borderRightStyle: 'solid',
-      textAlign: 'center',
-      fontSize: fontSize,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingTop: isLandscapeMode ? 4 : 6,
-      paddingBottom: isLandscapeMode ? 4 : 6,
-      minHeight: isLandscapeMode ? 32 : 40,
-      overflow: 'hidden',
-    },
-    tableCellLeft: {
-      padding: isLandscapeMode ? 3 : 4,
-      borderRightWidth: 1,
-      borderRightColor: '#000',
-      borderRightStyle: 'solid',
-      textAlign: 'left',
-      fontSize: fontSize,
-      alignItems: 'flex-start',
-      justifyContent: 'flex-start',
-      paddingTop: isLandscapeMode ? 4 : 6,
-      paddingBottom: isLandscapeMode ? 4 : 6,
-      minHeight: isLandscapeMode ? 32 : 40,
-      overflow: 'hidden',
-    },
+  padding: isLandscapeMode ? 2 : 3,
+  borderRightWidth: 1,
+  borderRightColor: '#000',
+  borderRightStyle: 'solid',
+  textAlign: 'center',
+  fontSize: fontSize,
+  alignItems: 'center',
+  justifyContent: 'center',
+  paddingTop: isLandscapeMode ? 3 : 4,
+  paddingBottom: isLandscapeMode ? 3 : 4,
+  // Remove minHeight - we'll set it dynamically per row
+  overflow: 'visible', // Changed from 'hidden' to 'visible'
+},
+   tableCellLeft: {
+  padding: isLandscapeMode ? 2 : 3,
+  borderRightWidth: 1,
+  borderRightColor: '#000',
+  borderRightStyle: 'solid',
+  textAlign: 'left',
+  fontSize: fontSize,
+  alignItems: 'flex-start',
+  justifyContent: 'flex-start',
+  paddingTop: isLandscapeMode ? 3 : 4,
+  paddingBottom: isLandscapeMode ? 3 : 4,
+  // Remove minHeight - we'll set it dynamically per row
+  overflow: 'visible', // Changed from 'hidden' to 'visible'
+},
     srNoCell: {
       width: `${columnWidths.srNo}%`,
       textAlign: 'center',
@@ -216,29 +269,29 @@ export const MeasurementComponentPDF = ({
     materialHeaderCell: {
       width: `${columnWidths.material}%`,
       flexDirection: 'column',
-      padding: isLandscapeMode ? 2 : 3,
+      padding: isLandscapeMode ? 1 : 2,
       alignItems: 'center',
       justifyContent: 'flex-start',
-      minHeight: isLandscapeMode ? 38 : 45,
+      minHeight: isLandscapeMode ? 32 : 38,
       overflow: 'hidden',
     },
     materialHeaderText: {
-      fontSize: fontSize - 0.5,
+      fontSize: Math.max(5, fontSize - 1), // Smaller font for material headers
       fontWeight: 'bold',
-      marginBottom: 2,
+      marginBottom: 1,
       textAlign: 'center',
-      lineHeight: 1.1,
+      lineHeight: 1.0,
       overflow: 'hidden',
     },
     materialSubHeader: {
       flexDirection: 'row',
       width: '100%',
-      marginTop: 2,
+      marginTop: 1,
     },
     materialSubCell: {
       width: '50%',
-      padding: isLandscapeMode ? 1 : 2,
-      fontSize: fontSize - (isLandscapeMode ? 2 : 1.5),
+      padding: isLandscapeMode ? 0.5 : 1,
+      fontSize: Math.max(4, fontSize - 2), // Even smaller for sub headers
       backgroundColor: '#e0e0e0',
       textAlign: 'center',
       borderRightWidth: 0.5,
@@ -246,7 +299,7 @@ export const MeasurementComponentPDF = ({
       borderRightStyle: 'solid',
       alignItems: 'center',
       justifyContent: 'center',
-      minHeight: isLandscapeMode ? 15 : 18,
+      minHeight: isLandscapeMode ? 12 : 15,
       overflow: 'hidden',
     },
     materialDataCell: {
@@ -254,45 +307,49 @@ export const MeasurementComponentPDF = ({
       flexDirection: 'column',
       padding: 0,
       alignItems: 'center',
-      justifyContent: 'flex-start', // Changed from 'center' to 'flex-start'
+      justifyContent: 'flex-start',
       overflow: 'hidden',
     },
     materialDataRow: {
       flexDirection: 'row',
       width: '100%',
-      minHeight: isLandscapeMode ? 32 : 40,
+      minHeight: isLandscapeMode ? 28 : 35,
     },
     materialDataSubCell: {
-      width: '50%',
-      padding: isLandscapeMode ? 2 : 3,
-      fontSize: fontSize - 0.5,
-      textAlign: 'center',
-      borderRightWidth: 0.5,
-      borderRightColor: '#ccc',
-      borderRightStyle: 'solid',
-      alignItems: 'center',
-      justifyContent: 'flex-start', // Changed from 'center' to 'flex-start'
-      paddingTop: isLandscapeMode ? 3 : 4, // Reduced top padding
-      minHeight: isLandscapeMode ? 32 : 40,
-      overflow: 'hidden',
-      wordWrap: 'break-word',
-    },
-    itemDescriptionContainer: {
-      width: '100%',
-      overflow: 'visible',
-    },
-    itemDescription: {
-      fontSize: fontSize - 0.5,
-      marginBottom: isLandscapeMode ? 2 : 4,
-      fontWeight: 'bold',
-      lineHeight: 1.3,
-      textAlign: 'left',
-      wordWrap: 'break-word',
-    },
+  width: '50%',
+  padding: isLandscapeMode ? 1 : 2,
+  fontSize: Math.max(5, fontSize - 0.5),
+  textAlign: 'center',
+  borderRightWidth: 0.5,
+  borderRightColor: '#ccc',
+  borderRightStyle: 'solid',
+  alignItems: 'center',
+  justifyContent: 'center',
+  paddingTop: isLandscapeMode ? 2 : 3,
+  // Remove minHeight - will be set dynamically
+  overflow: 'visible', // Changed from 'hidden' to 'visible'
+},
+
+   itemDescriptionContainer: {
+  width: '100%',
+  overflow: 'visible',
+  justifyContent: 'flex-start',
+  paddingTop: 1,
+  // Remove minHeight - let it be dynamic
+},
+
+   itemDescription: {
+  fontSize: Math.max(5, fontSize - (currentMaterialCount > 6 ? 1.5 : 1)),
+  marginBottom: isLandscapeMode ? 1 : 2,
+  fontWeight: 'bold',
+  lineHeight: 1.2, // Slightly increased for better readability
+  textAlign: 'left',
+  // Remove wordWrap - not needed in React PDF
+},
     itemCode: {
-      fontSize: fontSize - (isLandscapeMode ? 2 : 1.5),
+      fontSize: Math.max(4, fontSize - (currentMaterialCount > 6 ? 2.5 : 2)),
       color: '#666',
-      lineHeight: 1.2,
+      lineHeight: 1.0,
       textAlign: 'left',
       wordWrap: 'break-word',
     },
@@ -301,16 +358,16 @@ export const MeasurementComponentPDF = ({
       fontWeight: 'bold',
     },
     totalCell: {
-      padding: isLandscapeMode ? 4 : 6,
+      padding: isLandscapeMode ? 3 : 4,
       borderRightWidth: 1,
       borderRightColor: '#000',
       borderRightStyle: 'solid',
       textAlign: 'center',
-      fontSize: fontSize + 1,
+      fontSize: fontSize,
       fontWeight: 'bold',
       alignItems: 'center',
       justifyContent: 'center',
-      minHeight: isLandscapeMode ? 30 : 35,
+      minHeight: isLandscapeMode ? 25 : 30,
     },
     totalLabelCell: {
       width: `${columnWidths.srNo + columnWidths.item + columnWidths.quantity}%`,
@@ -319,8 +376,8 @@ export const MeasurementComponentPDF = ({
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'flex-end',
-      marginTop: isLandscapeMode ? 25 : 40,
-      paddingTop: isLandscapeMode ? 15 : 20,
+      marginTop: isLandscapeMode ? 15 : 25,
+      paddingTop: isLandscapeMode ? 10 : 15,
     },
     signature: {
       width: '40%',
@@ -331,42 +388,42 @@ export const MeasurementComponentPDF = ({
       borderBottomWidth: 1,
       borderBottomColor: '#000',
       borderBottomStyle: 'solid',
-      height: isLandscapeMode ? 40 : 50,
+      height: isLandscapeMode ? 30 : 40,
       width: '100%',
-      marginBottom: 10,
+      marginBottom: 8,
     },
     signatureLabel: {
-      fontSize: fontSize + 1,
+      fontSize: fontSize,
       fontWeight: 'bold',
-      marginBottom: 5,
+      marginBottom: 4,
       textAlign: 'center',
       color: '#000',
     },
     signatureName: {
-      fontSize: fontSize,
+      fontSize: fontSize - 1,
       color: '#000',
       textAlign: 'center',
-      marginTop: 5,
+      marginTop: 3,
     },
     pageNumber: {
       position: 'absolute',
-      bottom: 15,
-      right: 25,
-      fontSize: fontSize,
+      bottom: 10,
+      right: 15,
+      fontSize: fontSize - 1,
       color: '#666',
     },
     emptyMessage: {
       width: '100%',
       textAlign: 'center',
-      padding: 30,
-      fontSize: fontSize + 2,
+      padding: 20,
+      fontSize: fontSize + 1,
       color: '#666',
     },
     noMaterialsMessage: {
       width: '100%',
       textAlign: 'center',
-      padding: 50,
-      fontSize: fontSize + 3,
+      padding: 30,
+      fontSize: fontSize + 2,
       color: '#666',
       fontStyle: 'italic',
     },
@@ -386,6 +443,11 @@ export const MeasurementComponentPDF = ({
       startingSerialNumber += previousPageItems.length;
     }
     
+    // Calculate max text length for item description based on current material count
+    const maxDescriptionLength = isLandscape 
+      ? Math.max(20, 60 - (currentMaterials.length * 3))
+      : Math.max(25, 80 - (currentMaterials.length * 4));
+    
     return (
       <Page key={pageIndex} size="A4" orientation={orientation} style={styles.page}>
         {/* Header */}
@@ -399,8 +461,8 @@ export const MeasurementComponentPDF = ({
           {/* Show orientation info */}
           <Text style={styles.orientationNote}>
             {isLandscape 
-              ? ` ${allMaterials.length} materials `
-              : ` ${allMaterials.length} materials `
+              ? ` ${allMaterials.length} materials (${currentMaterials.length} shown)`
+              : ` ${allMaterials.length} materials (${currentMaterials.length} shown)`
             }
           </Text>
         </View>
@@ -425,13 +487,13 @@ export const MeasurementComponentPDF = ({
                   <Text>Item Of Work</Text>
                 </View>
                 <View style={[styles.tableCell, styles.quantityCell]}>
-                  <Text>Quantity</Text>
+                  <Text>Qty</Text>
                 </View>
                 
                 {/* Material Headers */}
                 {currentMaterials.map((material, index) => {
-                  // Adjust material name length based on orientation
-                  const maxLength = isLandscape ? 10 : 15;
+                  // Adjust material name length based on orientation and column width
+                  const maxLength = isLandscape ? 8 : 12;
                   const displayName = material.length > maxLength 
                     ? material.substring(0, maxLength) + '...' 
                     : material.toUpperCase();
@@ -443,7 +505,7 @@ export const MeasurementComponentPDF = ({
                       </Text>
                       <View style={styles.materialSubHeader}>
                         <View style={[styles.materialSubCell, { borderRightWidth: 0.5 }]}>
-                          <Text>Cons.</Text>
+                          <Text>Con.</Text>
                         </View>
                         <View style={[styles.materialSubCell, { borderRightWidth: 0 }]}>
                           <Text>Qty.</Text>
@@ -455,65 +517,68 @@ export const MeasurementComponentPDF = ({
               </View>
 
               {/* Table Body */}
-              {currentItems.length > 0 ? (
-                currentItems.map((item, index) => {
-                  // Calculate correct serial number: starting number + current index
-                  const serialNumber = startingSerialNumber + index;
-                  
-                  return (
-                    <View key={item.id || `${pageIndex}-${index}`} style={styles.tableRow}>
-                      <View style={[styles.tableCellLeft, styles.srNoCell]}>
-                        <Text>{serialNumber}</Text>
-                      </View>
-                      <View style={[styles.tableCellLeft, styles.itemCell]}>
-                        <View style={styles.itemDescriptionContainer}>
-                          <Text style={styles.itemDescription}>
-                            {item.description || 'No description'}
-                          </Text>
-                          <Text style={styles.itemCode}>
-                            SSR OF {ssrName || 'N/A'} ITEM NO. {item.itemNo || 'N/A'}
-                          </Text>
-                        </View>
-                      </View>
-                      <View style={[styles.tableCell, styles.quantityCell]}>
-                        <Text>{(item.quantity || 0).toFixed(2)}</Text>
-                      </View>
-                      
-                      {/* Material Data */}
-                      {currentMaterials.map((material, materialIndex) => {
-                        const materialInfo = materialData[item.id]?.[material];
-                        const constantValue = materialInfo ? materialInfo.constant.toFixed(isLandscape ? 2 : 3) : '-';
-                        const quantityValue = materialInfo ? materialInfo.total.toFixed(2) : '-';
-                        
-                        return (
-                          <View key={`${item.id}-${material}`} style={[styles.tableCell, styles.materialDataCell]}>
-                            <View style={styles.materialDataRow}>
-                              <View style={[styles.materialDataSubCell, { borderRightWidth: 0.5 }]}>
-                                <Text style={{ fontSize: fontSize - (isLandscape ? 1.5 : 1) }}>
-                                  {constantValue}
-                                </Text>
-                              </View>
-                              <View style={[styles.materialDataSubCell, { borderRightWidth: 0 }]}>
-                                <Text style={{ fontSize: fontSize - (isLandscape ? 1.5 : 1) }}>
-                                  {quantityValue}
-                                </Text>
-                              </View>
-                            </View>
-                          </View>
-                        );
-                      })}
-                    </View>
-                  );
-                })
-              ) : (
-                pageIndex === 0 && (
-                  <View style={styles.tableRow}>
-                    <View style={[styles.tableCell, styles.emptyMessage]}>
-                      <Text>No items with materials found for this page.</Text>
-                    </View>
-                  </View>
-                )
-              )}
+             {currentItems.length > 0 ? (
+  currentItems.map((item, index) => {
+    // Calculate correct serial number: starting number + current index
+    const serialNumber = startingSerialNumber + index;
+    
+    // Calculate dynamic row height based on description length
+    const rowHeight = calculateRowHeight(item.description, isLandscape);
+    
+    return (
+      <View key={item.id || `${pageIndex}-${index}`} style={[styles.tableRow, { minHeight: rowHeight }]}>
+        <View style={[styles.tableCellLeft, styles.srNoCell, { minHeight: rowHeight }]}>
+          <Text>{serialNumber}</Text>
+        </View>
+        <View style={[styles.tableCellLeft, styles.itemCell, { minHeight: rowHeight }]}>
+          <View style={styles.itemDescriptionContainer}>
+            <Text style={styles.itemDescription}>
+              {item.description || 'No description'}
+            </Text>
+            <Text style={styles.itemCode}>
+              Item No .{item.itemNo || 'N/A'}
+            </Text>
+          </View>
+        </View>
+        <View style={[styles.tableCell, styles.quantityCell, { minHeight: rowHeight }]}>
+          <Text>{(item.quantity || 0).toFixed(1)}</Text>
+        </View>
+        
+        {/* Material Data */}
+        {currentMaterials.map((material, materialIndex) => {
+          const materialInfo = materialData[item.id]?.[material];
+          const constantValue = materialInfo ? materialInfo.constant.toFixed(isLandscape ? 2 : 3) : '-';
+          const quantityValue = materialInfo ? materialInfo.total.toFixed(2) : '-';
+          
+          return (
+            <View key={`${item.id}-${material}`} style={[styles.tableCell, styles.materialDataCell, { minHeight: rowHeight }]}>
+              <View style={[styles.materialDataRow, { minHeight: rowHeight }]}>
+                <View style={[styles.materialDataSubCell, { borderRightWidth: 0.5, minHeight: rowHeight }]}>
+                  <Text style={{ fontSize: Math.max(4, fontSize - 1) }}>
+                    {constantValue}
+                  </Text>
+                </View>
+                <View style={[styles.materialDataSubCell, { borderRightWidth: 0, minHeight: rowHeight }]}>
+                  <Text style={{ fontSize: Math.max(4, fontSize - 1) }}>
+                    {quantityValue}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          );
+        })}
+      </View>
+    );
+  })
+) : (
+  pageIndex === 0 && (
+    <View style={styles.tableRow}>
+      <View style={[styles.tableCell, styles.emptyMessage]}>
+        <Text>No items with materials found for this page.</Text>
+      </View>
+    </View>
+  )
+)}
 
               {/* Totals Row - Only on last page */}
               {isLastPage && currentItems.length > 0 && (

@@ -3746,32 +3746,34 @@ const editItem = async (item) => {
   }
 };
 
+
   // Delete item
   const deleteItem = async (itemId) => {
-    // Show confirmation toast
-    toast((t) => (
-      <div className="flex flex-col p-2">
-        <p className="mb-2 font-medium">Are you sure you want to delete this item?</p>
-        <div className="flex justify-end gap-2">
-          <button
-            onClick={() => toast.dismiss(t.id)}
-            className="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300 transition-colors"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={() => {
-              toast.dismiss(t.id);
-              confirmDeleteItem(itemId);
-            }}
-            className="px-3 py-1 bg-red-500 text-white rounded hover:bg-red-600 transition-colors"
-          >
-            Delete
-          </button>
-        </div>
+  // Show confirmation toast
+  toast((t) => (
+    <div className="flex flex-col p-2">
+      <p className="mb-2 font-medium">Are you sure you want to delete this item?</p>
+      <p className="text-sm text-gray-600 mb-3">This action cannot be undone and will also delete all associated measurements and materials.</p>
+      <div className="flex justify-end gap-2">
+        <button
+          onClick={() => toast.dismiss(t.id)}
+          className="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300 transition-colors"
+        >
+          Cancel
+        </button>
+        <button
+          onClick={() => {
+            toast.dismiss(t.id);
+            confirmDeleteItem(itemId);
+          }}
+          className="px-3 py-1 bg-red-500 text-white rounded hover:bg-red-600 transition-colors"
+        >
+          Delete
+        </button>
       </div>
-    ), { duration: 10000 });
-  };
+    </div>
+  ), { duration: 15000 });
+};
 const autoSaveItem = async (subworkId) => {
   // Only auto-save if we have required fields and we're not in edit mode
   if (!itemForm.itemNo?.trim() || !itemForm.category?.trim() || !itemForm.descriptionOfItem?.trim()) {
@@ -4553,39 +4555,97 @@ useEffect(() => {
   };
 }, [itemForm.itemNo, itemForm.category, itemForm.descriptionOfItem, currentSubworkId, editingItemId]);
 
-  const confirmDeleteItem = async (itemId) => {
-    const loadingToast = toast.loading('Deleting item...');
-    
+  
+const confirmDeleteItem = async (itemId) => {
+  const loadingToast = toast.loading('Deleting item and associated data...');
+  
+  try {
+    // First, delete associated measurements if any
     try {
-      const response = await fetch(`${API_BASE_URL}/api/txn-items/${itemId}`, {
+      const measurementsResponse = await fetch(`${API_BASE_URL}/api/txn-measurements/item/${itemId}`, {
         method: "DELETE",
         headers: {
           "Authorization": `Bearer ${jwtToken}`
         }
       });
       
-      if (!response.ok) {
-        throw new Error(`HTTP error! Status: ${response.status}`);
+      if (measurementsResponse.ok) {
+        console.log('Associated measurements deleted successfully');
       }
-      
-      // Reload items for the current subwork
-      const subworkId = Object.keys(items).find(key => 
-        items[key].some(item => item.id === itemId)
-      );
-      
-      if (subworkId) {
-        loadSubworkItems(parseInt(subworkId, 10));
-      }
-      
-      toast.dismiss(loadingToast);
-      toast.success('Item deleted successfully!');
-    } catch (error) {
-      console.error("Error deleting item:", error);
-      toast.dismiss(loadingToast);
-      toast.error(`Failed to delete item: ${error.message}`);
+    } catch (measurementError) {
+      console.warn('Error deleting measurements:', measurementError);
+      // Continue with item deletion even if measurement deletion fails
     }
-  };
 
+    // Then, delete associated materials if any
+    try {
+      const materialsResponse = await fetch(`${API_BASE_URL}/api/txn-item-properties/item/${itemId}`, {
+        method: "DELETE",
+        headers: {
+          "Authorization": `Bearer ${jwtToken}`
+        }
+      });
+      
+      if (materialsResponse.ok) {
+        console.log('Associated materials deleted successfully');
+      }
+    } catch (materialError) {
+      console.warn('Error deleting materials:', materialError);
+      // Continue with item deletion even if material deletion fails
+    }
+
+    // Finally, delete the item itself
+    const response = await fetch(`${API_BASE_URL}/api/txn-items/${itemId}`, {
+      method: "DELETE",
+      headers: {
+        "Authorization": `Bearer ${jwtToken}`
+      }
+    });
+    
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`HTTP error! Status: ${response.status}, Message: ${errorText}`);
+    }
+    
+    // Find the subwork that contains this item and reload its items
+    const subworkId = Object.keys(items).find(key => 
+      items[key].some(item => item.id === itemId)
+    );
+    
+    if (subworkId) {
+      await loadSubworkItems(parseInt(subworkId, 10));
+      console.log(`Reloaded items for subwork ${subworkId}`);
+    }
+    
+    // Clear any editing states if this item was being edited
+    if (editingItemId === itemId) {
+      setEditingItemId(null);
+      resetItemForm();
+    }
+    
+    // Hide measurement sections for this item
+    setVisibleMeasurements(prev => {
+      const newState = { ...prev };
+      delete newState[itemId];
+      return newState;
+    });
+    
+    // Clear item total quantities
+    setItemTotalQuantities(prev => {
+      const newState = { ...prev };
+      delete newState[itemId];
+      return newState;
+    });
+    
+    toast.dismiss(loadingToast);
+    toast.success('Item and all associated data deleted successfully!');
+    
+  } catch (error) {
+    console.error("Error deleting item:", error);
+    toast.dismiss(loadingToast);
+    toast.error(`Failed to delete item: ${error.message}`);
+  }
+};
   // Update work order status
   const updateWorkOrderStatus = () => {
     console.log("Updating work order status...");
@@ -4947,11 +5007,11 @@ const handleItemFieldChange = (field, value, subworkId, selectedOption = null) =
   }
 
   if (selectedItem) {
-    // Check for duplicates BEFORE updating the form (only for new items, not when editing)
-    if (!editingItemId) {
+    // Check for duplicates BEFORE updating the form (only for new items OR when changing item number in edit mode)
+    if (!editingItemId || (editingItemId && field === 'itemNo')) {
       const existingItems = items[subworkId] || [];
       const isDuplicate = existingItems.some(item =>
-        item.itemNo === selectedItem.ssrItemId?.trim()
+        item.itemNo === selectedItem.ssrItemId?.trim() && item.id !== editingItemId
       );
 
       if (isDuplicate) {
@@ -4977,39 +5037,37 @@ const handleItemFieldChange = (field, value, subworkId, selectedOption = null) =
       }
     }
 
-    // Auto-populate related fields only if not in edit mode
+    // Auto-populate related fields
     const updatedForm = {
       [field]: value,
       fkSubworkId: subworkId || currentSubworkId || currentSubworkForForm?.id
     };
 
-    // Only auto-populate if we're adding a new item (not editing)
-    if (!editingItemId) {
-      if (field === 'itemNo') {
-        updatedForm.category = selectedItem.category || '';
-        updatedForm.descriptionOfItem = selectedItem.description || '';
-        updatedForm.smallUnit = selectedItem.smallUnit || '';
-        updatedForm.fullUnit = selectedItem.fullUnit || '';
-        updatedForm.completedRate = selectedItem.completedRate || 0;
-        updatedForm.labourRate = selectedItem.labourRate || 0;
-        updatedForm.detailedItemId = selectedItem.id || '';
-      } else if (field === 'category') {
-        updatedForm.itemNo = selectedItem.ssrItemId || '';
-        updatedForm.descriptionOfItem = selectedItem.description || '';
-        updatedForm.smallUnit = selectedItem.smallUnit || '';
-        updatedForm.fullUnit = selectedItem.fullUnit || '';
-        updatedForm.completedRate = selectedItem.completedRate || 0;
-        updatedForm.labourRate = selectedItem.labourRate || 0;
-        updatedForm.detailedItemId = selectedItem.id || '';
-      } else if (field === 'descriptionOfItem') {
-        updatedForm.itemNo = selectedItem.ssrItemId || '';
-        updatedForm.category = selectedItem.category || '';
-        updatedForm.smallUnit = selectedItem.smallUnit || '';
-        updatedForm.fullUnit = selectedItem.fullUnit || '';
-        updatedForm.completedRate = selectedItem.completedRate || 0;
-        updatedForm.labourRate = selectedItem.labourRate || 0;
-        updatedForm.detailedItemId = selectedItem.id || '';
-      }
+    // Auto-populate based on the field that was changed
+    if (field === 'itemNo') {
+      updatedForm.category = selectedItem.category || '';
+      updatedForm.descriptionOfItem = selectedItem.description || '';
+      updatedForm.smallUnit = selectedItem.smallUnit || '';
+      updatedForm.fullUnit = selectedItem.fullUnit || '';
+      updatedForm.completedRate = selectedItem.completedRate || 0;
+      updatedForm.labourRate = selectedItem.labourRate || 0;
+      updatedForm.detailedItemId = selectedItem.id || '';
+    } else if (field === 'category') {
+      updatedForm.itemNo = selectedItem.ssrItemId || '';
+      updatedForm.descriptionOfItem = selectedItem.description || '';
+      updatedForm.smallUnit = selectedItem.smallUnit || '';
+      updatedForm.fullUnit = selectedItem.fullUnit || '';
+      updatedForm.completedRate = selectedItem.completedRate || 0;
+      updatedForm.labourRate = selectedItem.labourRate || 0;
+      updatedForm.detailedItemId = selectedItem.id || '';
+    } else if (field === 'descriptionOfItem') {
+      updatedForm.itemNo = selectedItem.ssrItemId || '';
+      updatedForm.category = selectedItem.category || '';
+      updatedForm.smallUnit = selectedItem.smallUnit || '';
+      updatedForm.fullUnit = selectedItem.fullUnit || '';
+      updatedForm.completedRate = selectedItem.completedRate || 0;
+      updatedForm.labourRate = selectedItem.labourRate || 0;
+      updatedForm.detailedItemId = selectedItem.id || '';
     }
 
     setItemForm(prev => ({ ...prev, ...updatedForm }));
@@ -5019,7 +5077,8 @@ const handleItemFieldChange = (field, value, subworkId, selectedOption = null) =
     setItemFormErrors(prev => {
       const newErrors = { ...prev };
       delete newErrors[field];
-      if (!editingItemId) {
+      // Clear related field errors when auto-populating
+      if (field === 'itemNo' || field === 'category' || field === 'descriptionOfItem') {
         delete newErrors.itemNo;
         delete newErrors.category;
         delete newErrors.descriptionOfItem;
@@ -5027,7 +5086,7 @@ const handleItemFieldChange = (field, value, subworkId, selectedOption = null) =
       return newErrors;
     });
 
-    // Set up auto-save only if all required fields are filled and we're not editing
+    // Set up auto-save only for new items (not when editing)
     if (!editingItemId && 
         updatedForm.itemNo?.trim() && 
         updatedForm.category?.trim() && 
@@ -5481,6 +5540,42 @@ const handleNewItemAdded = (newItemId, subworkId) => {
   
     toast.success("Preparing full PDF...");
     navigate("/pdf-preview");
+  };
+   const navigateToLead = async () => {
+    const allSubworkIds = Object.keys(items);
+    
+    if (allSubworkIds.length === 0) {
+      toast.error("No subworks or items found to generate PDF");
+      return;
+    }
+ 
+    const allItemsWithMeasurements = await Promise.all(
+      allSubworkIds.flatMap(subworkId =>
+        (items[subworkId] || []).map(async (item) => {
+          try {
+            const response = await fetch(`${API_BASE_URL}/api/txn-items-mts/ByItemId/${item.id}`, {
+              headers: {
+                Authorization: `Bearer ${jwtToken}`,
+                "Content-Type": "application/json",
+              },
+            });
+            const measurements = await response.json();
+            return { ...item, measurements: Array.isArray(measurements) ? measurements : [] };
+          } catch (err) {
+            console.error("Error fetching measurements for item", item.id, err);
+            return { ...item, measurements: [] };
+          }
+        })
+      )
+    );
+  
+    localStorage.setItem("subRecordCache", JSON.stringify(allItemsWithMeasurements));
+    localStorage.setItem("pdfWorkName", workOrderInfo.nameOfWork);
+    localStorage.setItem("pdfWorkOrderId", workOrderInfo.autogenerated);
+    localStorage.setItem("pdfRevisionNumber", workOrderInfo.reviseno);
+  
+    toast.success("Preparing full PDF...");
+    navigate("/lead");
   };
 const calculateAllSubworksTotal = () => {
   const allSubworkIds = Object.keys(items);
@@ -6473,6 +6568,13 @@ const calculateAllSubworksTotal = () => {
   >
     <FontAwesomeIcon icon={faFileAlt} className="mr-2" />
     Save and Review
+  </button>
+   <button
+    className="bg-orange-600 text-white py-3 px-6 rounded-lg hover:bg-orange-700 transition-colors flex items-center text-base shadow-md"
+    onClick={navigateToLead}
+  >
+    <FontAwesomeIcon icon={faFileAlt} className="mr-2" />
+    Go To Lead
   </button>
 </div>
       </motion.div>

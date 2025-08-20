@@ -72,6 +72,7 @@ const Header = () => {
   const [currentPlan, setCurrentPlan] = useState('');
   const [isLoadingPlan, setIsLoadingPlan] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const dropdownRef = useRef(null);
   const notificationRef = useRef(null);
   const navigate = useNavigate();
@@ -603,7 +604,16 @@ const fetchCurrentPlan = async () => {
       fetchNotifications();
     }
   };
+ useEffect(() => {
+    const handleSidebarHover = (e) => {
+      if (e.detail?.expanded !== undefined) {
+        setSidebarExpanded(e.detail.expanded);
+      }
+    };
 
+    window.addEventListener('sidebarHover', handleSidebarHover);
+    return () => window.removeEventListener('sidebarHover', handleSidebarHover);
+  }, []);
   // Fetch user data from API
   useEffect(() => {
     const fetchUserData = async () => {
@@ -867,36 +877,50 @@ const fetchCurrentPlan = async () => {
 };
 
 
-  return (
+ // Updated Header component - only the return statement needs modification
+ return (
     <>
-      <header className="flex items-center justify-between w-full bg-white px-4 py-4 shadow-sm border-b border-gray-200 h-20 ml-20 fixed top-0 right-0 z-20" style={{ width: 'calc(100% - 5rem)' }}>
-        <div>
-          <h1 className="text-xl font-medium">
+      <header 
+        className={`flex items-center justify-between w-full bg-white px-4 py-4 shadow-sm border-b border-gray-200 h-20 fixed top-0 right-0 z-20 transition-all duration-300 ease-in-out ${
+          sidebarExpanded ? 'ml-64' : 'ml-20'
+        }`}
+        style={{ 
+          width: sidebarExpanded ? 'calc(100% - 16rem)' : 'calc(100% - 5rem)'
+        }}
+      >
+        <div className="min-w-0 flex-1">
+          <h1 className={`font-medium truncate transition-all duration-300 ${
+            sidebarExpanded ? 'text-lg' : 'text-xl'
+          }`}>
             Welcome {getDisplayName()}
           </h1>
           {/* Show current plan only on credits page */}
-       {isCreditsPage && (
-  <div className="mt-1">
-    {isLoadingPlan ? (
-      <div className="flex items-center gap-2">
-        <FaSpinner className="animate-spin w-3 h-3 text-gray-500" />
-        <span className="text-sm text-gray-500">Loading...</span>
-      </div>
-    ) : (
-      <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${getPlanColor(currentPlan)}`}>
-        <FaCrown className="w-3 h-3" />
-        <span className="font-semibold">{currentPlan}</span>
-      </div>
-    )}
-  </div>
-)}
+          {isCreditsPage && (
+            <div className="mt-1">
+              {isLoadingPlan ? (
+                <div className="flex items-center gap-2">
+                  <FaSpinner className="animate-spin w-3 h-3 text-gray-500" />
+                  <span className="text-sm text-gray-500">Loading...</span>
+                </div>
+              ) : (
+                <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${getPlanColor(currentPlan)}`}>
+                  <FaCrown className="w-3 h-3" />
+                  <span className="font-semibold truncate">{currentPlan}</span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Right side icons */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-shrink-0 ml-4">
           <div className="flex items-center">
-            <div className="bg-gray-100 px-3 py-1 rounded-md flex items-center gap-2">
-              <FaWallet className="w-6 h-6 text-gray-800" />
+            <div className={`bg-gray-100 rounded-md flex items-center gap-2 transition-all duration-300 ${
+              sidebarExpanded ? 'px-2 py-1' : 'px-3 py-1'
+            }`}>
+              <FaWallet className={`text-gray-800 transition-all duration-300 ${
+                sidebarExpanded ? 'w-5 h-5' : 'w-6 h-6'
+              }`} />
               {/* <span className="font-medium">₹11,225</span> */}
             </div>
             
@@ -906,7 +930,9 @@ const fetchCurrentPlan = async () => {
                 onClick={toggleNotifications}
                 className="relative p-1 hover:bg-gray-100 rounded-full transition-colors"
               >
-                <FaBell className="w-6 h-6 text-gray-800"/>
+                <FaBell className={`text-gray-800 transition-all duration-300 ${
+                  sidebarExpanded ? 'w-5 h-5' : 'w-6 h-6'
+                }`}/>
                 {notificationCount > 0 && (
                   <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
                     {notificationCount > 9 ? '9+' : notificationCount}
@@ -914,7 +940,7 @@ const fetchCurrentPlan = async () => {
                 )}
               </button>
 
-              {/* Notifications Dropdown */}
+              {/* Notifications Dropdown - same as before */}
               {showNotifications && (
                 <div className="absolute right-0 mt-2 w-80 bg-white rounded-md shadow-lg border border-gray-200 z-20 max-h-96 overflow-y-auto">
                   <div className="p-3 border-b border-gray-200">
@@ -981,10 +1007,12 @@ const fetchCurrentPlan = async () => {
               className="hover:bg-gray-100 rounded-full flex items-center"
               onClick={toggleDropdown}
             >
-              <HiMiniUserCircle className="w-8 h-8 text-gray-800" />
+              <HiMiniUserCircle className={`text-gray-800 transition-all duration-300 ${
+                sidebarExpanded ? 'w-7 h-7' : 'w-8 h-8'
+              }`} />
             </button>
 
-            {/* Dropdown menu */}
+            {/* Dropdown menu - same as before */}
             {showDropdown && (
               <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg border border-gray-200 z-10">
                 <div className="py-1">
@@ -1005,12 +1033,12 @@ const fetchCurrentPlan = async () => {
                   >
                     Credits
                   </button>
-                    <button 
-        onClick={navigateToAbout}
-        className="w-full text-left block px-4 py-2 text-gray-700 hover:bg-gray-100"
-      >
-        About MyBOQ
-      </button>
+                  <button 
+                    onClick={navigateToAbout}
+                    className="w-full text-left block px-4 py-2 text-gray-700 hover:bg-gray-100"
+                  >
+                    About MyBOQ
+                  </button>
                   <div className="border-t border-gray-200"></div>
                   <button 
                     onClick={handleLogoutClick}
@@ -1032,9 +1060,9 @@ const fetchCurrentPlan = async () => {
         onConfirm={handleSignOut}
       />
       <AboutUsModal
-  isOpen={showAboutModal}
-  onClose={handleAboutModalClose}
-/>
+        isOpen={showAboutModal}
+        onClose={handleAboutModalClose}
+      />
     </>
   );
 };

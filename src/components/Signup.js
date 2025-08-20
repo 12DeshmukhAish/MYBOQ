@@ -2509,7 +2509,7 @@ const handleContinue = async () => {
   return (
     <div>
      
- <header className="w-full bg-white shadow-sm border-b border-gray-100">
+ <header className="fixed top-0 left-0 right-0 z-50 w-full bg-white shadow-sm border-b border-gray-100">
   <div className="w-full px-4 py-4">
     <div className="flex items-center justify-start">
       <img
@@ -2523,97 +2523,95 @@ const handleContinue = async () => {
 </header>
 
       
-   
-<div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-gray-100 p-2 sm:p-4 lg:p-6">
-        <ToastContainer />
+<div className="flex-1 flex items-center justify-center bg-gradient-to-br from-gray-50 to-gray-100 p-2 sm:p-4 lg:p-6 min-h-screen">
+  <ToastContainer />
         
-        {/* Policy Modal */}
-        <PolicyModal 
-          isOpen={modalOpen} 
-          onClose={() => setModalOpen(false)} 
-          type={modalType} 
-        />
+  {/* Policy Modal */}
+  <PolicyModal 
+    isOpen={modalOpen} 
+    onClose={() => setModalOpen(false)} 
+    type={modalType} 
+  />
         
-        <motion.div 
-  initial="hidden"
-  animate="visible"
-  variants={containerVariants}
-  className="w-full max-w-5xl bg-white rounded-2xl shadow-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-2"
->
+  <motion.div 
+    initial="hidden"
+    animate="visible"
+    variants={containerVariants}
+    className="w-full max-w-5xl bg-white rounded-2xl shadow-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-2 min-h-[600px] max-h-[90vh]"
+  >
           {/* Left Side - Welcome Image and Text */}
-          <motion.div 
-  variants={containerVariants}
-  className="bg-gradient-to-br from-blue-50 to-indigo-50 flex flex-col items-center justify-center p-6 sm:p-8 lg:p-12 relative overflow-hidden lg:min-h-screen"
->
-              <div className="text-center">
-  <motion.h2 
-    variants={itemVariants}
-    className="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-800 mb-3 sm:mb-4"
-  >
-    Welcome to myBOQ
-  </motion.h2>
-  
-  <motion.p 
-    variants={itemVariants}
-    className="text-base sm:text-lg lg:text-xl text-gray-600 mb-4 sm:mb-6 lg:mb-8 px-2"
-  >
-    Join us and Prepare accurate estimates, tenders, and bills faster—without missing any compliance details.
-  </motion.p>
-              
-              <motion.img 
-  variants={imageVariants}
-  whileHover="hover"
-  src="/register.svg" 
-  alt="Register Illustration"
-  className="w-full max-w-xs sm:max-w-sm lg:max-w-md mx-auto mb-4 sm:mb-6 lg:block hidden"
-/>
-              
-              <motion.div 
-  variants={containerVariants}
-  className="mt-4 sm:mt-6 space-y-1 sm:space-y-2 lg:block hidden"
->
-                {[
-                  "Fast & Accurate Estimations",
-                  "Subscription = Flexibility + Savings",
-                  "SSR & Non-SSR Item Support",
-                  "Auto Rate Analysis",
-                  "Duplicate Revision & Estimates",
-                  "Export to PDF"
-                ].map((text, index) => (
-                  <motion.div 
-  key={index}
-  custom={index}
-  variants={featureItemVariants}
-  className="flex items-center space-x-2 text-sm sm:text-base"
->
-                    <div className="w-6 h-6 rounded-full bg-green-100 flex items-center justify-center">
-                      <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                      </svg>
-                    </div>
-                    <span className="text-gray-700">{text}</span>
-                  </motion.div>
-                ))}
-              </motion.div>
-            </div>
-          </motion.div>
+           <motion.div 
+      variants={containerVariants}
+      className="bg-gradient-to-br from-blue-50 to-indigo-50 flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8 relative overflow-hidden min-h-[400px]"
+    >
+      <div className="text-center w-full">
+        <motion.h2 
+          variants={itemVariants}
+          className="text-xl sm:text-2xl lg:text-3xl xl:text-4xl font-bold text-gray-800 mb-2 sm:mb-3 lg:mb-4"
+        >
+          Welcome to myBOQ
+        </motion.h2>
+
+        <motion.p 
+          variants={itemVariants}
+          className="text-sm sm:text-base lg:text-lg xl:text-xl text-gray-600 mb-2 sm:mb-3 lg:mb-4 px-2"
+        >
+          Join us and Prepare accurate estimates, tenders, and bills faster—without missing any compliance details.
+        </motion.p>
+                      
+        <motion.img 
+          variants={imageVariants}
+          whileHover="hover"
+          src="/register.svg" 
+          alt="Register Illustration"
+          className="w-full max-w-[150px] sm:max-w-[180px] lg:max-w-[220px] mx-auto mb-2 sm:mb-3 lg:mb-4 lg:block hidden"
+        />
+                    
+        <motion.div 
+          variants={containerVariants}
+          className="mt-2 sm:mt-4 space-y-1 sm:space-y-2 lg:block hidden w-full max-w-sm mx-auto"
+        >
+          {[
+            "Fast & Accurate Estimations",
+            "Subscription = Flexibility + Savings",
+            "SSR & Non-SSR Item Support",
+            "Auto Rate Analysis",
+            "Duplicate Revision & Estimates",
+            "Export to PDF"
+          ].map((text, index) => (
+            <motion.div 
+              key={index}
+              custom={index}
+              variants={featureItemVariants}
+              className="flex items-center space-x-2 text-xs sm:text-sm lg:text-base w-full"
+            >
+              <div className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 rounded-full bg-green-100 flex items-center justify-center flex-shrink-0">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-2.5 w-2.5 sm:h-3 sm:w-3 lg:h-4 lg:w-4 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+              </div>
+              <span className="text-gray-700 flex-1 leading-tight">{text}</span>
+            </motion.div>
+          ))}
+        </motion.div>
+      </div>
+    </motion.div>
 
           {/* Right Side - Form */}
-         <motion.div 
-  variants={containerVariants}
-  className="flex items-center justify-center p-4 sm:p-6 lg:p-12"
->
-            <div className="w-full max-w-md mx-auto">
-              <motion.h2 
-  variants={itemVariants}
-  className="text-xl sm:text-2xl lg:text-3xl font-semibold text-gray-800 text-center mb-4 sm:mb-6"
->
-                {step === 0 && 'Create Your Account'}
-                {step === 1 && 'Enter Your Details'}
-                {step === 2 && 'Complete Registration'}
-                {step === 3 && 'Verify Your Email'}
-              </motion.h2>
-              
+        <motion.div 
+      variants={containerVariants}
+      className="flex items-center justify-center p-4 sm:p-6 lg:p-8 overflow-y-auto min-h-[400px]"
+    >
+      <div className="w-full max-w-md mx-auto">
+        <motion.h2 
+          variants={itemVariants}
+          className="text-lg sm:text-xl lg:text-2xl xl:text-3xl font-semibold text-gray-800 text-center mb-3 sm:mb-4 lg:mb-6"
+        >
+          {step === 0 && 'Create Your Account'}
+          {step === 1 && 'Enter Your Details'}
+          {step === 2 && 'Complete Registration'}
+          {step === 3 && 'Verify Your Email'}
+        </motion.h2>
               <AnimatePresence mode="wait">
                 {/* Step 0: Initial Options */}
                 {step === 0 && (
@@ -3222,13 +3220,7 @@ className="w-10 h-10 sm:w-12 sm:h-12 text-center text-base sm:text-lg font-semib
         
        
       </div>
-     {/* <footer className="w-full bg-gray-100 border-t border-gray-200">
-      <div className="max-w-7xl mx-auto px-6 py-4">
-        <div className="text-center text-gray-600 text-sm">
-          © {currentYear} SiliconMount Tech Services Pvt. Ltd. All rights reserved.
-        </div>
-      </div>
-    </footer> */}
+    
     </div>
   );
 };

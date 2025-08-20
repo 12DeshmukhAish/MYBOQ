@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { BrowserRouter as Router, Route, Routes, Navigate, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
-import { MdPhone } from "react-icons/md";
-import { FiPhone } from "react-icons/fi";
+import { MdPhone, MdBugReport } from "react-icons/md";
+import { FiPhone, FiAlertTriangle } from "react-icons/fi";
+import { FaPlus } from "react-icons/fa";
 
 // Import Error Handling Components
 import ErrorBoundary, { 
@@ -42,6 +43,157 @@ import UpgradePlanPage from "./components/UpgradePlan";
 import ModifySubscriptionPage from "./components/ModifyPlan";
 import BuyExtraCreditsPage from "./components/ExtraCredit";
 import RenewPlanPage from "./components/RenewPlan";
+import LeadQuarryManagement from "./components/Lead";
+import ErrorReportingSystem from "./components/ErrorReporting";
+
+// Global Error Detection Hook
+const useGlobalErrorDetection = () => {
+  const [hasErrors, setHasErrors] = useState(false);
+  const [errorCount, setErrorCount] = useState(0);
+  const [lastError, setLastError] = useState(null);
+
+  useEffect(() => {
+    let detectedErrors = [];
+
+    // Global error handler
+    const handleError = (event) => {
+      const error = {
+        type: 'JavaScript Error',
+        message: event.message || 'Unknown error',
+        filename: event.filename || 'Unknown file',
+        lineno: event.lineno || 0,
+        colno: event.colno || 0,
+        stack: event.error?.stack || 'No stack trace',
+        timestamp: new Date().toISOString(),
+        url: window.location.href,
+        userAgent: navigator.userAgent
+      };
+
+      detectedErrors = [error, ...detectedErrors.slice(0, 9)];
+      setLastError(error);
+      setErrorCount(detectedErrors.length);
+      setHasErrors(true);
+      
+      console.error('Global error detected:', error);
+    };
+
+    // Promise rejection handler
+    const handleUnhandledRejection = (event) => {
+      const error = {
+        type: 'Unhandled Promise Rejection',
+        message: event.reason?.message || event.reason || 'Unknown promise rejection',
+        stack: event.reason?.stack || 'No stack trace',
+        timestamp: new Date().toISOString(),
+        url: window.location.href,
+        userAgent: navigator.userAgent
+      };
+
+      detectedErrors = [error, ...detectedErrors.slice(0, 9)];
+      setLastError(error);
+      setErrorCount(detectedErrors.length);
+      setHasErrors(true);
+      
+      console.error('Unhandled rejection detected:', error);
+    };
+
+    // Network error detection
+    const originalFetch = window.fetch;
+    window.fetch = async (...args) => {
+      try {
+        const response = await originalFetch(...args);
+        
+        if (!response.ok && response.status >= 400) {
+          const error = {
+            type: 'Network Error',
+            message: `HTTP ${response.status}: ${response.statusText}`,
+            url: args[0],
+            status: response.status,
+            statusText: response.statusText,
+            timestamp: new Date().toISOString(),
+            userAgent: navigator.userAgent
+          };
+
+          detectedErrors = [error, ...detectedErrors.slice(0, 9)];
+          setLastError(error);
+          setErrorCount(detectedErrors.length);
+          setHasErrors(true);
+          
+          console.error('Network error detected:', error);
+        }
+        
+        return response;
+      } catch (error) {
+        const errorInfo = {
+          type: 'Network Connection Error',
+          message: error.message,
+          url: args[0],
+          timestamp: new Date().toISOString(),
+          userAgent: navigator.userAgent
+        };
+
+        detectedErrors = [errorInfo, ...detectedErrors.slice(0, 9)];
+        setLastError(errorInfo);
+        setErrorCount(detectedErrors.length);
+        setHasErrors(true);
+        
+        console.error('Network connection error detected:', errorInfo);
+        throw error;
+      }
+    };
+
+    // Console error detection
+    const originalConsoleError = console.error;
+    console.error = (...args) => {
+      const error = {
+        type: 'Console Error',
+        message: args.join(' '),
+        timestamp: new Date().toISOString(),
+        url: window.location.href,
+        userAgent: navigator.userAgent
+      };
+
+      detectedErrors = [error, ...detectedErrors.slice(0, 9)];
+      setLastError(error);
+      setErrorCount(detectedErrors.length);
+      setHasErrors(true);
+      
+      originalConsoleError.apply(console, args);
+    };
+
+    // Method to clear errors (for testing or manual reset)
+    const clearErrors = () => {
+      detectedErrors = [];
+      setHasErrors(false);
+      setErrorCount(0);
+      setLastError(null);
+    };
+
+    // Expose clearErrors globally for testing
+    window.clearDetectedErrors = clearErrors;
+    
+    // Make error data available globally for the error reporting component
+    window.getDetectedErrors = () => ({
+      hasErrors,
+      errorCount,
+      errors: detectedErrors,
+      lastError
+    });
+
+    window.addEventListener('error', handleError);
+    window.addEventListener('unhandledrejection', handleUnhandledRejection);
+
+    return () => {
+      window.removeEventListener('error', handleError);
+      window.removeEventListener('unhandledrejection', handleUnhandledRejection);
+      window.fetch = originalFetch;
+      console.error = originalConsoleError;
+      delete window.clearDetectedErrors;
+      delete window.getDetectedErrors;
+    };
+  }, []);
+
+  return { hasErrors, errorCount, lastError };
+};
 
 // Authentication Helper Functions
 const isUserAuthenticated = () => {
@@ -125,31 +277,162 @@ function Footer() {
   );
 }
 
-// Floating Contact Button Component
-function FloatingContactButton({ onClick }) {
-  const [showTooltip, setShowTooltip] = useState(false);
+// Route Tracker Component - This will track route changes
+function RouteTracker({ onRouteChange }) {
+  const location = useLocation();
+
+  useEffect(() => {
+    onRouteChange(location.pathname);
+  }, [location.pathname, onRouteChange]);
+
+  return null;
+}
+
+// Updated Global Floating Buttons Component - Now receives currentPath as prop
+function GlobalFloatingButtons({ onContactClick, onErrorReportClick, errorCount, currentPath, onAddNewClick }) {
+  const [showTooltip, setShowTooltip] = useState({ add: false, contact: false, report: false });
+
+  // Check if current page is MyWork
+  const isMyWorkPage = currentPath === '/mywork';
+
+  // For MyWork page - show 3 buttons in a column
+  if (isMyWorkPage) {
+    return (
+      <div className="fixed bottom-6 right-6 flex flex-col gap-3 z-50">
+        {/* Add New Estimate Button - Only on MyWork */}
+        <div className="relative group">
+          <motion.button
+            onClick={onAddNewClick}
+            className="bg-gradient-to-r from-orange-500 to-orange-600 text-white p-4 rounded-full shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105 ring-2 ring-orange-200 hover:ring-orange-300"
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
+          >
+            <FaPlus size={20} />
+          </motion.button>
+          
+          {/* Enhanced Tooltip */}
+          <div className="absolute right-full mr-3 top-1/2 transform -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-all duration-300 pointer-events-none">
+            <div className="bg-gray-900 text-white px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shadow-lg">
+              Add New Estimate
+              <div className="absolute left-full top-1/2 transform -translate-y-1/2">
+                <div className="w-0 h-0 border-l-4 border-l-gray-900 border-t-4 border-t-transparent border-b-4 border-b-transparent"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Contact Button */}
+        <div className="relative group">
+          <motion.button
+            onClick={onContactClick}
+            onMouseEnter={() => setShowTooltip(prev => ({ ...prev, contact: true }))}
+            onMouseLeave={() => setShowTooltip(prev => ({ ...prev, contact: false }))}
+            className="bg-orange-500 text-white p-4 rounded-full shadow-xl hover:bg-orange-600 transition-all duration-300 hover:shadow-2xl ring-2 ring-orange-200 hover:ring-orange-300"
+            title="Contact Us"
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.9 }}
+          >
+            <FiPhone size={20} />
+          </motion.button>
+          
+          {showTooltip.contact && (
+            <div className="absolute right-full mr-3 top-1/2 transform -translate-y-1/2 bg-gray-900 text-white px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shadow-lg">
+              Contact Us
+              <div className="absolute left-full top-1/2 transform -translate-y-1/2">
+                <div className="w-0 h-0 border-l-4 border-l-gray-900 border-t-4 border-t-transparent border-b-4 border-b-transparent"></div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Error Reporting Button */}
+       <div className="relative group">
+          <motion.button
+            onClick={onErrorReportClick}
+            onMouseEnter={() => setShowTooltip(prev => ({ ...prev, report: true }))}
+            onMouseLeave={() => setShowTooltip(prev => ({ ...prev, report: false }))}
+            className="bg-red-500 hover:bg-red-600 text-white p-4 rounded-full shadow-xl transition-all duration-300 hover:shadow-2xl ring-2 ring-red-200 hover:ring-red-300"
+            title="Report Issues"
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.9 }}
+          >
+            <MdBugReport size={20} />
+          </motion.button>
+          
+          {showTooltip.report && (
+            <div className="absolute right-full mr-3 top-1/2 transform -translate-y-1/2 bg-gray-900 text-white px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shadow-lg">
+              Report Issues
+              <div className="absolute left-full top-1/2 transform -translate-y-1/2">
+                <div className="w-0 h-0 border-l-4 border-l-gray-900 border-t-4 border-t-transparent border-b-4 border-b-transparent"></div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // For other pages - show only Contact and Error Reporting buttons
+  return (
+    <div className="fixed bottom-6 right-6 flex flex-col gap-3 z-40">
+      {/* Contact Button */}
+      <div className="relative group">
+        <motion.button
+          onClick={onContactClick}
+          onMouseEnter={() => setShowTooltip(prev => ({ ...prev, contact: true }))}
+          onMouseLeave={() => setShowTooltip(prev => ({ ...prev, contact: false }))}
+          className="bg-orange-500 text-white p-4 rounded-full shadow-xl hover:bg-orange-600 transition-all duration-300 hover:shadow-2xl ring-2 ring-orange-200 hover:ring-orange-300"
+          title="Contact Us"
+          whileHover={{ scale: 1.05 }}
+          whileTap={{ scale: 0.9 }}
+        >
+          <FiPhone size={20} />
+        </motion.button>
+        
+        {showTooltip.contact && (
+          <div className="absolute bottom-full right-0 mb-2 bg-gray-900 text-white px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shadow-lg">
+            Contact Us
+            <div className="absolute top-full right-4 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
+          </div>
+        )}
+      </div>
+
+      {/* Error Reporting Button */}
+      <div className="relative group">
+        <motion.button
+          onClick={onErrorReportClick}
+          onMouseEnter={() => setShowTooltip(prev => ({ ...prev, report: true }))}
+          onMouseLeave={() => setShowTooltip(prev => ({ ...prev, report: false }))}
+          className="bg-red-500 hover:bg-red-600 text-white p-4 rounded-full shadow-xl transition-all duration-300 hover:shadow-2xl ring-2 ring-red-200 hover:ring-red-300"
+          title="Report Issues"
+          whileHover={{ scale: 1.05 }}
+          whileTap={{ scale: 0.9 }}
+        >
+          <MdBugReport size={20} />
+        </motion.button>
+        
+        {showTooltip.report && (
+          <div className="absolute bottom-full right-0 mb-2 bg-gray-900 text-white px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shadow-lg">
+            Report Issues
+            <div className="absolute top-full right-4 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Error Reporting Modal Component
+function ErrorReportingModal({ isOpen, onClose }) {
+  if (!isOpen) return null;
 
   return (
-    <div className="relative">
-      <motion.button
-        onClick={onClick}
-        onMouseEnter={() => setShowTooltip(true)}
-        onMouseLeave={() => setShowTooltip(false)}
-        className="fixed bottom-6 right-6 bg-orange-500 text-white p-4 rounded-full shadow-lg hover:bg-orange-600 transition-colors z-50"
-        title="Contact Us"
-        whileHover={{ scale: 1.1 }}
-        whileTap={{ scale: 0.9 }}
-      >
-        <FiPhone size={20} />
-      </motion.button>
-      
-      {/* Tooltip */}
-      {showTooltip && (
-        <div className="fixed bottom-20 right-6 bg-gray-800 text-white px-3 py-2 rounded-lg text-sm whitespace-nowrap z-50 shadow-lg">
-          Contact Us
-          <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] m-4">
+        <div className="overflow-auto max-h-[calc(90vh-0px)]">
+          <ErrorReportingSystem onClose={onClose} />
         </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -166,6 +449,32 @@ function Layout({ children }) {
             {children}
           </main>
         </div>
+        <Footer />
+      </div>
+    </ErrorBoundary>
+  );
+}
+
+function SignInLayout({ children }) {
+  return (
+    <ErrorBoundary>
+      <div className="h-screen flex flex-col overflow-hidden">
+        <main className="flex-1 overflow-hidden">
+          {children}
+        </main>
+        <Footer />
+      </div>
+    </ErrorBoundary>
+  );
+}
+
+function SignUpLayout({ children }) {
+  return (
+    <ErrorBoundary>
+      <div className="h-screen flex flex-col">
+        <main className="flex-1 min-h-0">
+          {children}
+        </main>
         <Footer />
       </div>
     </ErrorBoundary>
@@ -225,11 +534,31 @@ const LoadingScreen = () => {
   );
 };
 
+// Updated MyWork component wrapper to handle Add New functionality
+function MyWorkPage() {
+  const handleAddNew = () => {
+    // Navigate to estimate creation
+    window.location.href = '/estimate';
+  };
+
+  return <MyWork onAddNew={handleAddNew} />;
+}
+
 function App() {
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
+  const [isErrorReportModalOpen, setIsErrorReportModalOpen] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [appError, setAppError] = useState(null);
+  const [currentPath, setCurrentPath] = useState('');
+
+  // Use global error detection hook
+  const { hasErrors, errorCount, lastError } = useGlobalErrorDetection();
+
+  // Handle route changes
+  const handleRouteChange = (newPath) => {
+    setCurrentPath(newPath);
+  };
 
   // Check authentication status on app load
   useEffect(() => {
@@ -291,9 +620,23 @@ function App() {
     setIsContactModalOpen(true);
   };
 
+  // Handle error report button click - Direct modal open
+  const handleErrorReportClick = () => {
+    setIsErrorReportModalOpen(true);
+  };
+
+  // Handle Add New button click (for MyWork page)
+  const handleAddNewClick = () => {
+    window.location.href = '/estimate';
+  };
+
   // Handle modal close
   const handleCloseContactModal = () => {
     setIsContactModalOpen(false);
+  };
+
+  const handleCloseErrorReportModal = () => {
+    setIsErrorReportModalOpen(false);
   };
 
   // Handle app-level errors
@@ -326,6 +669,9 @@ function App() {
       <NetworkStatusHandler>
         <Router>
           <div className="App">
+            {/* Route Tracker - This will update currentPath whenever route changes */}
+            <RouteTracker onRouteChange={handleRouteChange} />
+            
             <ErrorBoundary>
               <Routes>
                 {/* Public Routes - Accessible without authentication */}
@@ -333,9 +679,9 @@ function App() {
                   path="/signin" 
                   element={
                     <PublicRoute>
-                      <SimpleLayout>
+                      <SignInLayout>
                         <SignInPage />
-                      </SimpleLayout>
+                      </SignInLayout>
                     </PublicRoute>
                   } 
                 />
@@ -343,9 +689,9 @@ function App() {
                   path="/signup" 
                   element={
                     <PublicRoute>
-                      <SimpleLayout>
+                      <SignUpLayout>
                         <SignupForm />
-                      </SimpleLayout>
+                      </SignUpLayout>
                     </PublicRoute>
                   } 
                 />
@@ -406,7 +752,7 @@ function App() {
                   element={
                     <ProtectedRoute>
                       <Layout>
-                        <MyWork />
+                        <MyWorkPage />
                       </Layout>
                     </ProtectedRoute>
                   }
@@ -542,11 +888,31 @@ function App() {
                   }
                 />
                 <Route 
+                  path="/error-report" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <ErrorReportingSystem />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
                   path="/matsum" 
                   element={
                     <ProtectedRoute>
                       <Layout>
                         <MaterialSummaryComponent />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/lead" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <LeadQuarryManagement />
                       </Layout>
                     </ProtectedRoute>
                   }
@@ -561,7 +927,7 @@ function App() {
                     </ProtectedRoute>
                   }
                 />
-                  <Route 
+                <Route 
                   path="/renew-plan" 
                   element={
                     <ProtectedRoute>
@@ -591,7 +957,7 @@ function App() {
                     </ProtectedRoute>
                   }
                 />
- <Route 
+                <Route 
                   path="/buy-extra-credits" 
                   element={
                     <ProtectedRoute>
@@ -616,8 +982,14 @@ function App() {
               </Routes>
             </ErrorBoundary>
 
-            {/* Floating Contact Button */}
-            <FloatingContactButton onClick={handleContactClick} />
+            {/* Global Floating Buttons - Now uses currentPath instead of isMyWorkPage */}
+            <GlobalFloatingButtons
+              onContactClick={handleContactClick}
+              onErrorReportClick={handleErrorReportClick}
+              onAddNewClick={handleAddNewClick}
+           
+              currentPath={currentPath}
+            />
 
             {/* Contact Modal */}
             {isContactModalOpen && (
@@ -628,6 +1000,12 @@ function App() {
                 />
               </ErrorBoundary>
             )}
+
+            {/* Error Reporting Modal - Opens directly when button is clicked */}
+            <ErrorReportingModal 
+              isOpen={isErrorReportModalOpen} 
+              onClose={handleCloseErrorReportModal} 
+            />
           </div>
         </Router>
       </NetworkStatusHandler>

@@ -1248,53 +1248,9 @@ const addWork = async () => {
           
           {/* Floating Button */}
           <div className="fixed right-6 bottom-6 flex flex-col space-y-4">
-            <button 
-              className="w-12 h-12 rounded-full bg-orange-600 text-white flex items-center justify-center shadow-lg hover:bg-orange-700 group relative"
-              onClick={() => {
-                [
-                  "form_workName",
-                  "form_selectedState",
-                  "form_selectedDept",
-                  "form_selectedSSR",
-                  "form_selectedChapter",
-                  "form_selectedArea",
-                  "form_preparedBySignature",
-                  "form_checkedBySignature"
-                ].forEach(key => localStorage.removeItem(key));
+            
               
-                toast.success('Form cleared for new estimate!');
-                
-                // Reset local state
-                setCurrentStep(1);
-                setWorkName("");
-                setSelectedState("");
-                setSelectedDept("");
-                setSelectedSSR("");
-                setSelectedChapter("");
-                setSelectedArea("General Area");
-                setPreparedBySignature("");
-                setCheckedBySignature("");
-              
-                // Trigger Select reset
-                setFormResetKey(prev => prev + 1);
-              }}
-              
-            >
-              <FontAwesomeIcon icon={faPlus} />
-              <span className="absolute right-full mr-3 bg-gray-800 text-white text-sm py-1 px-2 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
-                Create New Estimate
-              </span>
-            </button>
-              
-                   <button
-                    onClick={handleWhatsApp}
-                    className="bg-orange-500 text-white p-4 rounded-full shadow-lg hover:bg-orange-600 transition-colors"
-                    title="Share via WhatsApp"
-                    whileHover={{ scale: 1.1 }}
-                    whileTap={{ scale: 0.9 }}
-                  >
-                    <FaWhatsapp size={20} />
-                  </button>
+                 
             
                   {/* Contact Modal */}
                   {isContactModalOpen && (

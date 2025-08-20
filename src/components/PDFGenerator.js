@@ -2193,7 +2193,6 @@ const fetchSubworkNamesForPDF = async (subworkIds) => {
     return {};
   }
 };
-
 const generateAbstractPDFBlob = async () => {
   try {
     // Load auxiliary works and GST from localStorage
@@ -2256,30 +2255,31 @@ const generateAbstractPDFBlob = async () => {
 
     // Calculate totals (only from non-header items)
     const calculateTotals = () => {
-  const itemsTotal = pdfItems
-    .filter(item => !item.isSubworkHeader)
-    .reduce((sum, item) => sum + item.amount, 0);
-  
-  // Process auxiliary works - keep original amounts for fixed amounts
-  const processedAuxWorks = auxiliaryWorks.map(aux => ({
+      const itemsTotal = pdfItems
+        .filter(item => !item.isSubworkHeader)
+        .reduce((sum, item) => sum + item.amount, 0);
+      
+      // Process auxiliary works - keep original amounts for fixed amounts
+      const processedAuxWorks = auxiliaryWorks.map(aux => ({
         ...aux,
         amount: aux.isPercentage ? (itemsTotal * aux.percentage) / 100 : aux.amount
       }));
-  const auxTotal = processedAuxWorks.reduce((sum, aux) => sum + aux.amount, 0);
-  const subtotal = itemsTotal + auxTotal;
-  const gstAmount = (subtotal * gstPercentage) / 100;
-  const grandTotal = subtotal + gstAmount;
-  
-  return {
-    itemsTotal,
-    auxTotal,
-    subtotal,
-    gstAmount,
-    grandTotal,
-    processedAuxWorks
-  };
-};
-     // Helper function to format currency properly
+      const auxTotal = processedAuxWorks.reduce((sum, aux) => sum + aux.amount, 0);
+      const subtotal = itemsTotal + auxTotal;
+      const gstAmount = (subtotal * gstPercentage) / 100;
+      const grandTotal = subtotal + gstAmount;
+      
+      return {
+        itemsTotal,
+        auxTotal,
+        subtotal,
+        gstAmount,
+        grandTotal,
+        processedAuxWorks
+      };
+    };
+
+    // Helper function to format currency properly
     const formatCurrency = (amount) => {
       const formattedAmount = amount.toLocaleString('en-IN', { 
         minimumFractionDigits: 2,
@@ -2300,19 +2300,7 @@ const generateAbstractPDFBlob = async () => {
     const AbstractDocument = () => (
       <Document>
         <Page size="A4" style={{ padding: 30, fontSize: 10, fontFamily: 'Helvetica' }}>
-          {/* Page Number - Bottom Center */}
-          <Text style={{ 
-            position: 'absolute', 
-            bottom: 30, 
-            left: 0,
-            right: 0,
-            textAlign: 'center',
-            fontSize: 9, 
-            color: '#666' 
-          }} 
-          render={({ pageNumber }) => `${pageNumber}`} 
-          fixed />
-          
+          {/* Header */}
           <View style={{ textAlign: 'center', marginBottom: 20 }}>
             <Text style={{ fontSize: 18, fontWeight: 'bold' }}>ABSTRACT </Text>
             {nameOfWork && (
@@ -2326,7 +2314,8 @@ const generateAbstractPDFBlob = async () => {
             <Text>Date: {new Date().toLocaleDateString('en-IN')}</Text>
           </View>
           
-          <View style={{ border: '1pt solid #000', marginBottom: 30 }}>
+          {/* Main Table */}
+          <View style={{ border: '1pt solid #000', marginBottom: 20 }}>
             {/* Table Header */}
             <View style={{ 
               flexDirection: 'row', 
@@ -2377,15 +2366,13 @@ const generateAbstractPDFBlob = async () => {
             </View>
             
             {/* Table Body */}
-            
             {pdfItems.map((item, index) => {
               if (item.isSubworkHeader) {
                 // Subwork Header Row
                 return (
                   <View key={`subwork-${index}`} style={{ 
                     flexDirection: 'row', 
-                   
-                     backgroundColor: '#e5e7eb' ,
+                    backgroundColor: '#e5e7eb',
                     borderBottom: '1pt solid #000' 
                   }}>
                     <Text style={{ 
@@ -2451,7 +2438,7 @@ const generateAbstractPDFBlob = async () => {
               }
             })}
             
-            {/* Table Footer */}
+            {/* Table Footer - Totals Section */}
             <View style={{ 
               flexDirection: 'row', 
               backgroundColor: '#f9fafb', 
@@ -2461,44 +2448,44 @@ const generateAbstractPDFBlob = async () => {
                 width: '75%', 
                 padding: 4, 
                 textAlign: 'right',
-                 fontWeight: 'bold',  
+                fontWeight: 'bold',  
                 borderRight: '1pt solid #000' 
               }}>Total (A):</Text>
               <Text style={{ 
                 width: '25%', 
                 padding: 4, 
-                textAlign: 'right' ,
-                 fontWeight: 'bold', 
+                textAlign: 'right',
+                fontWeight: 'bold'
               }}>{formatCurrency(totals.itemsTotal)}</Text>
             </View>
             
-            {/* Auxiliary Works (B) Title Row and Items - Only show if there are auxiliary works */}
-           {totals.processedAuxWorks.length > 0 && (
-  <>
-    <View style={{ 
-      flexDirection: 'row', 
-      backgroundColor: '#f0f9ff', 
-      borderBottom: '1pt solid #000' 
-    }}>
-      <Text style={{ 
-        width: '75%', 
-        padding: 6, 
-        textAlign: 'right', 
-        borderRight: '1pt solid #000',
-        fontWeight: 'bold',
-        fontSize: 11
-      }}>Auxiliary Works (B)</Text>
-      <Text style={{ 
-        width: '25%', 
-        padding: 6, 
-        textAlign: 'right',
-        fontWeight: 'bold',
-        fontSize: 11
-      }}></Text>
-    </View>
-    
-    {/* Auxiliary Works Items - Fixed display logic */}
-  {totals.processedAuxWorks.map((aux, index) => (
+            {/* Auxiliary Works (B) - Only show if there are auxiliary works */}
+            {totals.processedAuxWorks.length > 0 && (
+              <>
+                <View style={{ 
+                  flexDirection: 'row', 
+                  backgroundColor: '#f0f9ff', 
+                  borderBottom: '1pt solid #000' 
+                }}>
+                  <Text style={{ 
+                    width: '75%', 
+                    padding: 6, 
+                    textAlign: 'right', 
+                    borderRight: '1pt solid #000',
+                    fontWeight: 'bold',
+                    fontSize: 11
+                  }}>Auxiliary Works (B)</Text>
+                  <Text style={{ 
+                    width: '25%', 
+                    padding: 6, 
+                    textAlign: 'right',
+                    fontWeight: 'bold',
+                    fontSize: 11
+                  }}></Text>
+                </View>
+                
+                {/* Auxiliary Works Items */}
+                {totals.processedAuxWorks.map((aux, index) => (
                   <View key={index} style={{ 
                     flexDirection: 'row', 
                     backgroundColor: '#f9fafb', 
@@ -2519,9 +2506,10 @@ const generateAbstractPDFBlob = async () => {
                     }}>{formatCurrency(aux.amount)}</Text>
                   </View>
                 ))}
-  </>
-)}
+              </>
+            )}
             
+            {/* Subtotal */}
             <View style={{ 
               flexDirection: 'row', 
               backgroundColor: '#f9fafb', 
@@ -2531,17 +2519,18 @@ const generateAbstractPDFBlob = async () => {
                 width: '75%', 
                 padding: 4, 
                 textAlign: 'right',
-                 fontWeight: 'bold',  
+                fontWeight: 'bold',  
                 borderRight: '1pt solid #000' 
               }}>Total(A+B):</Text>
               <Text style={{ 
                 width: '25%', 
                 padding: 4, 
-                textAlign: 'right', 
-                 fontWeight: 'bold', 
+                textAlign: 'right',
+                fontWeight: 'bold'
               }}>{formatCurrency(totals.subtotal)}</Text>
             </View>
             
+            {/* GST */}
             <View style={{ 
               flexDirection: 'row', 
               backgroundColor: '#f9fafb', 
@@ -2560,6 +2549,7 @@ const generateAbstractPDFBlob = async () => {
               }}>{formatCurrency(totals.gstAmount)}</Text>
             </View>
             
+            {/* Grand Total */}
             <View style={{ 
               flexDirection: 'row', 
               backgroundColor: '#e5e7eb' 
@@ -2577,33 +2567,27 @@ const generateAbstractPDFBlob = async () => {
                 padding: 6, 
                 textAlign: 'right', 
                 fontWeight: 'bold', 
-                fontSize: 12,
-                flexWrap: 'nowrap'
+                fontSize: 12
               }}>{formatCurrency(totals.grandTotal)}</Text>
             </View>
           </View>
           
-          {/* Signature section with better spacing management */}
+          {/* Signature section - Moved outside of table and positioned at bottom */}
           <View style={{ 
             flexDirection: 'row', 
             justifyContent: 'space-between', 
-            marginTop: 25,
-            paddingHorizontal: 40,
-            position: 'absolute',
-            bottom: 60, // Positioned above page number
-            left: 30,
-            right: 30,
-            width: '100%'
+            marginTop: 30,
+            paddingHorizontal: 20
           }}>
             <View style={{ 
               alignItems: 'center',
-              width: 200
+              width: '45%'
             }}>
               <View style={{ 
                 borderBottom: '1pt solid #000', 
-                height: 40, // Reduced from 50 to 40
-                width: 150,
-                marginBottom: 6 // Reduced from 8 to 6
+                height: 40,
+                width: '100%',
+                marginBottom: 8
               }}></View>
               <Text style={{ 
                 fontWeight: 'bold', 
@@ -2614,20 +2598,20 @@ const generateAbstractPDFBlob = async () => {
                 <Text style={{ 
                   fontSize: 9,
                   textAlign: 'center',
-                  marginTop: 2 // Reduced from 3 to 2
+                  marginTop: 3
                 }}>{signatures.preparedBy}</Text>
               )}
             </View>
             
             <View style={{ 
               alignItems: 'center',
-              width: 200
+              width: '45%'
             }}>
               <View style={{ 
                 borderBottom: '1pt solid #000', 
-                height: 40, // Reduced from 50 to 40
-                width: 150,
-                marginBottom: 6 // Reduced from 8 to 6
+                height: 40,
+                width: '100%',
+                marginBottom: 8
               }}></View>
               <Text style={{ 
                 fontWeight: 'bold', 
@@ -2638,11 +2622,24 @@ const generateAbstractPDFBlob = async () => {
                 <Text style={{ 
                   fontSize: 9,
                   textAlign: 'center',
-                  marginTop: 2 // Reduced from 3 to 2
+                  marginTop: 3
                 }}>{signatures.checkedBy}</Text>
               )}
             </View>
           </View>
+
+          {/* Page Number - Fixed at bottom center */}
+          <Text style={{ 
+            position: 'absolute', 
+            bottom: 20, 
+            left: 0,
+            right: 0,
+            textAlign: 'center',
+            fontSize: 9, 
+            color: '#666' 
+          }} 
+          render={({ pageNumber }) => `${pageNumber}`} 
+          fixed />
         </Page>
       </Document>
     );
@@ -3516,8 +3513,7 @@ const ensureMaterialSummaryData = async (isBankEstimate = false) => {
     console.error('Error ensuring material summary data:', error);
     throw error;
   }
-};
-// 8. Helper function to generate cover page blob
+};// 8. Helper function to generate cover page blob
 // Simple Centered Cover Page Generator (matching the image format)
 const generateCoverPageBlob = async () => {
   try {
@@ -3656,7 +3652,7 @@ const generateCoverPageBlob = async () => {
     const { Document, Page, View, Text, Image, pdf } = require('@react-pdf/renderer');
     const React = require('react');
 
-    // Improved Centered Cover Page Component with proper alignment
+    // Improved Centered Cover Page Component with proper alignment and matching logo size
     const SimpleCoverPagePDF = ({ 
       companyLogo,
       companyName, 
@@ -3704,13 +3700,13 @@ const generateCoverPageBlob = async () => {
             width: '100%',
             marginBottom: 20
           }}>
-            {/* Company Logo - Fixed Size */}
+            {/* Company Logo - Updated Size to match HTML (h-24 md:h-32 = 96px to 128px) */}
             {companyLogo && (
               <View style={{ alignItems: 'center', marginBottom: 15 }}>
                 <Image 
                   style={{ 
-                    width: 80, 
-                    height: 80,
+                    width: 128,  // Updated from 80 to 128 to match md:h-32 (128px)
+                    height: 128, // Updated from 80 to 128 to match md:h-32 (128px)
                     objectFit: 'contain' // Maintains aspect ratio within fixed dimensions
                   }}
                   src={companyLogo}
