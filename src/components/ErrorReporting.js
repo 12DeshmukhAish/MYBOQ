@@ -512,39 +512,40 @@ React.useEffect(() => {
   };
 
   // Get system information
-  const getSystemInfo = () => {
-    const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-    
-    return {
-      userAgent: navigator.userAgent,
-      platform: navigator.platform,
-      language: navigator.language,
-      languages: navigator.languages?.join(', ') || navigator.language,
-      cookieEnabled: navigator.cookieEnabled,
-      onlineStatus: navigator.onLine,
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      screenResolution: `${screen.width}x${screen.height}`,
-      windowSize: `${window.innerWidth}x${window.innerHeight}`,
-      colorDepth: screen.colorDepth,
-      pixelDepth: screen.pixelDepth,
-      url: window.location.href,
-      protocol: window.location.protocol,
-      host: window.location.host,
-      pathname: window.location.pathname,
-      search: window.location.search,
-      hash: window.location.hash,
-      referrer: document.referrer || 'Direct access',
-      timestamp: new Date().toISOString(),
-      localTime: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
-      connectionType: connection?.effectiveType || 'Unknown',
-      connectionSpeed: connection?.downlink ? `${connection.downlink} Mbps` : 'Unknown',
-      memoryUsage: performance.memory ? {
-        used: Math.round(performance.memory.usedJSHeapSize / 1048576) + ' MB',
-        total: Math.round(performance.memory.totalJSHeapSize / 1048576) + ' MB',
-        limit: Math.round(performance.memory.jsHeapSizeLimit / 1048576) + ' MB'
-      } : 'Not available'
-    };
+ const getSystemInfo = () => {
+  const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  
+  return {
+    userAgent: navigator.userAgent,
+    platform: navigator.platform,
+    language: navigator.language,
+    languages: navigator.languages?.join(', ') || navigator.language,
+    cookieEnabled: navigator.cookieEnabled,
+    onlineStatus: navigator.onLine,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    screenResolution: `${window.screen.width}x${window.screen.height}`, // Fixed: window.screen instead of screen
+    windowSize: `${window.innerWidth}x${window.innerHeight}`,
+    colorDepth: window.screen.colorDepth,   // Fixed: window.screen instead of screen
+    pixelDepth: window.screen.pixelDepth,   // Fixed: window.screen instead of screen
+    url: window.location.href,
+    protocol: window.location.protocol,
+    host: window.location.host,
+    pathname: window.location.pathname,
+    search: window.location.search,
+    hash: window.location.hash,
+    referrer: document.referrer || 'Direct access',
+    timestamp: new Date().toISOString(),
+    localTime: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+    connectionType: connection?.effectiveType || 'Unknown',
+    connectionSpeed: connection?.downlink ? `${connection.downlink} Mbps` : 'Unknown',
+    memoryUsage: performance.memory ? {
+      used: Math.round(performance.memory.usedJSHeapSize / 1048576) + ' MB',
+      total: Math.round(performance.memory.totalJSHeapSize / 1048576) + ' MB',
+      limit: Math.round(performance.memory.jsHeapSizeLimit / 1048576) + ' MB'
+    } : 'Not available'
   };
+};
+
 
   // Get user info from storage
   const getUserInfo = () => {
@@ -1180,25 +1181,26 @@ React.useEffect(() => {
 
                   {/* Enhanced System Info Preview */}
                   <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
-                    <h4 className="font-semibold text-gray-700 mb-2 flex items-center">
-                      <Smartphone size={16} className="mr-2" />
-                      System Information (Auto-collected)
-                    </h4>
-                    <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs text-gray-600">
-                      <div>🌐 Browser: {navigator.userAgent.split(' ')[0]}</div>
-                      <div>💻 Platform: {navigator.platform}</div>
-                      <div>📱 Screen: {screen.width}x{screen.height}</div>
-                      <div>🗣️ Language: {navigator.language}</div>
-                      <div>📡 Online: {navigator.onLine ? 'Yes' : 'No'}</div>
-                      <div>📍 Page: {window.location.pathname}</div>
-                      <div>🕐 Time: {new Date().toLocaleTimeString()}</div>
-                      <div>🔗 Connection: {navigator.connection?.effectiveType || 'Unknown'}</div>
-                      <div>💾 Memory: {performance.memory ? 
-                        `${Math.round(performance.memory.usedJSHeapSize / 1048576)}MB` : 
-                        'Unknown'
-                      }</div>
-                    </div>
-                  </div>
+  <h4 className="font-semibold text-gray-700 mb-2 flex items-center">
+    <Smartphone size={16} className="mr-2" />
+    System Information (Auto-collected)
+  </h4>
+  <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs text-gray-600">
+    <div>🌐 Browser: {navigator.userAgent.split(' ')[0]}</div>
+    <div>💻 Platform: {navigator.platform}</div>
+    <div>📱 Screen: {window.screen.width}x{window.screen.height}</div> {/* Fixed: window.screen instead of screen */}
+    <div>🗣️ Language: {navigator.language}</div>
+    <div>📡 Online: {navigator.onLine ? 'Yes' : 'No'}</div>
+    <div>📍 Page: {window.location.pathname}</div>
+    <div>🕐 Time: {new Date().toLocaleTimeString()}</div>
+    <div>🔗 Connection: {navigator.connection?.effectiveType || 'Unknown'}</div>
+    <div>💾 Memory: {performance.memory ? 
+      `${Math.round(performance.memory.usedJSHeapSize / 1048576)}MB` : 
+      'Unknown'
+    }</div>
+  </div>
+</div>
+                  
 
                   {/* Error Status Messages */}
                   {reportStatus === 'error' && (
