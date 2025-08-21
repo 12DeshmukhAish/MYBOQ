@@ -6569,13 +6569,13 @@ const calculateAllSubworksTotal = () => {
     <FontAwesomeIcon icon={faFileAlt} className="mr-2" />
     Save and Review
   </button>
-   <button
+   {/* <button
     className="bg-orange-600 text-white py-3 px-6 rounded-lg hover:bg-orange-700 transition-colors flex items-center text-base shadow-md"
     onClick={navigateToLead}
   >
     <FontAwesomeIcon icon={faFileAlt} className="mr-2" />
     Go To Lead
-  </button>
+  </button> */}
 </div>
       </motion.div>
     

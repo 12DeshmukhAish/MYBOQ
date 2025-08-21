@@ -1429,7 +1429,7 @@ useEffect(() => {
       Remarks
     </th>
     <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider w-24">
-      Actions
+     
     </th>
   </tr>
 </thead>
