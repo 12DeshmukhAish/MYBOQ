@@ -1311,7 +1311,7 @@ const PreviewModal = () => {
                         <td colSpan="7" className="border border-gray-300 p-3 font-semibold text-black-800 text-left" style={{backgroundColor: '#f3f4f6'}}>
                           <div className="flex items-center gap-2">
                             <span className=" text-black-800 px-2 py-1 text-base">
-                              SubWork
+                              SubEstimate
                             </span>
                             <span>{subworkNames[subworkId]}</span>
                           </div>
@@ -1568,7 +1568,7 @@ const PreviewModal = () => {
             <td colSpan="7" className="border border-gray-300 p-3 font-semibold text-black-800 text-left">
               <div className="flex items-center gap-2">
                 <span className="border-gray-300 text-black px-2 py-1 rounded text-base">
-                  SubWork
+                  SubEstimate
                 </span>
                 <span className="text-base text-black-600 ">{subworkNames[subworkId]}</span>
                 <span className="text-sm text-black-600 ml-auto">

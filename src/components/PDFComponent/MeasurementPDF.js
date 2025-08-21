@@ -711,12 +711,7 @@ export const MeasurementPDF = ({
         forceNewPage={forceSignatureNewPage}
       />
       
-      {/* Fixed Page Number - Positioned to right corner */}
-      <Text 
-        style={styles.pageNumber} 
-        render={({ pageNumber }) => `Page ${pageNumber}`} 
-        fixed 
-      />
+      
     </Page>
   );
 };

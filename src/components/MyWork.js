@@ -3547,89 +3547,156 @@ const getConsumptionMaterialsCacheStats = () => {
     /* Editable Name of Work Component */
   }
   const EditableNameOfWork = ({ record, onUpdate }) => {
-    const [isEditing, setIsEditing] = useState(false);
-    const [editValue, setEditValue] = useState(record.nameOfWork);
-    const [isSaving, setIsSaving] = useState(false);
-    const inputRef = useRef(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editValue, setEditValue] = useState(record.nameOfWork);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const inputRef = useRef(null);
 
-    useEffect(() => {
-      if (isEditing && inputRef.current) {
-        inputRef.current.focus();
-        inputRef.current.select();
-      }
-    }, [isEditing]);
+  useEffect(() => {
+    if (isEditing && inputRef.current) {
+      inputRef.current.focus();
+      inputRef.current.select();
+    }
+  }, [isEditing]);
 
-    const handleDoubleClick = () => {
-      setIsEditing(true);
-      setEditValue(record.nameOfWork);
-    };
+  const handleDoubleClick = () => {
+    setIsEditing(true);
+    setEditValue(record.nameOfWork);
+  };
 
-    const handleSave = async () => {
-      if (editValue.trim() === "" || editValue === record.nameOfWork) {
-        setIsEditing(false);
-        setEditValue(record.nameOfWork);
-        return;
-      }
-
-      setIsSaving(true);
-      try {
-        const success = await onUpdate(record.id, editValue.trim());
-        if (success) {
-          setIsEditing(false);
-        } else {
-          // Reset to original value if update failed
-          setEditValue(record.nameOfWork);
-        }
-      } catch (error) {
-        console.error("Error updating name of work:", error);
-        setEditValue(record.nameOfWork);
-      } finally {
-        setIsSaving(false);
-      }
-    };
-
-    const handleCancel = () => {
+  const handleSave = async () => {
+    if (editValue.trim() === "" || editValue === record.nameOfWork) {
       setIsEditing(false);
       setEditValue(record.nameOfWork);
-    };
-
-    const handleKeyDown = (e) => {
-      if (e.key === "Enter") {
-        handleSave();
-      } else if (e.key === "Escape") {
-        handleCancel();
-      }
-    };
-
-    if (isEditing) {
-      return (
-        <div className="flex items-center gap-2">
-          <input
-            ref={inputRef}
-            type="text"
-            value={editValue}
-            onChange={(e) => setEditValue(e.target.value)}
-            onKeyDown={handleKeyDown}
-            onBlur={handleSave}
-            className="flex-1 px-2 py-1 border border-blue-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-            disabled={isSaving}
-          />
-          {isSaving && <div className="text-blue-500 text-xs">Saving...</div>}
-        </div>
-      );
+      return;
     }
 
+    setIsSaving(true);
+    try {
+      const success = await onUpdate(record.id, editValue.trim());
+      if (success) {
+        setIsEditing(false);
+      } else {
+        setEditValue(record.nameOfWork);
+      }
+    } catch (error) {
+      console.error("Error updating name of work:", error);
+      setEditValue(record.nameOfWork);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+    
+  const handleCancel = () => {
+    setIsEditing(false);
+    setEditValue(record.nameOfWork);
+  };
+
+
+    const handleKeyDown = (e) => {
+    if (e.key === "Enter") {
+      handleSave();
+    } else if (e.key === "Escape") {
+      handleCancel();
+    }
+  };
+
+     if (isEditing) {
     return (
-      <div
-        onDoubleClick={handleDoubleClick}
-        className="cursor-pointer hover:bg-blue-50 p-1 rounded transition-colors"
-        title={`${record.nameOfWork} (Double-click to edit)`}
-      >
-        {record.nameOfWork.split(" ").slice(0, 10).join(" ")}
-        {record.nameOfWork.split(" ").length > 10 ? "..." : ""}
+      <div className="flex items-center gap-2 w-full">
+        <input
+          ref={inputRef}
+          type="text"
+          value={editValue}
+          onChange={(e) => setEditValue(e.target.value)}
+          onKeyDown={handleKeyDown}
+          onBlur={handleSave}
+          className="flex-1 px-3 py-2 border-2 border-blue-400 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white shadow-sm"
+          disabled={isSaving}
+          placeholder="Enter work name..."
+        />
+        <div className="flex gap-1">
+          {isSaving ? (
+            <div className="flex items-center text-blue-500 text-xs">
+              <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-blue-500 mr-1"></div>
+              Saving...
+            </div>
+          ) : (
+            <>
+              <button
+                onClick={handleSave}
+                className="p-1 text-green-600 hover:text-green-800 hover:bg-green-50 rounded transition-colors"
+                title="Save changes (Enter)"
+              >
+                ✓
+              </button>
+              <button
+                onClick={handleCancel}
+                className="p-1 text-red-600 hover:text-red-800 hover:bg-red-50 rounded transition-colors"
+                title="Cancel changes (Escape)"
+              >
+                ✕
+              </button>
+            </>
+          )}
+        </div>
       </div>
     );
-  };
+  }
+
+   return (
+    <div
+      onDoubleClick={handleDoubleClick}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      className={`
+        relative group cursor-pointer p-2 rounded-md transition-all duration-200 
+        ${isHovered 
+          ? 'bg-blue-50 border border-blue-200 shadow-sm' 
+          : 'hover:bg-gray-50 border border-transparent'
+        }
+      `}
+      title="Double-click to edit"
+    >
+      {/* Edit icon indicator */}
+      <div className="flex items-center justify-between">
+        <span className="flex-1 text-gray-800">
+          {record.nameOfWork.split(" ").slice(0, 10).join(" ")}
+          {record.nameOfWork.split(" ").length > 10 ? "..." : ""}
+        </span>
+        
+        {/* Edit icon that appears on hover */}
+        <span 
+          className={`
+            ml-2 text-blue-500 transition-opacity duration-200 flex-shrink-0
+            ${isHovered ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}
+          `}
+        >
+          <svg 
+            width="14" 
+            height="14" 
+            viewBox="0 0 24 24" 
+            fill="none" 
+            stroke="currentColor" 
+            strokeWidth="2"
+          >
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+            <path d="m18.5 2.5 3 3L12 15l-4 1 1-4Z"/>
+          </svg>
+        </span>
+      </div>
+
+      {/* Tooltip-like indicator */}
+      {isHovered && (
+        <div className="absolute -top-8 left-1/2 transform -translate-x-1/2 bg-gray-800 text-white text-xs px-2 py-1 rounded whitespace-nowrap z-10">
+          Double-click to edit
+          <div className="absolute top-full left-1/2 transform -translate-x-1/2 border-4 border-transparent border-t-gray-800"></div>
+        </div>
+      )}
+    </div>
+  );
+};
 
   {
     /* Update function to be added to your component */
@@ -3952,7 +4019,7 @@ const getConsumptionMaterialsCacheStats = () => {
       {isLoading && (
         <div className="flex justify-center my-8">
           <div className="animate-pulse text-blue-500">
-            Loading work orders...
+            Loading Estimates...
           </div>
         </div>
       )}
@@ -3961,10 +4028,10 @@ const getConsumptionMaterialsCacheStats = () => {
         <div className="text-center py-12 bg-gray-50 rounded-lg border border-gray-200">
           <FileText size={48} className="mx-auto text-gray-400 mb-3" />
           <h3 className="text-xl font-semibold text-gray-700">
-            No work orders found
+            No  Estimate found
           </h3>
           <p className="text-gray-500 mt-2">
-            Create your first work order by clicking the + button
+            Create your first estimate by clicking the + button
           </p>
         </div>
       )}
@@ -3981,9 +4048,13 @@ const getConsumptionMaterialsCacheStats = () => {
                 <th className="px-3 py-2 text-left border-b border-gray-300 font-medium">
                   Estimate ID
                 </th>
-                <th className="px-3 py-2 text-left border-b border-gray-300 font-medium">
-                  Name of Work
-                </th>
+             
+  <th className="px-3 py-2 text-left border-b border-gray-300 font-medium relative group">
+    Name of Work
+    <span className="ml-1 text-blue-500 text-xs opacity-60 group-hover:opacity-100 transition-opacity">
+      (editable)
+    </span>
+  </th>
                 <th className="px-3 py-2 text-left border-b border-gray-300 font-medium">
                   SSR
                 </th>

@@ -3,7 +3,7 @@ import Stepper from '../components/Stepper';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { FileText, Check, Download, ChevronDown, X, Eye, FileCheck } from 'lucide-react';
-
+import { PDFDocument, rgb } from 'pdf-lib';
 import { 
   Document, 
   Page, 
@@ -21,8 +21,7 @@ import { CoverPagePDF } from './PDFComponent/CoverPagePDF';
 import { blobToBase64 } from '../utils/fileUtils';
 import { PDFViewer } from '@react-pdf/renderer';
 import CoverPageGenerator from './Cover';
-import StepperPage from '../components/Stepper'; // Adjust path as needed
-import { PDFDocument } from 'pdf-lib';
+import StepperPage from '../components/Stepper'; 
 import ConstructionEstimateComponent from './ConstructionEstimate';
 import { API_BASE_URL} from '../config';
 import MeasurementComponent from './MeasurementComponent';
@@ -1122,111 +1121,87 @@ const generateMeasurementPDFBlob = async () => {
       console.warn('No measurement data available, using empty data');
     }
     
-    // Debug: Log all available SSR-related data
-    console.log('=== SSR DEBUG INFO ===');
-    console.log('localStorage ssrName:', localStorage.getItem('ssrName'));
-    console.log('localStorage ssr:', localStorage.getItem('ssr'));
-    console.log('localStorage ssrOptions:', localStorage.getItem('ssrOptions'));
-    console.log('workInfo.ssr:', workInfo?.ssr);
-    console.log('workInfo full:', workInfo);
-    
-    // Get SSR year/name with comprehensive fallback logic
-    let ssrYear = '';
+    // Get SSR name with improved logic
+    let ssrName = '';
     
     try {
-      // Method 1: Direct from ssrName in localStorage
-      ssrYear = localStorage.getItem('ssrName');
-      if (ssrYear && ssrYear.trim() !== '') {
-        console.log('Found SSR name from localStorage ssrName:', ssrYear);
-      } else {
+      // Method 1: Direct from localStorage ssrName
+      ssrName = localStorage.getItem('ssrName');
+      console.log('Found SSR name from localStorage ssrName:', ssrName);
+      
+      if (!ssrName || ssrName.trim() === '' || ssrName === 'null' || ssrName === 'undefined') {
         // Method 2: Get from SSR options using ID
         const ssrId = localStorage.getItem('ssr');
         const ssrOptionsStr = localStorage.getItem('ssrOptions');
         
-        console.log('Trying with ssrId:', ssrId);
-        console.log('ssrOptions string:', ssrOptionsStr);
-        
         if (ssrId && ssrOptionsStr) {
           try {
             const ssrOptions = JSON.parse(ssrOptionsStr);
-            console.log('Parsed SSR options:', ssrOptions);
-            
             const ssrOption = ssrOptions.find(option => 
-              option.id === parseInt(ssrId) || 
-              option.id.toString() === ssrId.toString()
+              option.id === parseInt(ssrId) || option.id.toString() === ssrId.toString()
             );
             
-            console.log('Found SSR option:', ssrOption);
-            
             if (ssrOption) {
-              ssrYear = ssrOption.name || ssrOption.ssrName || ssrOption.description || '';
-              console.log('Extracted SSR name from options:', ssrYear);
+              ssrName = ssrOption.name || ssrOption.ssrName || ssrOption.description || '';
+              console.log('Found SSR name from options:', ssrName);
+              
+              // Store it for future use
+              if (ssrName) {
+                localStorage.setItem('ssrName', ssrName);
+              }
             }
           } catch (parseError) {
             console.error('Error parsing SSR options:', parseError);
           }
         }
         
-        // Method 3: Try to get from workInfo
-        if (!ssrYear && workInfo?.ssr) {
-          ssrYear = workInfo.ssr;
-          console.log('Using workInfo.ssr:', ssrYear);
-        }
-        
-        // Method 4: Try alternative localStorage keys
-        if (!ssrYear) {
-          const alternativeKeys = ['selectedSsr', 'ssrData', 'currentSsr'];
-          for (const key of alternativeKeys) {
-            const value = localStorage.getItem(key);
-            if (value) {
-              console.log(`Found alternative SSR data in ${key}:`, value);
-              try {
-                const parsed = JSON.parse(value);
-                if (parsed.name || parsed.ssrName) {
-                  ssrYear = parsed.name || parsed.ssrName;
-                  break;
-                }
-              } catch {
-                ssrYear = value;
-                break;
-              }
-            }
-          }
-        }
-        
-        // Method 5: Last resort - check measurement data itself
-        if (!ssrYear && measurementData?.items?.[0]) {
-          // Try to extract from first item if it has SSR info
-          const firstItem = measurementData.items[0];
-          if (firstItem.ssrYear || firstItem.ssrName) {
-            ssrYear = firstItem.ssrYear || firstItem.ssrName;
-            console.log('Found SSR from measurement item:', ssrYear);
-          }
+        // Method 3: Try from workInfo
+        if (!ssrName && workInfo?.ssr) {
+          ssrName = workInfo.ssr;
         }
       }
     } catch (error) {
-      console.error('Error getting SSR year:', error);
+      console.error('Error getting SSR name:', error);
     }
     
-    // Final fallback
-    if (!ssrYear || ssrYear.trim() === '') {
-      ssrYear = '2024'; // Default fallback
-      console.log('Using default SSR year:', ssrYear);
+    // Final fallback - set a meaningful default
+    if (!ssrName || ssrName.trim() === '') {
+      ssrName = 'SSR 2024'; // Better default than 'N/A'
     }
     
-    console.log('=== FINAL SSR YEAR FOR PDF ===');
-    console.log('Final ssrYear being passed to PDF:', ssrYear);
-    console.log('========================');
+    // Get page numbers from localStorage
+    const itemPageNumbers = JSON.parse(localStorage.getItem('itemPageNumbers') || '{}');
+    
+    // Ensure items have page numbers
+    const itemsWithPageNumbers = (measurementData.items || []).map(item => {
+      const pageNo = itemPageNumbers[item.itemNo] || 
+                   itemPageNumbers[item.rawItem?.itemNo] || 
+                   item.pageNo || 
+                   'N/A';
+      
+      return {
+        ...item,
+        pageNo: pageNo
+      };
+    });
+    
+    console.log('=== FINAL DATA FOR PDF ===');
+    console.log('SSR Name:', ssrName);
+    console.log('Items with page numbers:', itemsWithPageNumbers);
+    console.log('Sample item page numbers:', itemsWithPageNumbers.slice(0, 3).map(item => ({
+      itemNo: item.itemNo,
+      pageNo: item.pageNo
+    })));
     
     const measurementPDF = (
       <MeasurementComponentPDF
         workName={workName || workInfo.nameOfWork || 'Measurement Sheet'}
-        items={measurementData.items || []}
+        items={itemsWithPageNumbers} // Use items with page numbers
         allMaterials={measurementData.allMaterials || []}
         materialData={measurementData.materialData || {}}
         materialTotals={measurementData.materialTotals || {}}
         signatures={signatures}
-        ssrYear={ssrYear}
+        ssrName={ssrName} // Pass the SSR name
       />
     );
 
@@ -1243,6 +1218,103 @@ const generateMeasurementPDFBlob = async () => {
     throw new Error(`Measurement PDF generation failed: ${error.message}`);
   }
 };
+
+// 2. ADD THIS FUNCTION TO ENSURE PAGE NUMBERS ARE AVAILABLE
+const ensurePageNumbersAvailable = () => {
+  try {
+    // Check if page numbers exist in localStorage
+    const itemPageNumbers = JSON.parse(localStorage.getItem('itemPageNumbers') || '{}');
+    const itemOptions = JSON.parse(localStorage.getItem('itemOptions') || '[]');
+    
+    if (Object.keys(itemPageNumbers).length === 0 && itemOptions.length > 0) {
+      // Try to rebuild page numbers from itemOptions if they're missing
+      const pageNumbers = {};
+      itemOptions.forEach(option => {
+        if (option.ssrItemId && option.pageNo) {
+          pageNumbers[option.ssrItemId] = option.pageNo;
+        }
+      });
+      
+      if (Object.keys(pageNumbers).length > 0) {
+        localStorage.setItem('itemPageNumbers', JSON.stringify(pageNumbers));
+        console.log('Rebuilt page numbers from item options:', pageNumbers);
+      }
+    }
+    
+    return JSON.parse(localStorage.getItem('itemPageNumbers') || '{}');
+  } catch (error) {
+    console.error('Error ensuring page numbers:', error);
+    return {};
+  }
+};
+
+// 3. ADD THIS FUNCTION TO ENSURE SSR OPTIONS ARE AVAILABLE
+const ensureSSROptionsAvailable = async () => {
+  try {
+    let ssrOptions = localStorage.getItem('ssrOptions');
+    
+    if (!ssrOptions) {
+      // Fetch SSR options if not available
+      const jwtToken = localStorage.getItem('jwtToken');
+      if (jwtToken) {
+        const response = await fetch(`${API_BASE_URL}/api/ssr`, {
+          method: 'GET',
+          headers: {
+            'Accept': '*/*',
+            'Authorization': `Bearer ${jwtToken}`
+          }
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          localStorage.setItem('ssrOptions', JSON.stringify(data));
+          console.log('Fetched and stored SSR options:', data);
+          return data;
+        }
+      }
+    } else {
+      return JSON.parse(ssrOptions);
+    }
+  } catch (error) {
+    console.error('Error ensuring SSR options:', error);
+  }
+  return [];
+};
+
+// 4. UPDATED MAIN FUNCTION TO CALL BEFORE PDF GENERATION
+const generatePDFWithAllData = async () => {
+  try {
+    // Ensure all required data is available
+    console.log('Ensuring all data is available...');
+    
+    // 1. Ensure SSR options are available
+    await ensureSSROptionsAvailable();
+    
+    // 2. Ensure page numbers are available
+    ensurePageNumbersAvailable();
+    
+    // 3. Generate the PDF
+    const blob = await generateMeasurementPDFBlob();
+    
+    return blob;
+  } catch (error) {
+    console.error('Error in complete PDF generation:', error);
+    throw error;
+  }
+};
+
+// 5. IF YOU NEED TO DEBUG THE CURRENT STATE, ADD THIS FUNCTION
+const debugCurrentData = () => {
+  console.log('=== CURRENT DATA DEBUG ===');
+  console.log('localStorage ssrName:', localStorage.getItem('ssrName'));
+  console.log('localStorage ssr:', localStorage.getItem('ssr'));
+  console.log('localStorage ssrOptions:', localStorage.getItem('ssrOptions'));
+  console.log('localStorage itemPageNumbers:', localStorage.getItem('itemPageNumbers'));
+  console.log('localStorage itemOptions (first 2):', JSON.parse(localStorage.getItem('itemOptions') || '[]').slice(0, 2));
+  console.log('measurementData.items (first 2):', measurementData?.items?.slice(0, 2));
+  console.log('========================');
+};
+
 const loadAuxiliaryWorks = () => {
   try {
     const stored = localStorage.getItem('dynamicAdditions');
@@ -1652,23 +1724,115 @@ const calculateMaterialSummaryForBankEstimate = async (itemsWithQuantities, mate
   console.log('Final Bank Estimate material summary:', summary);
   return summary;
 };
-
 const generateMeasurementPDFBlobForBankEstimate = async () => {
   try {
     console.log('Generating measurement PDF for Bank Estimate...');
     
+    // Validate measurement data
     if (!measurementData || !measurementData.items || measurementData.items.length === 0) {
       console.warn('No measurement data available for Bank Estimate, using empty data');
     }
     
+    // *** KEY FIXES: Get SSR name and ensure page numbers ***
+    let ssrName = '';
+    
+    try {
+      // Method 1: Direct from localStorage ssrName
+      ssrName = localStorage.getItem('ssrName');
+      console.log('Found SSR name from localStorage ssrName:', ssrName);
+      
+      if (!ssrName || ssrName.trim() === '' || ssrName === 'null' || ssrName === 'undefined') {
+        // Method 2: Get from SSR options using ID
+        const ssrId = localStorage.getItem('ssr');
+        const ssrOptionsStr = localStorage.getItem('ssrOptions');
+        
+        if (ssrId && ssrOptionsStr) {
+          try {
+            const ssrOptions = JSON.parse(ssrOptionsStr);
+            const ssrOption = ssrOptions.find(option => 
+              option.id === parseInt(ssrId) || option.id.toString() === ssrId.toString()
+            );
+            
+            if (ssrOption) {
+              ssrName = ssrOption.name || ssrOption.ssrName || ssrOption.description || '';
+              console.log('Found SSR name from options:', ssrName);
+              
+              // Store it for future use
+              if (ssrName) {
+                localStorage.setItem('ssrName', ssrName);
+              }
+            }
+          } catch (parseError) {
+            console.error('Error parsing SSR options:', parseError);
+          }
+        }
+        
+        // Method 3: Try from workInfo
+        if (!ssrName && workInfo?.ssr) {
+          ssrName = workInfo.ssr;
+        }
+      }
+    } catch (error) {
+      console.error('Error getting SSR name:', error);
+    }
+    
+    // Final fallback - set a meaningful default
+    if (!ssrName || ssrName.trim() === '') {
+      ssrName = 'SSR 2024';
+    }
+    
+    // *** ENSURE ITEMS HAVE PAGE NUMBERS ***
+    const itemPageNumbers = JSON.parse(localStorage.getItem('itemPageNumbers') || '{}');
+    
+    // Prepare items with page numbers and SSR info
+    const itemsWithPageNumbers = (measurementData.items || []).map(item => {
+      // Try multiple ways to get page number
+      let pageNo = 'N/A';
+      
+      // Try direct pageNo from item
+      if (item.pageNo && item.pageNo !== 'N/A') {
+        pageNo = item.pageNo;
+      }
+      // Try from itemPageNumbers using itemNo
+      else if (item.itemNo && itemPageNumbers[item.itemNo]) {
+        pageNo = itemPageNumbers[item.itemNo];
+      }
+      // Try from rawItem
+      else if (item.rawItem?.itemNo && itemPageNumbers[item.rawItem.itemNo]) {
+        pageNo = itemPageNumbers[item.rawItem.itemNo];
+      }
+      // Try direct from item pageNumber property
+      else if (item.pageNumber) {
+        pageNo = item.pageNumber;
+      }
+      
+      return {
+        ...item,
+        pageNo: pageNo,
+        pageNumber: pageNo, // Add both for compatibility
+        ssrYear: ssrName
+      };
+    });
+    
+    console.log('=== BANK ESTIMATE MEASUREMENT PDF DATA ===');
+    console.log('SSR Name:', ssrName);
+    console.log('Items with page numbers:', itemsWithPageNumbers.slice(0, 3).map(item => ({
+      itemNo: item.itemNo,
+      pageNo: item.pageNo,
+      description: item.description?.substring(0, 30) + '...'
+    })));
+    console.log('===============================================');
+    
     const measurementPDF = (
       <MeasurementComponentPDF
-        workName={workName || workInfo.nameOfWork || 'Measurement Sheet'}
-        items={measurementData.items || []}
+        workName={workName || workInfo?.nameOfWork || 'Bank Estimate Measurement Sheet'}
+        items={itemsWithPageNumbers} // *** Use items with page numbers ***
         allMaterials={measurementData.allMaterials || []}
         materialData={measurementData.materialData || {}}
         materialTotals={measurementData.materialTotals || {}}
-        signatures={signatures}
+        signatures={signatures || { preparedBy: '', checkedBy: '' }}
+        ssrName={ssrName} // *** Pass SSR name ***
+        ssrYear={ssrName} // *** Also pass as ssrYear for compatibility ***
       />
     );
 
@@ -2382,7 +2546,7 @@ const generateAbstractPDFBlob = async () => {
                       fontWeight: 'bold',
                       fontSize: 11
                     }}>
-                      SubWork: {item.subworkName} 
+                      SubEstimate: {item.subworkName} 
                     </Text>
                   </View>
                 );
@@ -2629,17 +2793,7 @@ const generateAbstractPDFBlob = async () => {
           </View>
 
           {/* Page Number - Fixed at bottom center */}
-          <Text style={{ 
-            position: 'absolute', 
-            bottom: 20, 
-            left: 0,
-            right: 0,
-            textAlign: 'center',
-            fontSize: 9, 
-            color: '#666' 
-          }} 
-          render={({ pageNumber }) => `${pageNumber}`} 
-          fixed />
+         
         </Page>
       </Document>
     );
@@ -2782,22 +2936,27 @@ const calculateTotalQuantity = (measurements) => {
   return parseFloat(total.toFixed(2));
 };
 
-// 6. Function to merge PDFs
+// 6. Function to merge 
 const mergePDFs = async (pdfBlobs) => {
   try {
-    console.log(`Merging ${pdfBlobs.length} PDF(s)...`);
+    console.log(`Merging ${pdfBlobs.length} PDF(s) with page numbering...`);
     
     // Validate input
     if (!Array.isArray(pdfBlobs) || pdfBlobs.length === 0) {
       throw new Error('No PDFs provided for merging');
     }
     
-    // If only one PDF, return it as-is
+    // If only one PDF, add page numbers and return
     if (pdfBlobs.length === 1) {
-      return pdfBlobs[0];
+      return await addPageNumbersToSinglePDF(pdfBlobs[0]);
     }
     
     const mergedPdf = await PDFDocument.create();
+    let currentPageNumber = 1;
+    let isCoverPageProcessed = false;
+    
+    // Track which component each page belongs to
+    const pageComponentMap = [];
     
     for (let i = 0; i < pdfBlobs.length; i++) {
       const blob = pdfBlobs[i];
@@ -2807,17 +2966,77 @@ const mergePDFs = async (pdfBlobs) => {
         const arrayBuffer = await blob.arrayBuffer();
         const pdf = await PDFDocument.load(arrayBuffer);
         const copiedPages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
-        copiedPages.forEach((page) => mergedPdf.addPage(page));
-        console.log(`Added ${copiedPages.length} pages from PDF ${i + 1}`);
+        
+        // Determine component type based on order (assuming order matches selectedComponents)
+        let componentType = 'other';
+        if (i === 0 && selectedComponents.coverPage) {
+          componentType = 'coverPage';
+        } else if (selectedComponents.abstract && 
+                  ((selectedComponents.coverPage && i === 1) || (!selectedComponents.coverPage && i === 0))) {
+          componentType = 'abstract';
+        }
+        
+        copiedPages.forEach((page, pageIndex) => {
+          mergedPdf.addPage(page);
+          pageComponentMap.push({
+            componentType,
+            pageIndex: pageIndex,
+            pdfIndex: i
+          });
+        });
+        
+        console.log(`Added ${copiedPages.length} pages from PDF ${i + 1} (${componentType})`);
       } catch (pdfError) {
         console.error(`Error processing PDF ${i + 1}:`, pdfError);
         throw new Error(`Failed to process PDF ${i + 1}: ${pdfError.message}`);
       }
     }
     
+    // Add page numbers to merged PDF
+    const pages = mergedPdf.getPages();
+    
+    pages.forEach((page, index) => {
+      const pageInfo = pageComponentMap[index];
+      
+      // Skip page numbering for cover page
+      if (pageInfo && pageInfo.componentType === 'coverPage') {
+        console.log(`Skipping page number for cover page (page ${index + 1})`);
+        return;
+      }
+      
+      // Add page number for all other pages
+      try {
+        const { width, height } = page.getSize();
+        
+        // Updated positioning - moved to far right edge and slightly higher
+        const fontSize = 10;
+        const rightMargin = 15; // Reduced margin from right edge
+        const bottomMargin = 20; // Slightly higher from bottom
+        
+        // Position at the very right edge, outside content area
+        const xPosition = width - rightMargin;
+        const yPosition = bottomMargin;
+        
+        // Get text width to ensure proper alignment
+        const pageNumberText = `${currentPageNumber}`;
+        
+        page.drawText(pageNumberText, {
+          x: xPosition - (pageNumberText.length * 3), // Adjust for text width
+          y: yPosition,
+          size: fontSize,
+          color: rgb(0, 0, 0), // Black color
+        });
+        
+        console.log(`Added page number ${currentPageNumber} to page ${index + 1} at position (${xPosition - (pageNumberText.length * 3)}, ${yPosition})`);
+        currentPageNumber++;
+      } catch (pageError) {
+        console.warn(`Failed to add page number to page ${index + 1}:`, pageError);
+      }
+    });
+    
     const pdfBytes = await mergedPdf.save();
     const finalBlob = new Blob([pdfBytes], { type: 'application/pdf' });
-    console.log(`Merged PDF created (${finalBlob.size} bytes)`);
+    console.log(`Merged PDF with page numbers created (${finalBlob.size} bytes)`);
     
     return finalBlob;
   } catch (error) {
@@ -2826,7 +3045,74 @@ const mergePDFs = async (pdfBlobs) => {
   }
 };
 
-
+// Helper function for single PDF page numbering
+const addPageNumbersToSinglePDF = async (pdfBlob) => {
+  try {
+    console.log('Adding page numbers to single PDF...');
+    
+    const arrayBuffer = await pdfBlob.arrayBuffer();
+    const pdf = await PDFDocument.load(arrayBuffer);
+    const pages = pdf.getPages();
+    
+    // Check if it's only a cover page
+    const isOnlyCoverPage = selectedComponents.coverPage && 
+                           !selectedComponents.abstract && 
+                           !selectedComponents.componentPage && 
+                           !selectedComponents.materialPage;
+    
+    if (isOnlyCoverPage) {
+      console.log('Single PDF is cover page only - no page numbers added');
+      return pdfBlob; // Return as-is for cover page only
+    }
+    
+    let pageNumber = 1;
+    
+    pages.forEach((page, index) => {
+      // Skip first page if it's a cover page
+      if (index === 0 && selectedComponents.coverPage) {
+        console.log('Skipping page number for cover page in single PDF');
+        return;
+      }
+      
+      try {
+        const { width, height } = page.getSize();
+        
+        // Updated positioning - moved to far right edge and slightly higher
+        const fontSize = 10;
+        const rightMargin = 15; // Reduced margin from right edge
+        const bottomMargin = 20; // Slightly higher from bottom
+        
+        // Position at the very right edge, outside content area
+        const xPosition = width - rightMargin;
+        const yPosition = bottomMargin;
+        
+        // Get text width to ensure proper alignment
+        const pageNumberText = `${pageNumber}`;
+        
+        page.drawText(pageNumberText, {
+          x: xPosition - (pageNumberText.length * 3), // Adjust for text width
+          y: yPosition,
+          size: fontSize,
+          color: rgb(0, 0, 0),
+        });
+        
+        console.log(`Added page number ${pageNumber} to single PDF page ${index + 1} at position (${xPosition - (pageNumberText.length * 3)}, ${yPosition})`);
+        pageNumber++;
+      } catch (pageError) {
+        console.warn(`Failed to add page number to single PDF page ${index + 1}:`, pageError);
+      }
+    });
+    
+    const pdfBytes = await pdf.save();
+    const finalBlob = new Blob([pdfBytes], { type: 'application/pdf' });
+    console.log(`Single PDF with page numbers created (${finalBlob.size} bytes)`);
+    
+    return finalBlob;
+  } catch (error) {
+    console.error('Error adding page numbers to single PDF:', error);
+    throw new Error(`Single PDF page numbering failed: ${error.message}`);
+  }
+};
 // // Add the handlePrevStep function
 // const handlePrevStep = (step) => {
 //   setCurrentStep(step);
@@ -3099,7 +3385,9 @@ const refreshAllData = async () => {
     
     throw new Error(`Failed to prepare cover page data: ${error.message}`);
   }
-};const generateCombinedPDF = async () => {
+};
+
+const generateCombinedPDF = async () => {
   let loadingToast;
   
   try {

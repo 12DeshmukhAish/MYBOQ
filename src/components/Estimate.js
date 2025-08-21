@@ -296,7 +296,33 @@ useEffect(() => {
     const areaObj = areas.find(area => area.value === selectedValue);
     setAreaPercentage(areaObj ? areaObj.percentage : '0');
   };
-
+useEffect(() => {
+  let idGenerationTimeout;
+  
+  // ✅ FIXED: Only generate new ID for non-edit mode when states are loaded and state is selected
+  if (!isEditMode && selectedState && states.length > 1) {
+    const selectedStateObj = states.find(state => state.value === selectedState);
+    if (selectedStateObj && selectedStateObj.tin) {
+      // ✅ ADDED: Check if we already have a generated ID for this session
+      const existingId = localStorage.getItem("form_workOrderId");
+      if (!existingId || existingId.startsWith("00")) {
+        // ✅ NEW: Debounce ID generation to prevent rapid calls
+        clearTimeout(idGenerationTimeout);
+        idGenerationTimeout = setTimeout(() => {
+          generateCustomID();
+        }, 100); // Wait 100ms before generating
+      } else {
+        setWorkOrderId(existingId);
+      }
+    }
+  }
+  
+  return () => {
+    if (idGenerationTimeout) {
+      clearTimeout(idGenerationTimeout);
+    }
+  };
+}, [selectedState, states, workOrderId]);
 
 useEffect(() => {
   const isEditMode = localStorage.getItem("editMode") === "true";
@@ -450,31 +476,63 @@ useEffect(() => {
   
   // Generate custom ID function
   const generateCustomID = () => {
-  const now = new Date();
+  const generateID = () => {
+    const now = new Date();
+    
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    const hours = String(now.getHours()).padStart(2, '0');
+    const minutes = String(now.getMinutes()).padStart(2, '0');
+    const seconds = String(now.getSeconds()).padStart(2, '0');
+    
+    // ✅ FIXED: Better state validation and TIN retrieval
+    const selectedStateObj = states.find(state => state.value === selectedState);
+    const tin = selectedStateObj && selectedStateObj.tin ? selectedStateObj.tin : "00";
+    
+    // ✅ ADDED: Only generate ID if we have a valid state with TIN
+    if (!selectedStateObj || !selectedStateObj.tin || selectedStateObj.tin === "") {
+      console.warn("State not properly loaded or TIN missing. Skipping ID generation.");
+      return null;
+    }
+    
+    const wo = "WO";
+    const userId = localStorage.getItem("Id") || "01";
+    
+    return `${tin}${wo}${year}${month}${day}${hours}${minutes}${seconds}${userId}`;
+  };
+
+  let finalID = generateID();
+  if (!finalID) return;
+
+  // ✅ NEW: Check if this ID already exists in localStorage history
+  const existingIds = JSON.parse(localStorage.getItem("generatedIds") || "[]");
   
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  const hours = String(now.getHours()).padStart(2, '0');
-  const minutes = String(now.getMinutes()).padStart(2, '0');
-  const seconds = String(now.getSeconds()).padStart(2, '0');
-  
-  // ✅ FIXED: Better state validation and TIN retrieval
-  const selectedStateObj = states.find(state => state.value === selectedState);
-  const tin = selectedStateObj && selectedStateObj.tin ? selectedStateObj.tin : "00";
-  
-  // ✅ ADDED: Only generate ID if we have a valid state with TIN
-  if (!selectedStateObj || !selectedStateObj.tin || selectedStateObj.tin === "") {
-    console.warn("State not properly loaded or TIN missing. Skipping ID generation.");
+  // ✅ NEW: If ID exists, wait 1 second and try again
+  if (existingIds.includes(finalID)) {
+    console.warn("Duplicate ID detected, waiting 1 second and regenerating...");
+    
+    setTimeout(() => {
+      const newID = generateID();
+      if (newID && !existingIds.includes(newID)) {
+        // ✅ NEW: Store the generated ID in history (keep last 100 IDs)
+        const updatedIds = [newID, ...existingIds.slice(0, 99)];
+        localStorage.setItem("generatedIds", JSON.stringify(updatedIds));
+        setWorkOrderId(newID);
+      } else {
+        // If still duplicate after waiting, try again
+        generateCustomID();
+      }
+    }, 1000);
+    
     return;
   }
   
-  const wo = "WO";
-  const userId = localStorage.getItem("Id") || "01";
+  // ✅ NEW: Store the generated ID in history (keep last 100 IDs)
+  const updatedIds = [finalID, ...existingIds.slice(0, 99)];
+  localStorage.setItem("generatedIds", JSON.stringify(updatedIds));
   
-  const finalID = `${tin}${wo}${year}${month}${day}${hours}${minutes}${seconds}${userId}`;
   setWorkOrderId(finalID);
-
 };
   const handleManualRedirect = () => {
     const isEditMode = localStorage.getItem("editMode") === "true";

@@ -301,12 +301,6 @@ export const MaterialSummaryPDF = ({
           </View>
         )}
 
-        {/* Page Number */}
-        {totalPages > 1 && (
-          <Text style={styles.pageNumber}>
-            Page {pageIndex + 1} of {totalPages}
-          </Text>
-        )}
       </Page>
     );
   };

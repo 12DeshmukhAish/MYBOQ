@@ -535,9 +535,13 @@ export const MeasurementComponentPDF = ({
             <Text style={styles.itemDescription}>
               {item.description || 'No description'}
             </Text>
-            <Text style={styles.itemCode}>
+            {/* <Text style={styles.itemCode}>
               Item No .{item.itemNo || 'N/A'}
-            </Text>
+
+            </Text> */}
+             <Text style={styles.itemCode}>
+      SSR OF {ssrName || 'N/A'} ITEM NO. {item.itemNo || 'N/A'} PAGE NO. {item.pageNo || 'N/A'}
+    </Text>
           </View>
         </View>
         <View style={[styles.tableCell, styles.quantityCell, { minHeight: rowHeight }]}>
@@ -622,12 +626,7 @@ export const MeasurementComponentPDF = ({
           </View>
         )}
 
-        {/* Page Number */}
-        {totalPages > 1 && (
-          <Text style={styles.pageNumber}>
-            Page {pageIndex + 1} of {totalPages} ({orientation})
-          </Text>
-        )}
+       
       </Page>
     );
   };

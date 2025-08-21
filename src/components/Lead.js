@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Search, Plus, Edit, Trash2, MapPin, Calculator, AlertCircle, ChevronLeft, ChevronRight, X, Save, Square, Circle, Type, Minus, MousePointer, Move, RotateCcw, RotateCw, Grid, Eye, Loader, Navigation, Check } from 'lucide-react';
 import { API_BASE_URL } from '../config';
+import StepperPage from './Stepper';
 const LeadChargesManagement = () => {
   const canvasRef = useRef(null);
   const [isDrawing, setIsDrawing] = useState(false);
@@ -31,7 +32,7 @@ const [editingRowId, setEditingRowId] = useState(null);
 const [updatingRows, setUpdatingRows] = useState(new Set());
 
   const jwtToken = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
-
+  const currentStep = 3;
   const tools = [
     { id: 'pointer', icon: MousePointer, label: 'Select' },
     { id: 'pen', icon: Edit, label: 'Pen' },
@@ -811,8 +812,7 @@ const saveIndividualRow = async (id) => {
   });
   addNotification('Row deleted successfully', 'success');
 };
-  // Auto-generate query chart
- // Auto-generate query chart with star pattern
+  // Auto-generate query chart// Auto-generate query chart with star pattern
 const generateQueryChart = () => {
   const canvas = canvasRef.current;
   if (!canvas) return;
@@ -827,20 +827,23 @@ const generateQueryChart = () => {
   // Center point (project site) - Rectangle instead of circle
   const centerX = canvas.width / 2;
   const centerY = canvas.height / 2;
+  const rectWidth = 140;  // Increased width to accommodate text
+  const rectHeight = 40;  // Increased height to accommodate two lines of text
 
   // Draw center rectangle (project site)
   ctx.fillStyle = '#ef4444';
-  ctx.fillRect(centerX - 12, centerY - 8, 24, 16);
+  ctx.fillRect(centerX - rectWidth/2, centerY - rectHeight/2, rectWidth, rectHeight);
   ctx.strokeStyle = '#dc2626';
   ctx.lineWidth = 2;
-  ctx.strokeRect(centerX - 12, centerY - 8, 24, 16);
+  ctx.strokeRect(centerX - rectWidth/2, centerY - rectHeight/2, rectWidth, rectHeight);
 
-  // Label for center
-  ctx.fillStyle = '#000';
-  ctx.font = 'bold 14px Arial';
+  // Label for center - INSIDE the rectangle
+  ctx.fillStyle = '#ffffff';  // White text for better visibility on red background
+  ctx.font = 'bold 12px Arial';
   ctx.textAlign = 'center';
-  ctx.fillText('PROJECT SITE', centerX, centerY - 25);
-  ctx.fillText(workName || 'Main Site', centerX, centerY + 40);
+  ctx.fillText('PROJECT SITE', centerX, centerY - 8);  // Upper line
+  ctx.font = '10px Arial';
+  ctx.fillText(workName || 'Main Site', centerX, centerY + 8);  // Lower line
 
   // Draw materials in star pattern
   const materialsWithLocation = leadData.filter(item => item.source && item.materialName);
@@ -873,11 +876,46 @@ const generateQueryChart = () => {
     const materialX = centerX + Math.cos(angle) * radius;
     const materialY = centerY - Math.sin(angle) * radius; // Subtract for proper direction
 
-    // Draw arrow from center to material location
+    // Calculate arrow start point from rectangle border
+    const rectHalfWidth = rectWidth / 2;
+    const rectHalfHeight = rectHeight / 2;
+    
+    // Find intersection point on rectangle border
+    let startX, startY;
+    
+    // Calculate which side of rectangle the arrow should start from
+    const absAngleCos = Math.abs(Math.cos(angle));
+    const absAngleSin = Math.abs(Math.sin(angle));
+    
+    if (absAngleCos * rectHalfHeight > absAngleSin * rectHalfWidth) {
+      // Arrow hits left or right side
+      if (Math.cos(angle) > 0) {
+        // Right side
+        startX = centerX + rectHalfWidth;
+        startY = centerY - Math.tan(angle) * rectHalfWidth;
+      } else {
+        // Left side
+        startX = centerX - rectHalfWidth;
+        startY = centerY + Math.tan(angle) * rectHalfWidth;
+      }
+    } else {
+      // Arrow hits top or bottom side
+      if (Math.sin(angle) > 0) {
+        // Top side
+        startX = centerX + rectHalfHeight / Math.tan(angle);
+        startY = centerY - rectHalfHeight;
+      } else {
+        // Bottom side
+        startX = centerX - rectHalfHeight / Math.tan(angle);
+        startY = centerY + rectHalfHeight;
+      }
+    }
+
+    // Draw arrow from rectangle border to material location
     ctx.strokeStyle = '#3b82f6';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(centerX, centerY);
+    ctx.moveTo(startX, startY);
     ctx.lineTo(materialX, materialY);
     ctx.stroke();
 
@@ -910,10 +948,10 @@ const generateQueryChart = () => {
     ctx.font = 'bold 12px Arial';
     ctx.textAlign = 'center';
     
-    // Calculate position for distance label (upper side of arrow)
-    const distanceLabelRadius = radius * 0.6; // 60% along the arrow
-    const distanceLabelX = centerX + Math.cos(angle) * distanceLabelRadius;
-    const distanceLabelY = centerY - Math.sin(angle) * distanceLabelRadius;
+    // Calculate position for distance label (60% along the arrow from start)
+    const distanceLabelRadius = 0.6;
+    const distanceLabelX = startX + (materialX - startX) * distanceLabelRadius;
+    const distanceLabelY = startY + (materialY - startY) * distanceLabelRadius;
     
     // Offset the label slightly perpendicular to the arrow for better visibility
     const perpAngle = angle + Math.PI / 2;
@@ -989,7 +1027,6 @@ const generateQueryChart = () => {
   ctx.fillStyle = '#374151';
   ctx.fillText('Distance (KM) & Location', 45, 95);
 };
-
   // Canvas drawing functionality
   const startDrawing = (e) => {
     if (selectedTool === 'pointer') return;
@@ -1357,6 +1394,15 @@ useEffect(() => {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Main Content */}
+       <div className="mb-6 mt-2 p-4 border border-gray-300 rounded bg-white shadow-md">
+            <StepperPage 
+              currentStep={currentStep}
+              onStepClick={(stepId) => {
+                console.log('Step clicked:', stepId);
+                // Handle step navigation if needed
+              }}
+            />
+          </div>
       <div className="p-6">
         {/* Work Name Header */}
         <div className="bg-white rounded-lg shadow-sm p-4 mb-6">
@@ -1682,7 +1728,7 @@ useEffect(() => {
              <div className="p-4 border-b border-gray-200">
     <div className="flex items-center justify-between">
       <div className="flex items-center gap-2">
-        <div className="flex items-center gap-1 bg-gray-100 rounded p-1">
+        {/* <div className="flex items-center gap-1 bg-gray-100 rounded p-1">
           {tools.map((tool) => (
             <button
               key={tool.id}
@@ -1696,7 +1742,7 @@ useEffect(() => {
             </button>
           ))}
         </div>
-        
+         */}
         <div className="flex items-center gap-2 ml-4">
           <button
             onClick={clearCanvas}
@@ -1705,7 +1751,7 @@ useEffect(() => {
           >
             <Trash2 size={16} />
           </button>
-          <button
+          {/* <button
             onClick={() => setShowGrid(!showGrid)}
             className={`p-2 rounded hover:bg-gray-200 ${
               showGrid ? 'bg-blue-500 text-white' : 'text-gray-700'
@@ -1713,7 +1759,7 @@ useEffect(() => {
             title="Toggle Grid"
           >
             <Grid size={16} />
-          </button>
+          </button> */}
         </div>
       </div>
                 
