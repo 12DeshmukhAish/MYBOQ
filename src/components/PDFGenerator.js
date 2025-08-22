@@ -2356,8 +2356,7 @@ const fetchSubworkNamesForPDF = async (subworkIds) => {
     console.error('Error fetching subwork names for PDF:', error);
     return {};
   }
-};
-const generateAbstractPDFBlob = async () => {
+};const generateAbstractPDFBlob = async () => {
   try {
     // Load auxiliary works and GST from localStorage
     const auxiliaryWorks = loadAuxiliaryWorks();
@@ -2463,277 +2462,322 @@ const generateAbstractPDFBlob = async () => {
     // Create Abstract PDF using react-pdf
     const AbstractDocument = () => (
       <Document>
-        <Page size="A4" style={{ padding: 30, fontSize: 10, fontFamily: 'Helvetica' }}>
+        <Page size="A4" style={{ 
+          padding: 30, 
+          fontSize: 10, 
+          fontFamily: 'Helvetica',
+          flexDirection: 'column'  // Ensure proper layout flow
+        }}>
           {/* Header */}
-          <View style={{ textAlign: 'center', marginBottom: 20 }}>
+          <View style={{ 
+            textAlign: 'center', 
+            marginBottom: 20,
+            flexShrink: 0  // Prevent header from shrinking
+          }}>
             <Text style={{ fontSize: 18, fontWeight: 'bold' }}>ABSTRACT </Text>
             {nameOfWork && (
-              <Text style={{ fontSize: 14, marginTop: 10, textTransform: 'uppercase' }}>
+              <Text style={{ 
+                fontSize: 14, 
+                marginTop: 10,
+                textTransform: 'uppercase' 
+              }}>
                 Work: {nameOfWork}
               </Text>
             )}
           </View>
           
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 15 }}>
+          <View style={{ 
+            flexDirection: 'row', 
+            justifyContent: 'space-between', 
+            marginBottom: 15,
+            flexShrink: 0  // Prevent date section from shrinking
+          }}>
             <Text>Date: {new Date().toLocaleDateString('en-IN')}</Text>
           </View>
           
-          {/* Main Table */}
-          <View style={{ border: '1pt solid #000', marginBottom: 20 }}>
-            {/* Table Header */}
-            <View style={{ 
-              flexDirection: 'row', 
-              backgroundColor: '#f5f5f5', 
-              borderBottom: '1pt solid #000' 
-            }}>
-              <Text style={{ 
-                width: '6%', 
-                padding: 4, 
-                textAlign: 'center', 
-                borderRight: '1pt solid #000' 
-              }}>Sr. No.</Text>
-              <Text style={{ 
-                width: '32%', 
-                padding: 4, 
-                textAlign: 'center', 
-                borderRight: '1pt solid #000' 
-              }}>Item of work</Text>
-              <Text style={{ 
-                width: '10%', 
-                padding: 4, 
-                textAlign: 'center', 
-                borderRight: '1pt solid #000' 
-              }}>SSR Item No.</Text>
-              <Text style={{ 
-                width: '9%', 
-                padding: 4, 
-                textAlign: 'center', 
-                borderRight: '1pt solid #000' 
-              }}>Qty</Text>
-              <Text style={{ 
-                width: '11%', 
-                padding: 4, 
-                textAlign: 'center', 
-                borderRight: '1pt solid #000' 
-              }}>Rate</Text>
-              <Text style={{ 
-                width: '7%', 
-                padding: 4, 
-                textAlign: 'center', 
-                borderRight: '1pt solid #000' 
-              }}>Unit</Text>
-              <Text style={{ 
-                width: '25%', 
-                padding: 4, 
-                textAlign: 'center' 
-              }}>Amount</Text>
-            </View>
-            
-            {/* Table Body */}
-            {pdfItems.map((item, index) => {
-              if (item.isSubworkHeader) {
-                // Subwork Header Row
-                return (
-                  <View key={`subwork-${index}`} style={{ 
-                    flexDirection: 'row', 
-                    backgroundColor: '#e5e7eb',
-                    borderBottom: '1pt solid #000' 
-                  }}>
-                    <Text style={{ 
-                      width: '100%', 
-                      padding: 6, 
-                      textAlign: 'left',
-                      fontWeight: 'bold',
-                      fontSize: 11
-                    }}>
-                      SubEstimate: {item.subworkName} 
-                    </Text>
-                  </View>
-                );
-              } else {
-                // Regular Item Row
-                return (
-                  <View key={index} style={{ 
-                    flexDirection: 'row', 
-                    borderBottom: '1pt solid #000' 
-                  }}>
-                    <Text style={{ 
-                      width: '6%', 
-                      padding: 4, 
-                      textAlign: 'center', 
-                      borderRight: '1pt solid #000' 
-                    }}>{item.srNo}</Text>
-                    <Text style={{ 
-                      width: '32%', 
-                      padding: 4, 
-                      borderRight: '1pt solid #000' 
-                    }}>{item.description}</Text>
-                    <Text style={{ 
-                      width: '10%', 
-                      padding: 4, 
-                      textAlign: 'center', 
-                      borderRight: '1pt solid #000' 
-                    }}>{item.itemNo}</Text>
-                    <Text style={{ 
-                      width: '9%', 
-                      padding: 4, 
-                      textAlign: 'right', 
-                      borderRight: '1pt solid #000' 
-                    }}>{parseFloat(item.quantity).toFixed(2)}</Text>
-                    <Text style={{ 
-                      width: '11%', 
-                      padding: 4, 
-                      textAlign: 'right', 
-                      borderRight: '1pt solid #000' 
-                    }}>{parseFloat(item.rate).toFixed(2)}</Text>
-                    <Text style={{ 
-                      width: '7%', 
-                      padding: 4, 
-                      textAlign: 'center', 
-                      borderRight: '1pt solid #000' 
-                    }}>{item.unit}</Text>
-                    <Text style={{ 
-                      width: '25%', 
-                      padding: 4, 
-                      textAlign: 'right' 
-                    }}>{formatCurrency(item.amount)}</Text>
-                  </View>
-                );
-              }
-            })}
-            
-            {/* Table Footer - Totals Section */}
-            <View style={{ 
-              flexDirection: 'row', 
-              backgroundColor: '#f9fafb', 
-              borderBottom: '1pt solid #000' 
-            }}>
-              <Text style={{ 
-                width: '75%', 
-                padding: 4, 
-                textAlign: 'right',
-                fontWeight: 'bold',  
-                borderRight: '1pt solid #000' 
-              }}>Total (A):</Text>
-              <Text style={{ 
-                width: '25%', 
-                padding: 4, 
-                textAlign: 'right',
-                fontWeight: 'bold'
-              }}>{formatCurrency(totals.itemsTotal)}</Text>
-            </View>
-            
-            {/* Auxiliary Works (B) - Only show if there are auxiliary works */}
-            {totals.processedAuxWorks.length > 0 && (
-              <>
-                <View style={{ 
+          {/* Table Header */}
+          <View style={{ 
+            flexDirection: 'row', 
+            backgroundColor: '#f5f5f5', 
+            borderTop: '1pt solid #000',
+            borderLeft: '1pt solid #000',
+            borderRight: '1pt solid #000',
+            borderBottom: '1pt solid #000',
+            flexShrink: 0  // Keep header fixed
+          }}>
+            <Text style={{ 
+              width: '6%', 
+              padding: 4,
+              textAlign: 'center', 
+              borderRight: '1pt solid #000' 
+            }}>Sr. No.</Text>
+            <Text style={{ 
+              width: '32%', 
+              padding: 4,
+              textAlign: 'center', 
+              borderRight: '1pt solid #000' 
+            }}>Item of work</Text>
+            <Text style={{ 
+              width: '10%', 
+              padding: 4,
+              textAlign: 'center', 
+              borderRight: '1pt solid #000' 
+            }}>SSR Item No.</Text>
+            <Text style={{ 
+              width: '9%', 
+              padding: 4,
+              textAlign: 'center', 
+              borderRight: '1pt solid #000' 
+            }}>Qty</Text>
+            <Text style={{ 
+              width: '11%', 
+              padding: 4,
+              textAlign: 'center', 
+              borderRight: '1pt solid #000' 
+            }}>Rate</Text>
+            <Text style={{ 
+              width: '7%', 
+              padding: 4,
+              textAlign: 'center', 
+              borderRight: '1pt solid #000' 
+            }}>Unit</Text>
+            <Text style={{ 
+              width: '25%', 
+              padding: 4,
+              textAlign: 'center' 
+            }}>Amount</Text>
+          </View>
+          
+          {/* Table Body Items */}
+          {pdfItems.map((item, index) => {
+            if (item.isSubworkHeader) {
+              // Subwork Header Row
+              return (
+                <View key={`subwork-${index}`} style={{ 
                   flexDirection: 'row', 
-                  backgroundColor: '#f0f9ff', 
-                  borderBottom: '1pt solid #000' 
+                  backgroundColor: '#e5e7eb',
+                  borderLeft: '1pt solid #000',
+                  borderRight: '1pt solid #000',
+                  borderBottom: '1pt solid #000',
+                  wrap: false
+                }}>
+                  <Text style={{ 
+                    width: '100%', 
+                    padding: 6,
+                    textAlign: 'left',
+                    fontWeight: 'bold',
+                    fontSize: 11
+                  }}>
+                    SubEstimate: {item.subworkName} 
+                  </Text>
+                </View>
+              );
+            } else {
+              // Regular Item Row
+              return (
+                <View key={index} style={{ 
+                  flexDirection: 'row', 
+                  borderLeft: '1pt solid #000',
+                  borderRight: '1pt solid #000',
+                  borderBottom: '1pt solid #000',
+                  wrap: false
+                }}>
+                  <Text style={{ 
+                    width: '6%', 
+                    padding: 4,
+                    textAlign: 'center', 
+                    borderRight: '1pt solid #000' 
+                  }}>{item.srNo}</Text>
+                  <Text style={{ 
+                    width: '32%', 
+                    padding: 4,
+                    borderRight: '1pt solid #000' 
+                  }}>{item.description}</Text>
+                  <Text style={{ 
+                    width: '10%', 
+                    padding: 4,
+                    textAlign: 'center', 
+                    borderRight: '1pt solid #000' 
+                  }}>{item.itemNo}</Text>
+                  <Text style={{ 
+                    width: '9%', 
+                    padding: 4,
+                    textAlign: 'right', 
+                    borderRight: '1pt solid #000' 
+                  }}>{parseFloat(item.quantity).toFixed(2)}</Text>
+                  <Text style={{ 
+                    width: '11%', 
+                    padding: 4,
+                    textAlign: 'right', 
+                    borderRight: '1pt solid #000' 
+                  }}>{parseFloat(item.rate).toFixed(2)}</Text>
+                  <Text style={{ 
+                    width: '7%', 
+                    padding: 4,
+                    textAlign: 'center', 
+                    borderRight: '1pt solid #000' 
+                  }}>{item.unit}</Text>
+                  <Text style={{ 
+                    width: '25%', 
+                    padding: 4,
+                    textAlign: 'right' 
+                  }}>{formatCurrency(item.amount)}</Text>
+                </View>
+              );
+            }
+          })}
+          
+          {/* Table Footer - Totals Section */}
+          <View style={{ 
+            flexDirection: 'row', 
+            backgroundColor: '#f9fafb', 
+            borderLeft: '1pt solid #000',
+            borderRight: '1pt solid #000',
+            borderBottom: '1pt solid #000',
+            flexShrink: 0
+          }}>
+            <Text style={{ 
+              width: '75%', 
+              padding: 4,
+              textAlign: 'right',
+              fontWeight: 'bold',  
+              borderRight: '1pt solid #000' 
+            }}>Total (A):</Text>
+            <Text style={{ 
+              width: '25%', 
+              padding: 4,
+              textAlign: 'right',
+              fontWeight: 'bold'
+            }}>{formatCurrency(totals.itemsTotal)}</Text>
+          </View>
+          
+          {/* Auxiliary Works (B) - Only show if there are auxiliary works */}
+          {totals.processedAuxWorks.length > 0 && (
+            <>
+              <View style={{ 
+                flexDirection: 'row', 
+                backgroundColor: '#f0f9ff', 
+                borderLeft: '1pt solid #000',
+                borderRight: '1pt solid #000',
+                borderBottom: '1pt solid #000',
+                flexShrink: 0 
+              }}>
+                <Text style={{ 
+                  width: '75%', 
+                  padding: 6, 
+                  textAlign: 'right', 
+                  borderRight: '1pt solid #000',
+                  fontWeight: 'bold',
+                  fontSize: 11
+                }}>Auxiliary Works (B)</Text>
+                <Text style={{ 
+                  width: '25%', 
+                  padding: 6, 
+                  textAlign: 'right',
+                  fontWeight: 'bold',
+                  fontSize: 11
+                }}></Text>
+              </View>
+              
+              {/* Auxiliary Works Items */}
+              {totals.processedAuxWorks.map((aux, index) => (
+                <View key={index} style={{ 
+                  flexDirection: 'row', 
+                  backgroundColor: '#f9fafb', 
+                  borderLeft: '1pt solid #000',
+                  borderRight: '1pt solid #000',
+                  borderBottom: '1pt solid #000',
+                  flexShrink: 0 
                 }}>
                   <Text style={{ 
                     width: '75%', 
-                    padding: 6, 
+                    padding: 4,
                     textAlign: 'right', 
-                    borderRight: '1pt solid #000',
-                    fontWeight: 'bold',
-                    fontSize: 11
-                  }}>Auxiliary Works (B)</Text>
+                    borderRight: '1pt solid #000' 
+                  }}>
+                    {aux.description}{aux.isPercentage ? ` (${formatPercentage(aux.percentage)}%)` : ' (Fixed Amount)'}:
+                  </Text>
                   <Text style={{ 
                     width: '25%', 
-                    padding: 6, 
-                    textAlign: 'right',
-                    fontWeight: 'bold',
-                    fontSize: 11
-                  }}></Text>
+                    padding: 4,
+                    textAlign: 'right' 
+                  }}>{formatCurrency(aux.amount)}</Text>
                 </View>
-                
-                {/* Auxiliary Works Items */}
-                {totals.processedAuxWorks.map((aux, index) => (
-                  <View key={index} style={{ 
-                    flexDirection: 'row', 
-                    backgroundColor: '#f9fafb', 
-                    borderBottom: '1pt solid #000' 
-                  }}>
-                    <Text style={{ 
-                      width: '75%', 
-                      padding: 4, 
-                      textAlign: 'right', 
-                      borderRight: '1pt solid #000' 
-                    }}>
-                      {aux.description}{aux.isPercentage ? ` (${formatPercentage(aux.percentage)}%)` : ' (Fixed Amount)'}:
-                    </Text>
-                    <Text style={{ 
-                      width: '25%', 
-                      padding: 4, 
-                      textAlign: 'right' 
-                    }}>{formatCurrency(aux.amount)}</Text>
-                  </View>
-                ))}
-              </>
-            )}
-            
-            {/* Subtotal */}
-            <View style={{ 
-              flexDirection: 'row', 
-              backgroundColor: '#f9fafb', 
-              borderBottom: '1pt solid #000' 
-            }}>
-              <Text style={{ 
-                width: '75%', 
-                padding: 4, 
-                textAlign: 'right',
-                fontWeight: 'bold',  
-                borderRight: '1pt solid #000' 
-              }}>Total(A+B):</Text>
-              <Text style={{ 
-                width: '25%', 
-                padding: 4, 
-                textAlign: 'right',
-                fontWeight: 'bold'
-              }}>{formatCurrency(totals.subtotal)}</Text>
-            </View>
-            
-            {/* GST */}
-            <View style={{ 
-              flexDirection: 'row', 
-              backgroundColor: '#f9fafb', 
-              borderBottom: '1pt solid #000' 
-            }}>
-              <Text style={{ 
-                width: '75%', 
-                padding: 4, 
-                textAlign: 'right', 
-                borderRight: '1pt solid #000' 
-              }}>GST ({gstPercentage}%):</Text>
-              <Text style={{ 
-                width: '25%', 
-                padding: 4, 
-                textAlign: 'right' 
-              }}>{formatCurrency(totals.gstAmount)}</Text>
-            </View>
-            
-            {/* Grand Total */}
-            <View style={{ 
-              flexDirection: 'row', 
-              backgroundColor: '#e5e7eb' 
-            }}>
-              <Text style={{ 
-                width: '75%', 
-                padding: 6, 
-                textAlign: 'right', 
-                borderRight: '1pt solid #000', 
-                fontWeight: 'bold', 
-                fontSize: 12 
-              }}>Grand Total:</Text>
-              <Text style={{ 
-                width: '25%', 
-                padding: 6, 
-                textAlign: 'right', 
-                fontWeight: 'bold', 
-                fontSize: 12
-              }}>{formatCurrency(totals.grandTotal)}</Text>
-            </View>
+              ))}
+            </>
+          )}
+          
+          {/* Subtotal */}
+          <View style={{ 
+            flexDirection: 'row', 
+            backgroundColor: '#f9fafb', 
+            borderLeft: '1pt solid #000',
+            borderRight: '1pt solid #000',
+            borderBottom: '1pt solid #000',
+            flexShrink: 0 
+          }}>
+            <Text style={{ 
+              width: '75%', 
+              padding: 4,
+              textAlign: 'right',
+              fontWeight: 'bold',  
+              borderRight: '1pt solid #000' 
+            }}>Total(A+B):</Text>
+            <Text style={{ 
+              width: '25%', 
+              padding: 4,
+              textAlign: 'right',
+              fontWeight: 'bold'
+            }}>{formatCurrency(totals.subtotal)}</Text>
+          </View>
+          
+          {/* GST */}
+          <View style={{ 
+            flexDirection: 'row', 
+            backgroundColor: '#f9fafb', 
+            borderLeft: '1pt solid #000',
+            borderRight: '1pt solid #000',
+            borderBottom: '1pt solid #000',
+            flexShrink: 0 
+          }}>
+            <Text style={{ 
+              width: '75%', 
+              padding: 4,
+              textAlign: 'right', 
+              borderRight: '1pt solid #000' 
+            }}>GST ({gstPercentage}%):</Text>
+            <Text style={{ 
+              width: '25%', 
+              padding: 4,
+              textAlign: 'right' 
+            }}>{formatCurrency(totals.gstAmount)}</Text>
+          </View>
+          
+          {/* Grand Total */}
+          <View style={{ 
+            flexDirection: 'row', 
+            backgroundColor: '#e5e7eb',
+            borderLeft: '1pt solid #000',
+            borderRight: '1pt solid #000',
+            borderBottom: '1pt solid #000',
+            flexShrink: 0,
+            marginBottom: 20
+          }}>
+            <Text style={{ 
+              width: '75%', 
+              padding: 6, 
+              textAlign: 'right', 
+              borderRight: '1pt solid #000', 
+              fontWeight: 'bold', 
+              fontSize: 12 
+            }}>Grand Total:</Text>
+            <Text style={{ 
+              width: '25%', 
+              padding: 6, 
+              textAlign: 'right', 
+              fontWeight: 'bold', 
+              fontSize: 12
+            }}>{formatCurrency(totals.grandTotal)}</Text>
           </View>
           
           {/* Signature section - Moved outside of table and positioned at bottom */}
@@ -2784,16 +2828,13 @@ const generateAbstractPDFBlob = async () => {
               }}>Checked By</Text>
               {signatures.checkedBy && (
                 <Text style={{ 
-                  fontSize: 9,
+                  fontSize: 8,
                   textAlign: 'center',
-                  marginTop: 3
+                  marginTop: 2
                 }}>{signatures.checkedBy}</Text>
               )}
             </View>
           </View>
-
-          {/* Page Number - Fixed at bottom center */}
-         
         </Page>
       </Document>
     );
