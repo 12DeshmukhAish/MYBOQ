@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, Plus, Edit, Trash2, MapPin, Calculator, AlertCircle, ChevronLeft, ChevronRight, X, Save, Square, Circle, Type, Minus, MousePointer, Move, RotateCcw, RotateCw, Grid, Eye, Loader, Navigation, Check } from 'lucide-react';
+import { Search, Plus, Edit, Trash2, MapPin, Calculator, AlertCircle, ChevronLeft, ChevronRight, X, Save, Square, Circle, Type, Minus, MousePointer, Move, RotateCcw, RotateCw, Grid, Eye, Loader,  Check } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import StepperPage from './Stepper';
+import { Download, Navigation } from 'lucide-react';
 const LeadChargesManagement = () => {
   const canvasRef = useRef(null);
   const [isDrawing, setIsDrawing] = useState(false);
@@ -10,7 +11,8 @@ const LeadChargesManagement = () => {
   const [drawings, setDrawings] = useState([]);
   const [zoom, setZoom] = useState(100);
   const [showGrid, setShowGrid] = useState(false);
-  
+const [showSignatureModal, setShowSignatureModal] = useState(false);
+const [signatures, setSignatures] = useState({ preparedBy: '', checkedBy: '' });
   // Lead data state
   const [leadData, setLeadData] = useState([]);
   const [materials, setMaterials] = useState([]);
@@ -30,16 +32,20 @@ const [savingRows, setSavingRows] = useState(new Set());
   const [locationMappings, setLocationMappings] = useState(new Map());
 const [editingRowId, setEditingRowId] = useState(null);
 const [updatingRows, setUpdatingRows] = useState(new Set());
-
+const [pan, setPan] = useState({ x: 0, y: 0 });
+const [isDragging, setIsDragging] = useState(false);
+const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+const [showAllMaterials, setShowAllMaterials] = useState(false);
+const [doubleClickTimer, setDoubleClickTimer] = useState(null);
   const jwtToken = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
   const currentStep = 3;
   const tools = [
-    { id: 'pointer', icon: MousePointer, label: 'Select' },
-    { id: 'pen', icon: Edit, label: 'Pen' },
-    { id: 'line', icon: Minus, label: 'Line' },
-    { id: 'rectangle', icon: Square, label: 'Rectangle' },
-    { id: 'circle', icon: Circle, label: 'Circle' },
-    { id: 'text', icon: Type, label: 'Text' },
+    // { id: 'pointer', icon: MousePointer, label: 'Select' },
+    // { id: 'pen', icon: Edit, label: 'Pen' },
+    // { id: 'line', icon: Minus, label: 'Line' },
+    // { id: 'rectangle', icon: Square, label: 'Rectangle' },
+    // { id: 'circle', icon: Circle, label: 'Circle' },
+    // { id: 'text', icon: Type, label: 'Text' },
     { id: 'move', icon: Move, label: 'Move' }
   ];
 
@@ -65,6 +71,42 @@ const loadWorkOrderDetails = () => {
     setReviseId(parseInt(storedReviseId));
   }
 };
+const loadSignatures = () => {
+  try {
+    const storedSignatures = localStorage.getItem('pdfSignatures');
+    if (storedSignatures) {
+      const parsedSignatures = JSON.parse(storedSignatures);
+      setSignatures(parsedSignatures);
+    }
+  } catch (error) {
+    console.error('Error loading signatures:', error);
+  }
+};
+
+const saveSignatures = (newSignatures) => {
+  try {
+    localStorage.setItem('pdfSignatures', JSON.stringify(newSignatures));
+    setSignatures(newSignatures);
+    addNotification('Signatures saved successfully', 'success');
+  } catch (error) {
+    console.error('Error saving signatures:', error);
+    addNotification('Failed to save signatures', 'error');
+  }
+};
+
+const handleSignatureSubmit = (e) => {
+  e.preventDefault();
+  const formData = new FormData(e.target);
+  const newSignatures = {
+    preparedBy: formData.get('preparedBy').trim(),
+    checkedBy: formData.get('checkedBy').trim()
+  };
+  saveSignatures(newSignatures);
+  setShowSignatureModal(false);
+};
+useEffect(() => {
+  loadSignatures();
+}, []);
 const fetchMaterialsForDropdown = async () => {
   if (!jwtToken) {
     console.warn('No JWT token available');
@@ -160,100 +202,107 @@ const fetchMaterialsForDropdown = async () => {
 
   // Get materials from consumption data
   const getMaterialsFromConsumption = async () => {
-    if (!jwtToken) {
-      console.warn('No JWT token available');
+  if (!jwtToken) {
+    console.warn('No JWT token available');
+    return [];
+  }
+
+  try {
+    console.log('Loading materials from consumptionMaterialsCache...');
+    
+    const storedConsumptionMaterials = localStorage.getItem("consumptionMaterialsCache");
+    if (!storedConsumptionMaterials) {
+      console.log('No consumption materials cache found');
       return [];
     }
 
-    try {
-      console.log('Loading materials from consumptionMaterialsCache...');
-      
-      const storedConsumptionMaterials = localStorage.getItem("consumptionMaterialsCache");
-      if (!storedConsumptionMaterials) {
-        console.log('No consumption materials cache found');
-        return [];
-      }
+    const consumptionMaterialsCache = JSON.parse(storedConsumptionMaterials);
+    console.log(`Found consumption materials cache with ${Object.keys(consumptionMaterialsCache).length} items`);
 
-      const consumptionMaterialsCache = JSON.parse(storedConsumptionMaterials);
-      console.log(`Found consumption materials cache with ${Object.keys(consumptionMaterialsCache).length} items`);
+    const materialsWithDetails = [];
+    const materialsMap = new Map(); // To track unique materials by ID
+    const materialNamesSet = new Set(); // To track unique material names
 
-      const materialsWithDetails = [];
-      const materialsMap = new Map();
-
-      for (const [itemNo, itemData] of Object.entries(consumptionMaterialsCache)) {
-        try {
-          if (itemData.consumptionMaterials && Array.isArray(itemData.consumptionMaterials)) {
-            console.log(`Processing ${itemData.consumptionMaterials.length} consumption materials for item ${itemNo}`);
-            
-            for (const consumption of itemData.consumptionMaterials) {
-              try {
-                if (consumption.fkMaterialId && consumption.fkMaterialId > 0) {
+    for (const [itemNo, itemData] of Object.entries(consumptionMaterialsCache)) {
+      try {
+        if (itemData.consumptionMaterials && Array.isArray(itemData.consumptionMaterials)) {
+          console.log(`Processing ${itemData.consumptionMaterials.length} consumption materials for item ${itemNo}`);
+          
+          for (const consumption of itemData.consumptionMaterials) {
+            try {
+              if (consumption.fkMaterialId && consumption.fkMaterialId > 0) {
+                
+                // Check if material already exists by ID or name
+                if (!materialsMap.has(consumption.fkMaterialId) && 
+                    !materialNamesSet.has(consumption.materialName)) {
                   
-                  if (!materialsMap.has(consumption.fkMaterialId)) {
-                    const materialDetails = await getMaterialById(consumption.fkMaterialId);
+                  const materialDetails = await getMaterialById(consumption.fkMaterialId);
+                  
+                  let ssrRate = 0;
+                  if (consumption.fkDetailedItemId) {
+                    ssrRate = await getSSRRateByDetailedItemId(consumption.fkDetailedItemId);
+                  }
+                  
+                  if (materialDetails) {
+                    const materialInfo = {
+                      id: consumption.fkMaterialId,
+                      name: materialDetails.materialName || consumption.materialName,
+                      unit: consumption.materialUnit || materialDetails.unit || 'Unit',
+                      leadFactor: materialDetails.leadFactor || 0,
+                      leadType: materialDetails.leadType || 'MACHINE', // Default to MACHINE if empty
+                      royalty: materialDetails.royalty || '',
+                      constant: consumption.constant || 0,
+                      consumptionMaterialId: consumption.consumptionMaterialId,
+                      fkDetailedItemId: consumption.fkDetailedItemId || null,
+                      ssrRate: ssrRate || 0,
+                      sourceItemNo: itemNo
+                    };
                     
-                    let ssrRate = 0;
-                    if (consumption.fkDetailedItemId) {
-                      ssrRate = await getSSRRateByDetailedItemId(consumption.fkDetailedItemId);
-                    }
+                    materialsMap.set(consumption.fkMaterialId, materialInfo);
+                    materialNamesSet.add(materialInfo.name);
+                    materialsWithDetails.push(materialInfo);
+                  } else {
+                    const fallbackMaterialInfo = {
+                      id: consumption.fkMaterialId,
+                      name: consumption.materialName || `Material ${consumption.fkMaterialId}`,
+                      unit: consumption.materialUnit || 'Unit',
+                      leadFactor: 0,
+                      leadType: 'MACHINE', // Default to MACHINE
+                      royalty: '',
+                      constant: consumption.constant || 0,
+                      consumptionMaterialId: consumption.consumptionMaterialId,
+                      fkDetailedItemId: consumption.fkDetailedItemId || null,
+                      ssrRate: ssrRate || 0,
+                      sourceItemNo: itemNo
+                    };
                     
-                    if (materialDetails) {
-                      const materialInfo = {
-                        id: consumption.fkMaterialId,
-                        name: materialDetails.materialName || consumption.materialName,
-                        unit: consumption.materialUnit || materialDetails.unit || 'Unit',
-                        leadFactor: materialDetails.leadFactor || 0,
-                        leadType: materialDetails.leadType || '',
-                        royalty: materialDetails.royalty || '',
-                        constant: consumption.constant || 0,
-                        consumptionMaterialId: consumption.consumptionMaterialId,
-                        fkDetailedItemId: consumption.fkDetailedItemId || null,
-                        ssrRate: ssrRate || 0,
-                        sourceItemNo: itemNo
-                      };
-                      
-                      materialsMap.set(consumption.fkMaterialId, materialInfo);
-                      materialsWithDetails.push(materialInfo);
-                    } else {
-                      const fallbackMaterialInfo = {
-                        id: consumption.fkMaterialId,
-                        name: consumption.materialName || `Material ${consumption.fkMaterialId}`,
-                        unit: consumption.materialUnit || 'Unit',
-                        leadFactor: 0,
-                        leadType: '',
-                        royalty: '',
-                        constant: consumption.constant || 0,
-                        consumptionMaterialId: consumption.consumptionMaterialId,
-                        fkDetailedItemId: consumption.fkDetailedItemId || null,
-                        ssrRate: ssrRate || 0,
-                        sourceItemNo: itemNo
-                      };
-                      
-                      materialsMap.set(consumption.fkMaterialId, fallbackMaterialInfo);
-                      materialsWithDetails.push(fallbackMaterialInfo);
-                    }
+                    materialsMap.set(consumption.fkMaterialId, fallbackMaterialInfo);
+                    materialNamesSet.add(fallbackMaterialInfo.name);
+                    materialsWithDetails.push(fallbackMaterialInfo);
                   }
                 }
-              } catch (error) {
-                console.warn(`Error processing consumption material ${consumption.consumptionMaterialId} for item ${itemNo}:`, error);
               }
+            } catch (error) {
+              console.warn(`Error processing consumption material ${consumption.consumptionMaterialId} for item ${itemNo}:`, error);
             }
-          } else {
-            console.warn(`Item ${itemNo} does not have valid consumptionMaterials array`);
           }
-        } catch (error) {
-          console.warn(`Error processing item ${itemNo}:`, error);
+        } else {
+          console.warn(`Item ${itemNo} does not have valid consumptionMaterials array`);
         }
+      } catch (error) {
+        console.warn(`Error processing item ${itemNo}:`, error);
       }
-
-      console.log(`Successfully processed ${materialsWithDetails.length} unique materials from consumption cache`);
-      return materialsWithDetails;
-
-    } catch (error) {
-      console.error('Error getting materials from consumption cache:', error);
-      return [];
     }
-  };
+
+    console.log(`Successfully processed ${materialsWithDetails.length} unique materials from consumption cache`);
+    return materialsWithDetails;
+
+  } catch (error) {
+    console.error('Error getting materials from consumption cache:', error);
+    return [];
+  }
+};
+
 
   const getSSRRateByDetailedItemId = async (detailedItemId) => {
     if (!jwtToken || !detailedItemId) {
@@ -281,6 +330,441 @@ const fetchMaterialsForDropdown = async () => {
       return null;
     }
   };
+  const downloadLeadPDF = async () => {
+  try {
+    // Import React PDF components
+    const { Document, Page, Text, View, StyleSheet, Font, pdf, Image } = await import('@react-pdf/renderer');
+    
+    // Register fonts for PDF
+    Font.register({
+      family: 'Helvetica',
+      src: 'https://fonts.gstatic.com/s/helvetica/v1/helvetica-regular.woff2',
+    });
+
+    // Configuration constants for A4 portrait
+    const ROWS_PER_PAGE = 25;
+    const FONT_SIZE = 10;
+    const HEADER_FONT_SIZE = 12;
+    const TITLE_FONT_SIZE = 16;
+
+    // Get signatures from localStorage - fetch actual names
+    const getSignatures = () => {
+      try {
+        const preparedBySignature = localStorage.getItem('preparedBySignature');
+        const checkedBySignature = localStorage.getItem('checkedBySignature');
+        
+        return {
+          preparedBy: preparedBySignature || '',
+          checkedBy: checkedBySignature || ''
+        };
+      } catch (error) {
+        console.error('Error loading signatures:', error);
+        return { preparedBy: '', checkedBy: '' };
+      }
+    };
+
+    const signatures = getSignatures();
+
+    // PDF Styles with improved column widths and alignment
+    const styles = StyleSheet.create({
+      page: {
+        fontFamily: 'Helvetica',
+        fontSize: FONT_SIZE,
+        padding: 30,
+        backgroundColor: '#FFFFFF',
+        lineHeight: 1.2,
+      },
+      header: {
+        textAlign: 'center',
+        marginBottom: 25,
+      },
+      title: {
+        fontSize: TITLE_FONT_SIZE,
+        fontWeight: 'bold',
+        marginBottom: 8,
+        textTransform: 'uppercase',
+        lineHeight: 1.3,
+      },
+      subtitle: {
+        fontSize: HEADER_FONT_SIZE + 2,
+        fontWeight: 'bold',
+        marginBottom: 15,
+        lineHeight: 1.3,
+      },
+      continuationNote: {
+        fontSize: FONT_SIZE - 1,
+        color: '#666',
+        textAlign: 'center',
+        marginTop: 5,
+        marginBottom: 10,
+      },
+      table: {
+        display: 'table',
+        width: '100%',
+        borderWidth: 1,
+        borderColor: '#000',
+        borderStyle: 'solid',
+        marginBottom: 20,
+      },
+      tableRow: {
+        flexDirection: 'row',
+        borderBottomWidth: 1,
+        borderBottomColor: '#000',
+        borderBottomStyle: 'solid',
+        minHeight: 25,
+      },
+      tableHeader: {
+        backgroundColor: '#f0f0f0',
+        fontWeight: 'bold',
+        minHeight: 35,
+      },
+      tableCell: {
+        padding: 4,
+        borderRightWidth: 1,
+        borderRightColor: '#000',
+        borderRightStyle: 'solid',
+        textAlign: 'center',
+        fontSize: FONT_SIZE - 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        minHeight: 25,
+      },
+      tableCellLeft: {
+        padding: 4,
+        borderRightWidth: 1,
+        borderRightColor: '#000',
+        borderRightStyle: 'solid',
+        textAlign: 'left',
+        fontSize: FONT_SIZE - 1,
+        alignItems: 'flex-start',
+        justifyContent: 'center',
+        minHeight: 25,
+      },
+      // Improved column widths for better fit
+      srNoCell: { width: '8%' },
+      materialCell: { width: '26%' },
+      typeCell: { width: '12%' },
+      locationCell: { width: '20%' },
+      leadKmCell: { width: '10%' },
+      leadChargesCell: { width: '12%' },
+      
+      headerCell: {
+        fontSize: FONT_SIZE,
+        fontWeight: 'bold',
+        padding: 6,
+        lineHeight: 1.1,
+      },
+      materialNameText: {
+        fontSize: FONT_SIZE - 1,
+        fontWeight: 'bold',
+        textTransform: 'uppercase',
+        lineHeight: 1.2,
+      },
+      quantityText: {
+        fontSize: FONT_SIZE - 1,
+        textAlign: 'center',
+      },
+      signaturesSection: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'flex-end',
+        marginTop: 40,
+        paddingTop: 20,
+      },
+      signature: {
+        width: '40%',
+        textAlign: 'center',
+        alignItems: 'center',
+      },
+      signatureLine: {
+        borderBottomWidth: 1,
+        borderBottomColor: '#000',
+        borderBottomStyle: 'solid',
+        height: 50,
+        width: '100%',
+        marginBottom: 10,
+      },
+      signatureLabel: {
+        fontSize: FONT_SIZE + 2,
+        fontWeight: 'bold',
+        marginBottom: 5,
+        textAlign: 'center',
+      },
+      signatureName: {
+        fontSize: FONT_SIZE,
+        textAlign: 'center',
+        marginTop: 3,
+        fontWeight: 'normal',
+      },
+      pageNumber: {
+        position: 'absolute',
+        bottom: 15,
+        right: 30,
+        fontSize: FONT_SIZE - 2,
+        color: '#666',
+      },
+      emptyMessage: {
+        width: '100%',
+        textAlign: 'center',
+        padding: 30,
+        fontSize: FONT_SIZE + 2,
+        color: '#666',
+        fontStyle: 'italic',
+      },
+      chartPage: {
+        fontFamily: 'Helvetica',
+        fontSize: FONT_SIZE,
+        padding: 30,
+        backgroundColor: '#FFFFFF',
+        lineHeight: 1.2,
+        alignItems: 'center',
+      },
+      chartContainer: {
+        width: '100%',
+        alignItems: 'center',
+        marginTop: 20,
+      },
+    });
+
+    // Filter data to only include rows with required data
+    const validLeadData = leadData.filter(item => 
+      item.materialName && 
+      item.source && 
+      item.leadInKm > 0
+    );
+
+    // Add sequential serial numbers
+    const leadDataWithSequentialSrNo = validLeadData.map((item, index) => ({
+      ...item,
+      sequentialSrNo: index + 1
+    }));
+
+    // Split data into pages
+    const splitDataIntoPages = (data) => {
+      const pages = [];
+      for (let i = 0; i < data.length; i += ROWS_PER_PAGE) {
+        pages.push(data.slice(i, i + ROWS_PER_PAGE));
+      }
+      return pages.length > 0 ? pages : [[]];
+    };
+
+    const leadPages = splitDataIntoPages(leadDataWithSequentialSrNo);
+    const totalPages = Math.max(leadPages.length, 1);
+    const totalPagesWithChart = totalPages + 1; // Include chart page
+
+    // Lead Chart PDF Component
+    const LeadChartPDF = () => {
+      // Render table pages
+      const renderTablePage = (pageIndex) => {
+        const currentLeadData = leadPages[pageIndex] || [];
+        const isLastPage = pageIndex === totalPages - 1;
+        
+        return (
+          <Page key={`table-${pageIndex}`} size="A4" orientation="portrait" style={styles.page}>
+            {/* Header */}
+            <View style={styles.header}>
+              <Text style={styles.title}>
+                NAME OF WORK- {workName ? workName.toUpperCase() : 'CONSTRUCTION WORK'}
+              </Text>
+              <Text style={styles.subtitle}>
+                LEAD CHART
+              </Text>
+              {totalPages > 1 && (
+                <Text style={styles.continuationNote}>
+                  Page {pageIndex + 1} of {totalPagesWithChart}
+                  {pageIndex > 0 && ' (Continued)'}
+                </Text>
+              )}
+            </View>
+
+            {/* Table */}
+            <View style={styles.table}>
+              {/* Table Header - Updated with better text wrapping */}
+              <View style={[styles.tableRow, styles.tableHeader]}>
+                <View style={[styles.tableCell, styles.headerCell, styles.srNoCell]}>
+                  <Text>SR.</Text>
+                  <Text>NO.</Text>
+                </View>
+                <View style={[styles.tableCell, styles.headerCell, styles.materialCell]}>
+                  <Text>MATERIAL</Text>
+                </View>
+                <View style={[styles.tableCell, styles.headerCell, styles.typeCell]}>
+                  <Text>TYPE OF</Text>
+                  <Text>MATERIAL</Text>
+                </View>
+                <View style={[styles.tableCell, styles.headerCell, styles.locationCell]}>
+                  <Text>LOCATION OF</Text>
+                  <Text>QUARRY</Text>
+                </View>
+                <View style={[styles.tableCell, styles.headerCell, styles.leadKmCell]}>
+                  <Text>LEAD</Text>
+                  <Text>IN KM.</Text>
+                </View>
+                <View style={[styles.tableCell, styles.headerCell, styles.leadChargesCell, { borderRightWidth: 0 }]}>
+                  <Text>LEAD</Text>
+                  <Text>CHARGES</Text>
+                </View>
+              </View>
+
+              {/* Table Body */}
+              {currentLeadData.length > 0 ? (
+                currentLeadData.map((item) => (
+                  <View key={`lead-${item.id}`} style={styles.tableRow}>
+                    <View style={[styles.tableCell, styles.srNoCell]}>
+                      <Text>{item.sequentialSrNo}</Text>
+                    </View>
+                    <View style={[styles.tableCellLeft, styles.materialCell]}>
+                      <Text style={styles.materialNameText}>
+                        {item.materialName ? item.materialName.toUpperCase() : 'UNKNOWN MATERIAL'}
+                      </Text>
+                    </View>
+                    <View style={[styles.tableCell, styles.typeCell]}>
+                      <Text>{item.leadType || 'MACHINE'}</Text>
+                    </View>
+                    <View style={[styles.tableCellLeft, styles.locationCell]}>
+                      <Text>{item.source || '-'}</Text>
+                    </View>
+                    <View style={[styles.tableCell, styles.leadKmCell]}>
+                      <Text>{item.leadInKm ? item.leadInKm.toFixed(2) : '0.00'}</Text>
+                    </View>
+                    <View style={[styles.tableCell, styles.leadChargesCell, { borderRightWidth: 0 }]}>
+                      <Text>{item.leadCharges ? item.leadCharges.toFixed(2) : '0.00'}</Text>
+                    </View>
+                  </View>
+                ))
+              ) : (
+                <View style={styles.tableRow}>
+                  <View style={[styles.tableCell, styles.emptyMessage, { borderRightWidth: 0 }]}>
+                    <Text>
+                      No lead data found. Please ensure materials have source and lead distance configured.
+                    </Text>
+                  </View>
+                </View>
+              )}
+            </View>
+
+            {/* Signatures Section - Only on last page - Updated to show actual names */}
+            {isLastPage && (
+              <View style={styles.signaturesSection}>
+                <View style={styles.signature}>
+                  <View style={styles.signatureLine} />
+                  <Text style={styles.signatureLabel}>Prepared By</Text>
+                  <Text style={styles.signatureName}>
+                    {signatures.preparedBy || 'N/A'}
+                  </Text>
+                </View>
+                <View style={styles.signature}>
+                  <View style={styles.signatureLine} />
+                  <Text style={styles.signatureLabel}>Checked By</Text>
+                  <Text style={styles.signatureName}>
+                    {signatures.checkedBy || 'N/A'}
+                  </Text>
+                </View>
+              </View>
+            )}
+
+            {/* Page Number - Right bottom corner */}
+            <Text style={styles.pageNumber}>
+              Page {pageIndex + 1} of {totalPagesWithChart}
+            </Text>
+          </Page>
+        );
+      };
+
+      // Render query chart page
+      const renderQueryChartPage = () => {
+        // Convert canvas to base64 image
+        let chartImageData = null;
+        if (canvasRef.current) {
+          try {
+            chartImageData = canvasRef.current.toDataURL('image/png', 1.0);
+          } catch (error) {
+            console.error('Error converting canvas to image:', error);
+          }
+        }
+
+        return (
+          <Page key="query-chart" size="A4" orientation="portrait" style={styles.chartPage}>
+            {/* Header */}
+            <View style={styles.header}>
+              <Text style={styles.title}>
+                NAME OF WORK- {workName ? workName.toUpperCase() : 'CONSTRUCTION WORK'}
+              </Text>
+              <Text style={styles.subtitle}>
+                MATERIAL SOURCE QUERY CHART
+              </Text>
+            </View>
+
+            {/* Chart Container */}
+            <View style={styles.chartContainer}>
+              {chartImageData ? (
+                <Image
+                  src={chartImageData}
+                  style={{
+                    width: '100%',
+                    maxWidth: 500,
+                    height: 'auto',
+                    maxHeight: 400,
+                    objectFit: 'contain',
+                  }}
+                />
+              ) : (
+                <View style={{
+                  width: '100%',
+                  height: 400,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  border: '1px solid #ccc',
+                  backgroundColor: '#f9f9f9'
+                }}>
+                  <Text style={{ fontSize: 12, color: '#666', textAlign: 'center' }}>
+                    Query Chart not available
+                    {'\n'}
+                    Please ensure the chart is generated before downloading PDF
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            {/* Page Number - Right bottom corner */}
+            <Text style={styles.pageNumber}>
+              Page {totalPagesWithChart} of {totalPagesWithChart}
+            </Text>
+          </Page>
+        );
+      };
+
+      return (
+        <Document>
+          {/* Table pages */}
+          {Array.from({ length: totalPages }, (_, pageIndex) => renderTablePage(pageIndex))}
+          {/* Query chart page */}
+          {renderQueryChartPage()}
+        </Document>
+      );
+    };
+
+    // Generate PDF
+    const doc = <LeadChartPDF />;
+    const pdfBlob = await pdf(doc).toBlob();
+    
+    // Create download link
+    const url = URL.createObjectURL(pdfBlob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Lead_Chart_${new Date().toISOString().split('T')[0]}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    addNotification('PDF downloaded successfully', 'success');
+    
+  } catch (error) {
+    console.error('Error generating PDF:', error);
+    addNotification('Error generating PDF. Please install @react-pdf/renderer package.', 'error');
+  }
+};
   const fetchSavedLeadData = async () => {
   if (!jwtToken || !workOrderId || !reviseId) {
     console.warn('Missing JWT token, workOrderId, or reviseId');
@@ -325,15 +809,14 @@ const saveLeadData = async (leadItem) => {
     }
 
     const payload = {
-      // Don't include id - let backend assign it, but include srNo
       srNo: parseInt(leadItem.srNo) || 0,
       materialName: String(leadItem.materialName).trim(),
       location: String(leadItem.source).trim(),
       leadInKm: parseFloat(leadItem.leadInKm) || 0,
       leadCharges: parseFloat(leadItem.leadCharges) || 0,
-      ssrRate: parseFloat(leadItem.ssrRate) || 0,
-      currentRate: parseFloat(leadItem.currentRate) || 0,
-      diffInRate: parseFloat(leadItem.diffInRate) || 0,
+      ssrRate: 0, // Always 0
+      currentRate: 0, // Always 0
+      diffInRate: 0, // Always 0
       unit: String(leadItem.rateUnit || 'Per Cu.M.'),
       remark: leadItem.remarks ? String(leadItem.remarks).trim() : null,
       fkWorkorderId: workOrderId || 0,
@@ -388,6 +871,7 @@ const saveLeadData = async (leadItem) => {
     };
   }
 };
+
 // Delete lead data from API
 const deleteLeadData = async (leadId) => {
   if (!jwtToken || !leadId) {
@@ -424,7 +908,6 @@ const updateLeadData = async (leadItem) => {
   }
 
   try {
-    // Validate required fields
     if (!leadItem.materialName || !leadItem.source || !leadItem.leadInKm) {
       return { success: false, error: 'Missing required fields: Material Name, Source, and Lead in KM are required' };
     }
@@ -436,16 +919,14 @@ const updateLeadData = async (leadItem) => {
       location: String(leadItem.source).trim(),
       leadInKm: parseFloat(leadItem.leadInKm) || 0,
       leadCharges: parseFloat(leadItem.leadCharges) || 0,
-      ssrRate: parseFloat(leadItem.ssrRate) || 0,
-      currentRate: parseFloat(leadItem.currentRate) || 0,
-      diffInRate: parseFloat(leadItem.diffInRate) || 0,
+      ssrRate: 0, // Always 0
+      currentRate: 0, // Always 0
+      diffInRate: 0, // Always 0
       unit: String(leadItem.rateUnit || 'Per Cu.M.'),
       remark: leadItem.remarks ? String(leadItem.remarks).trim() : null,
       fkWorkorderId: workOrderId || 0,
       fkReviseId: reviseId || 0
     };
-
-    console.log('Updating lead data payload:', payload);
 
     const response = await fetch(`${API_BASE_URL}/api/txn-leads/${leadItem.apiId}`, {
       method: 'PUT',
@@ -457,41 +938,16 @@ const updateLeadData = async (leadItem) => {
       body: JSON.stringify(payload)
     });
 
-    const responseText = await response.text();
-    console.log('Update response:', response.status, responseText);
-
     if (response.ok) {
-      let responseData = null;
-      try {
-        responseData = responseText ? JSON.parse(responseText) : {};
-      } catch (parseError) {
-        console.log('Response is not JSON, treating as success');
-      }
-      
-      return { 
-        success: true, 
-        data: responseData
-      };
+      return { success: true };
     } else {
-      let errorMessage = 'Failed to update lead data';
-      try {
-        const errorData = JSON.parse(responseText);
-        errorMessage = errorData.message || errorData.error || errorMessage;
-      } catch {
-        errorMessage = `Server error: ${response.status}`;
-      }
-      
-      console.error('Failed to update lead data:', response.status, errorMessage);
-      return { success: false, error: errorMessage };
+      return { success: false, error: 'Failed to update lead data' };
     }
   } catch (error) {
-    console.error('Error updating lead data:', error);
-    return { 
-      success: false, 
-      error: error.message.includes('fetch') ? 'Network connection error. Please check your internet connection.' : error.message 
-    };
+    return { success: false, error: error.message };
   }
 };
+
 
 // Enable edit mode for a saved row
 const enableEditMode = (id) => {
@@ -610,7 +1066,7 @@ const saveIndividualRow = async (id) => {
   };
 
   // Load data
- const loadData = async () => {
+  const loadData = async () => {
   setLoading(true);
   setError(null);
 
@@ -620,7 +1076,6 @@ const saveIndividualRow = async (id) => {
     loadWorkName();
     loadWorkOrderDetails();
     
-    // Wait for workOrderId and reviseId to be loaded
     const storedWorkOrderId = localStorage.getItem('workOrderId') || 
                        localStorage.getItem('workorderId') || 
                        localStorage.getItem('workOrderID') || 
@@ -631,13 +1086,11 @@ const saveIndividualRow = async (id) => {
     const workOrderIdValue = storedWorkOrderId ? parseInt(storedWorkOrderId) : null;
     const reviseIdValue = storedReviseId ? parseInt(storedReviseId) : null;
     
-    // Fetch saved lead data from API
     let savedLeadData = [];
     if (workOrderIdValue && reviseIdValue) {
       setWorkOrderId(workOrderIdValue);
       setReviseId(reviseIdValue);
       
-      // Fetch saved data using the workOrderId and reviseId
       const response = await fetch(
         `${API_BASE_URL}/api/txn-leads/${workOrderIdValue}/${reviseIdValue}`,
         {
@@ -657,7 +1110,6 @@ const saveIndividualRow = async (id) => {
     const materialsFromConsumption = await getMaterialsFromConsumption();
     setMaterials(materialsFromConsumption);
 
-    // Create a map of saved data by material name for quick lookup
     const savedDataMap = new Map();
     savedLeadData.forEach(savedItem => {
       savedDataMap.set(savedItem.materialName, savedItem);
@@ -666,7 +1118,7 @@ const saveIndividualRow = async (id) => {
     let leadEntries = [];
     let nextId = 1;
 
-    // First, add all saved records
+    // Add saved records first
     savedLeadData.forEach((savedItem, index) => {
       const matchingMaterial = materialsFromConsumption.find(mat => 
         mat.name === savedItem.materialName
@@ -685,9 +1137,9 @@ const saveIndividualRow = async (id) => {
         leadCost: savedItem.leadCharges && matchingMaterial?.leadFactor 
           ? savedItem.leadCharges / matchingMaterial.leadFactor 
           : 0,
-        ssrRate: savedItem.ssrRate || (matchingMaterial?.ssrRate || 0),
-        currentRate: savedItem.currentRate || 0,
-        diffInRate: savedItem.diffInRate || 0,
+        ssrRate: 0, // Always 0
+        currentRate: 0, // Always 0
+        diffInRate: 0, // Always 0
         rateUnit: savedItem.unit || (matchingMaterial?.unit || 'Per Cu.M.'),
         remarks: savedItem.remark || '',
         royalty: matchingMaterial?.royalty || '',
@@ -695,11 +1147,11 @@ const saveIndividualRow = async (id) => {
         fkDetailedItemId: matchingMaterial?.fkDetailedItemId || null,
         isNewRow: false,
         isSaved: true,
-        apiId: savedItem.id // Store the API ID for future updates
+        apiId: savedItem.id
       });
     });
 
-    // Then, add materials from consumption that are not already saved
+    // Add all materials from consumption cache directly (no toggle needed)
     materialsFromConsumption.forEach((material, index) => {
       if (!savedDataMap.has(material.name)) {
         leadEntries.push({
@@ -713,9 +1165,9 @@ const saveIndividualRow = async (id) => {
           leadInKm: 0,
           leadCharges: 0,
           leadCost: 0,
-          ssrRate: material.ssrRate || 0,
-          currentRate: 0,
-          diffInRate: material.ssrRate || 0,
+          ssrRate: 0, // Always 0
+          currentRate: 0, // Always 0
+          diffInRate: 0, // Always 0
           rateUnit: material.unit || 'Per Cu.M.',
           remarks: '',
           royalty: material.royalty,
@@ -729,7 +1181,7 @@ const saveIndividualRow = async (id) => {
 
     setLeadData(leadEntries);
     createLocationMappings(leadEntries);
-    console.log(`Created ${leadEntries.length} lead entries (${savedLeadData.length} from API, ${leadEntries.length - savedLeadData.length} from consumption cache)`);
+    console.log(`Created ${leadEntries.length} lead entries`);
 
   } catch (error) {
     console.error('Error loading data:', error);
@@ -738,7 +1190,54 @@ const saveIndividualRow = async (id) => {
     setLoading(false);
   }
 };
-
+const handleCellClick = (id, field) => {
+  const item = leadData.find(row => row.id === id);
+  if (!item || !item.isSaved) return;
+  
+  if (doubleClickTimer) {
+    clearTimeout(doubleClickTimer);
+    setDoubleClickTimer(null);
+    // Double click detected
+    enableEditMode(id);
+    setEditingCell({ id, field });
+  } else {
+    // First click
+    setDoubleClickTimer(setTimeout(() => {
+      setDoubleClickTimer(null);
+      // Single click action (if needed)
+    }, 300));
+  }
+};
+const renderEditableCellWithDoubleClick = (item, field, value, type = 'text') => {
+  const isEditing = editingCell?.id === item.id && editingCell?.field === field;
+  const isInEditMode = editingRowId === item.id;
+  
+  const isReadOnly = ((field === 'materialName' && !item.isNewRow) || 
+                      field === 'leadCost') && 
+                     !isInEditMode;
+  
+  const isFieldReadOnly = item.isSaved && !isInEditMode && !item.isNewRow;
+  
+  if (isEditing && !isReadOnly && !isFieldReadOnly) {
+    return renderEditableCell(item, field, value, type);
+  }
+  
+  // For saved rows, show as clickable
+  if (item.isSaved && !isInEditMode && !isReadOnly) {
+    return (
+      <input
+        type="text"
+        value={value || ''}
+        readOnly
+        onClick={() => handleCellClick(item.id, field)}
+        className="w-full px-2 py-1 border border-gray-300 rounded bg-gray-50 cursor-pointer text-sm hover:bg-gray-100"
+        title="Double-click to edit"
+      />
+    );
+  }
+  
+  return renderEditableCell(item, field, value, type);
+};
   // Calculate lead charges when distance changes
   const calculateLeadCharges = async (materialId, distance, leadType) => {
     if (!distance || distance <= 0 || !leadType) {
@@ -758,8 +1257,9 @@ const saveIndividualRow = async (id) => {
   };
 
   // Add new row
-  const addNewRow = async () => {
-  // Fetch materials for dropdown when adding new row
+ 
+
+const addNewRow = async () => {
   const dropdownMaterials = await fetchMaterialsForDropdown();
   setAvailableMaterials(dropdownMaterials);
 
@@ -782,7 +1282,7 @@ const saveIndividualRow = async (id) => {
     royalty: '',
     constant: 0,
     fkDetailedItemId: null,
-    isNewRow: true // Flag to identify new rows
+    isNewRow: true
   };
   
   setLeadData(prev => [...prev, newRow]);
@@ -820,98 +1320,84 @@ const generateQueryChart = () => {
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Set canvas size
   canvas.width = 1000;
   canvas.height = 600;
 
-  // Center point (project site) - Rectangle instead of circle
   const centerX = canvas.width / 2;
   const centerY = canvas.height / 2;
-  const rectWidth = 140;  // Increased width to accommodate text
-  const rectHeight = 40;  // Increased height to accommodate two lines of text
+  const rectWidth = 140;
+  const rectHeight = 40;
 
-  // Draw center rectangle (project site)
-  ctx.fillStyle = '#ef4444';
+  // Draw center rectangle with different color (blue instead of red)
+  ctx.fillStyle = '#2563eb'; // Blue color
   ctx.fillRect(centerX - rectWidth/2, centerY - rectHeight/2, rectWidth, rectHeight);
-  ctx.strokeStyle = '#dc2626';
+  ctx.strokeStyle = '#1d4ed8';
   ctx.lineWidth = 2;
   ctx.strokeRect(centerX - rectWidth/2, centerY - rectHeight/2, rectWidth, rectHeight);
 
-  // Label for center - INSIDE the rectangle
-  ctx.fillStyle = '#ffffff';  // White text for better visibility on red background
-  ctx.font = 'bold 12px Arial';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 14px Arial'; // Improved font
   ctx.textAlign = 'center';
-  ctx.fillText('PROJECT SITE', centerX, centerY - 8);  // Upper line
-  ctx.font = '10px Arial';
-  ctx.fillText(workName || 'Main Site', centerX, centerY + 8);  // Lower line
+  ctx.fillText('PROJECT SITE', centerX, centerY - 8);
+  ctx.font = '12px Arial';
+  ctx.fillText(workName || 'Main Site', centerX, centerY + 8);
 
-  // Draw materials in star pattern
+  // Group materials by location and distance
+  const locationGroups = new Map();
   const materialsWithLocation = leadData.filter(item => item.source && item.materialName);
   
-  materialsWithLocation.forEach((material, index) => {
-    let angle;
-    
-    // Star pattern: alternating between 0°, 180°, 90°, 270°, 45°, 225°, 135°, 315°
-    const starAngles = [0, 180, 90, 270, 45, 225, 135, 315]; // in degrees
-    
-    if (index < starAngles.length) {
-      // Convert to radians and adjust for proper direction
-      angle = (starAngles[index] * Math.PI) / 180;
-    } else {
-      // For additional materials beyond 8, distribute evenly
-      const remainingIndex = index - starAngles.length;
-      const remainingCount = materialsWithLocation.length - starAngles.length;
-      angle = (remainingIndex * (2 * Math.PI)) / remainingCount;
+  materialsWithLocation.forEach(material => {
+    const key = `${material.source}-${material.leadInKm}`;
+    if (!locationGroups.has(key)) {
+      locationGroups.set(key, []);
     }
+    locationGroups.get(key).push(material);
+  });
+
+  const groupedData = Array.from(locationGroups.values());
+  
+  groupedData.forEach((group, index) => {
+    // Start from north (90 degrees) and go clockwise
+    const baseAngle = Math.PI / 2; // 90 degrees (north)
+    const angle = baseAngle - (index * (2 * Math.PI)) / groupedData.length; // Clockwise rotation
     
-    const distance = parseFloat(material.leadInKm) || 0;
+    const distance = parseFloat(group[0].leadInKm) || 0;
     const maxDistance = Math.max(...leadData.map(item => parseFloat(item.leadInKm) || 0));
     
-    // Calculate position based on distance and angle
-    const baseRadius = 120; // Minimum radius
-    const maxRadius = 250; // Maximum radius
+    const baseRadius = 120;
+    const maxRadius = 250;
     const radius = baseRadius + (distance / Math.max(maxDistance, 1)) * (maxRadius - baseRadius);
     
-    // Calculate material position
     const materialX = centerX + Math.cos(angle) * radius;
-    const materialY = centerY - Math.sin(angle) * radius; // Subtract for proper direction
+    const materialY = centerY - Math.sin(angle) * radius;
 
-    // Calculate arrow start point from rectangle border
+    // Calculate arrow start point
+    let startX, startY;
     const rectHalfWidth = rectWidth / 2;
     const rectHalfHeight = rectHeight / 2;
     
-    // Find intersection point on rectangle border
-    let startX, startY;
-    
-    // Calculate which side of rectangle the arrow should start from
     const absAngleCos = Math.abs(Math.cos(angle));
     const absAngleSin = Math.abs(Math.sin(angle));
     
     if (absAngleCos * rectHalfHeight > absAngleSin * rectHalfWidth) {
-      // Arrow hits left or right side
       if (Math.cos(angle) > 0) {
-        // Right side
         startX = centerX + rectHalfWidth;
         startY = centerY - Math.tan(angle) * rectHalfWidth;
       } else {
-        // Left side
         startX = centerX - rectHalfWidth;
         startY = centerY + Math.tan(angle) * rectHalfWidth;
       }
     } else {
-      // Arrow hits top or bottom side
       if (Math.sin(angle) > 0) {
-        // Top side
         startX = centerX + rectHalfHeight / Math.tan(angle);
         startY = centerY - rectHalfHeight;
       } else {
-        // Bottom side
         startX = centerX - rectHalfHeight / Math.tan(angle);
         startY = centerY + rectHalfHeight;
       }
     }
 
-    // Draw arrow from rectangle border to material location
+    // Draw arrow
     ctx.strokeStyle = '#3b82f6';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -919,18 +1405,16 @@ const generateQueryChart = () => {
     ctx.lineTo(materialX, materialY);
     ctx.stroke();
 
-    // Draw proper arrowhead
+    // Draw arrowhead
     const arrowLength = 12;
     const arrowAngle = Math.PI / 6;
     ctx.beginPath();
     ctx.moveTo(materialX, materialY);
-    // First arrowhead line
     ctx.lineTo(
       materialX - arrowLength * Math.cos(angle - arrowAngle),
       materialY + arrowLength * Math.sin(angle - arrowAngle)
     );
     ctx.moveTo(materialX, materialY);
-    // Second arrowhead line
     ctx.lineTo(
       materialX - arrowLength * Math.cos(angle + arrowAngle),
       materialY + arrowLength * Math.sin(angle + arrowAngle)
@@ -943,17 +1427,15 @@ const generateQueryChart = () => {
     ctx.arc(materialX, materialY, 6, 0, 2 * Math.PI);
     ctx.fill();
 
-    // Distance label - positioned above the arrow (upper side)
+    // Distance label
     ctx.fillStyle = '#1f2937';
     ctx.font = 'bold 12px Arial';
     ctx.textAlign = 'center';
     
-    // Calculate position for distance label (60% along the arrow from start)
     const distanceLabelRadius = 0.6;
     const distanceLabelX = startX + (materialX - startX) * distanceLabelRadius;
     const distanceLabelY = startY + (materialY - startY) * distanceLabelRadius;
     
-    // Offset the label slightly perpendicular to the arrow for better visibility
     const perpAngle = angle + Math.PI / 2;
     const offsetDistance = 15;
     const finalDistanceLabelX = distanceLabelX + Math.cos(perpAngle) * offsetDistance;
@@ -961,55 +1443,52 @@ const generateQueryChart = () => {
     
     ctx.fillText(`${distance.toFixed(1)} KM`, finalDistanceLabelX, finalDistanceLabelY);
 
-    // Material name and source location - positioned at the end point
-    ctx.font = 'bold 11px Arial';
+    // Location name and materials
+    ctx.font = 'bold 16px Arial'; // Larger font for location
     ctx.fillStyle = '#059669';
     
-    // Calculate label position relative to material point
     const labelOffset = 25;
     let labelX = materialX;
     let labelY = materialY;
     
-    // Adjust label position based on angle to avoid overlapping with point
-    if (Math.cos(angle) > 0) { // Right side
+    if (Math.cos(angle) > 0) {
       labelX += labelOffset;
       ctx.textAlign = 'left';
-    } else { // Left side
+    } else {
       labelX -= labelOffset;
       ctx.textAlign = 'right';
     }
     
-    if (Math.sin(angle) > 0) { // Upper side
+    if (Math.sin(angle) > 0) {
       labelY -= labelOffset;
-    } else { // Lower side
+    } else {
       labelY += labelOffset;
     }
     
-    // Material name
-    const displayName = material.materialName.length > 15 
-      ? material.materialName.substring(0, 15) + '...'
-      : material.materialName;
+    // Location name (bigger font)
+    ctx.fillText(group[0].source, labelX, labelY);
     
-    ctx.fillText(displayName, labelX, labelY);
-    
-    // Source location below material name
-    ctx.font = '10px Arial';
+    // Materials (comma-separated, smaller font)
+    ctx.font = '12px Arial';
     ctx.fillStyle = '#6b7280';
-    ctx.fillText(material.source, labelX, labelY + 12);
+    const materialNames = group.map(m => 
+      m.materialName.length > 15 ? m.materialName.substring(0, 15) + '...' : m.materialName
+    ).join(', ');
+    ctx.fillText(materialNames, labelX, labelY + 16);
   });
 
   // Updated Legend
   ctx.fillStyle = '#1f2937';
-  ctx.font = 'bold 12px Arial';
+  ctx.font = 'bold 14px Arial'; // Better font
   ctx.textAlign = 'left';
   ctx.fillText('Legend:', 20, 30);
   
-  ctx.font = '11px Arial';
+  ctx.font = '12px Arial'; // Better font
   
   // Project site rectangle
-  ctx.fillStyle = '#ef4444';
+  ctx.fillStyle = '#2563eb';
   ctx.fillRect(25, 45, 12, 8);
-  ctx.strokeStyle = '#dc2626';
+  ctx.strokeStyle = '#1d4ed8';
   ctx.lineWidth = 1;
   ctx.strokeRect(25, 45, 12, 8);
   ctx.fillStyle = '#374151';
@@ -1023,9 +1502,55 @@ const generateQueryChart = () => {
   ctx.fillStyle = '#374151';
   ctx.fillText('Material Source', 45, 75);
 
-  // Distance and location info
   ctx.fillStyle = '#374151';
   ctx.fillText('Distance (KM) & Location', 45, 95);
+};
+const handleKeyDown = (e) => {
+  if (e.key === 'Escape') {
+    const lastRow = leadData[leadData.length - 1];
+    if (lastRow && !lastRow.materialName && !lastRow.source && !lastRow.leadInKm) {
+      deleteRow(lastRow.id);
+    }
+  }
+};
+useEffect(() => {
+  document.addEventListener('keydown', handleKeyDown);
+  return () => {
+    document.removeEventListener('keydown', handleKeyDown);
+  };
+}, [leadData]);
+// Canvas mouse handlers for pan functionality
+const handleCanvasMouseDown = (e) => {
+  if (selectedTool === 'move') {
+    setIsDragging(true);
+    setDragStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
+  } else {
+    startDrawing(e);
+  }
+};
+
+const handleCanvasMouseMove = (e) => {
+  if (selectedTool === 'move' && isDragging) {
+    setPan({
+      x: e.clientX - dragStart.x,
+      y: e.clientY - dragStart.y
+    });
+  } else {
+    draw(e);
+  }
+};
+
+const handleCanvasMouseUp = () => {
+  setIsDragging(false);
+  stopDrawing();
+};
+
+// Double-click handler for table rows
+const handleRowDoubleClick = (id) => {
+  const item = leadData.find(row => row.id === id);
+  if (item && item.isSaved) {
+    enableEditMode(id);
+  }
 };
   // Canvas drawing functionality
   const startDrawing = (e) => {
@@ -1128,24 +1653,30 @@ const generateQueryChart = () => {
   }, 4000);
 };
 
- const handleCellEdit = async (id, field, value) => {
+
+const handleCellEdit = async (id, field, value) => {
   const updatedData = [];
+  let shouldAutoSave = false;
   
   for (const item of leadData) {
     if (item.id === id) {
       const updatedItem = { ...item, [field]: value };
       
-      // Calculate lead cost using formula: leadCharges / leadFactor
+      // Auto-calculate lead cost and charges
       if (field === 'leadInKm' && value > 0 && item.leadType) {
         try {
           const leadCharges = await calculateLeadCharges(item.materialId, parseFloat(value), item.leadType);
           updatedItem.leadCharges = leadCharges;
           
-          // Calculate lead cost: leadCharges / leadFactor
           if (item.leadFactor && item.leadFactor > 0) {
             updatedItem.leadCost = leadCharges / item.leadFactor;
           } else {
             updatedItem.leadCost = 0;
+          }
+          
+          // Immediate auto-save when lead cost is calculated and all required fields are present
+          if (updatedItem.leadCost > 0 && updatedItem.materialName && updatedItem.source) {
+            shouldAutoSave = true;
           }
         } catch (error) {
           console.error('Error calculating lead charges:', error);
@@ -1154,25 +1685,17 @@ const generateQueryChart = () => {
         }
       }
       
-      // Modified rate calculation logic
-      if (field === 'currentRate') {
-        const currentRateValue = parseFloat(value) || 0;
-        const ssrRateValue = parseFloat(item.ssrRate) || 0;
-        
-        // Always calculate difference = SSR Rate - Current Rate
-        updatedItem.diffInRate = ssrRateValue - currentRateValue;
+      // Auto-save when source is entered and other required fields are present
+      if (field === 'source' && value.trim() && updatedItem.materialName && updatedItem.leadInKm > 0) {
+        shouldAutoSave = true;
       }
       
-      if (field === 'ssrRate') {
-        const ssrRateValue = parseFloat(value) || 0;
-        const currentRateValue = parseFloat(item.currentRate) || 0;
-        
-        // Always calculate difference = SSR Rate - Current Rate
-        updatedItem.diffInRate = ssrRateValue - currentRateValue;
-      }
+      // Remove SSR rate logic - keep all rates as 0
+      updatedItem.ssrRate = 0;
+      updatedItem.currentRate = 0;
+      updatedItem.diffInRate = 0;
       
       if (field === 'materialName' && item.isNewRow) {
-        // Only allow editing material name for new rows
         const existingMaterial = leadData.find(existing => 
           existing.id !== id && existing.materialName === value
         );
@@ -1186,35 +1709,28 @@ const generateQueryChart = () => {
         if (selectedMaterial) {
           updatedItem.materialId = selectedMaterial.id;
           updatedItem.leadFactor = selectedMaterial.leadFactor;
-          updatedItem.leadType = selectedMaterial.leadType;
+          updatedItem.leadType = selectedMaterial.leadType || 'MACHINE';
           updatedItem.rateUnit = selectedMaterial.unit;
           updatedItem.royalty = selectedMaterial.royalty;
-          updatedItem.ssrRate = selectedMaterial.ssrRate || 0;
-          
-          // Set current rate to 0 initially and difference rate to SSR rate
-          updatedItem.currentRate = 0;
-          updatedItem.diffInRate = selectedMaterial.ssrRate || 0;
           
           if (item.leadInKm > 0) {
             try {
-              const leadCharges = await calculateLeadCharges(selectedMaterial.id, item.leadInKm, selectedMaterial.leadType);
+              const leadCharges = await calculateLeadCharges(selectedMaterial.id, item.leadInKm, selectedMaterial.leadType || 'MACHINE');
               updatedItem.leadCharges = leadCharges;
               
               if (selectedMaterial.leadFactor && selectedMaterial.leadFactor > 0) {
                 updatedItem.leadCost = leadCharges / selectedMaterial.leadFactor;
-              } else {
-                updatedItem.leadCost = 0;
+                if (updatedItem.source) {
+                  shouldAutoSave = true;
+                }
               }
             } catch (error) {
               console.error('Error calculating lead charges:', error);
-              updatedItem.leadCharges = 0;
-              updatedItem.leadCost = 0;
             }
           }
         }
       }
       
-      // Mark as unsaved if it was previously saved (unless it's in edit mode)
       if (updatedItem.isSaved && editingRowId !== id) {
         updatedItem.isSaved = false;
       }
@@ -1229,12 +1745,32 @@ const generateQueryChart = () => {
   createLocationMappings(updatedData);
   setEditingCell(null);
   
-  // Auto-update query chart when source or lead distance changes
+  // Immediate auto-save with shorter delay
+  if (shouldAutoSave) {
+    const itemToSave = updatedData.find(item => item.id === id);
+    if (itemToSave && !itemToSave.isSaved) {
+      // Shorter timeout for immediate saving
+      setTimeout(async () => {
+        const result = await saveLeadData(itemToSave);
+        if (result.success) {
+          setLeadData(prev => prev.map(row => 
+            row.id === id ? { ...row, isSaved: true, apiId: result.apiId } : row
+          ));
+          addNotification('Lead data auto-saved successfully', 'success');
+          
+          // Regenerate chart after auto-save
+          setTimeout(() => generateQueryChart(), 100);
+        } else {
+          addNotification('Auto-save failed: ' + (result.error || 'Unknown error'), 'error');
+        }
+      }, 100); // Reduced from 500ms to 100ms for immediate response
+    }
+  }
+  
   if (field === 'source' || field === 'leadInKm') {
-    setTimeout(() => generateQueryChart(), 300);
+    setTimeout(() => generateQueryChart(), 200);
   }
 };
-
   const handleSelectChange = (id, field, value) => {
     setTimeout(() => {
       handleCellEdit(id, field, value);
@@ -1257,8 +1793,7 @@ const renderEditableCell = (item, field, value, type = 'text') => {
   
   // Check if field should be editable
   const isReadOnly = ((field === 'materialName' && !item.isNewRow) || 
-                      field === 'leadCost' || 
-                      field === 'diffInRate') && 
+                      field === 'leadCost') && 
                      !isInEditMode;
   
   // For saved rows not in edit mode, make all fields read-only except for new rows
@@ -1287,8 +1822,7 @@ const renderEditableCell = (item, field, value, type = 'text') => {
         <input
           type={type}
           step={type === 'number' ? '0.01' : undefined}
-          defaultValue={field === 'currentRate' && value === 0 ? '' : value}
-          placeholder={field === 'currentRate' ? 'Enter rate' : ''}
+          defaultValue={value}
           autoFocus
           onBlur={(e) => handleCellEdit(item.id, field, e.target.value)}
           onKeyDown={(e) => {
@@ -1299,9 +1833,7 @@ const renderEditableCell = (item, field, value, type = 'text') => {
               setEditingCell(null);
             }
           }}
-          className={`w-full px-2 py-1 border border-blue-500 rounded focus:outline-none text-sm ${
-            field === 'ssrRate' || field === 'currentRate' ? 'text-right' : ''
-          }`}
+          className="w-full px-2 py-1 border border-blue-500 rounded focus:outline-none text-sm"
         />
       );
     }
@@ -1322,38 +1854,34 @@ const renderEditableCell = (item, field, value, type = 'text') => {
         readOnly
         className={`w-full px-2 py-1 border border-gray-300 rounded cursor-not-allowed text-sm ${bgClass} ${
           field === 'leadCost' ? 'font-semibold text-green-700' : 'text-gray-600'
-        } ${field === 'diffInRate' ? 'text-right' : ''}`}
+        }`}
         title={value || ''}
       />
     );
   }
   
-  // For currentRate field, show empty input when value is 0
-  const displayValue = field === 'currentRate' && value === 0 ? '' : (value || '');
-  const placeholder = field === 'currentRate' && value === 0 ? 'Enter rate' : '';
-  
   return (
     <input
       type={type}
       step={type === 'number' ? '0.01' : undefined}
-      value={displayValue}
-      placeholder={placeholder}
+      value={value || ''}
       onChange={(e) => handleCellEdit(item.id, field, e.target.value)}
       onFocus={() => setEditingCell({ id: item.id, field })}
-      className={`w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:border-blue-500 bg-white text-sm ${
-        field === 'ssrRate' || field === 'currentRate' ? 'text-right' : ''
-      }`}
+      className="w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:border-blue-500 bg-white text-sm"
       title={value || ''}
     />
   );
 };
-
   // Update query chart when lead data changes
 useEffect(() => {
   if (canvasRef.current && leadData.length > 0) {
-    setTimeout(() => generateQueryChart(), 100);
+    const timeoutId = setTimeout(() => {
+      generateQueryChart();
+    }, 100);
+    
+    return () => clearTimeout(timeoutId);
   }
-}, [leadData, locationMappings]);
+}, [leadData, locationMappings, pan, zoom]);
 
   // Load data on component mount
   useEffect(() => {
@@ -1423,12 +1951,12 @@ useEffect(() => {
           className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
       </div>
-      <button
-        onClick={addNewRow}
-        className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center gap-2"
+    <button
+        onClick={downloadLeadPDF}
+        className="bg-orange-600 hover:bg-orange-700 text-white px-4 py-2 rounded-lg flex items-center gap-2"
       >
-        <Plus size={16} />
-        Add New Material
+        <Download size={16} />
+        Download PDF
       </button>
     </div>
   </div>
@@ -1436,393 +1964,399 @@ useEffect(() => {
        
 
         {/* Lead Charges Table */}
-        <div className="bg-white rounded-lg shadow-sm overflow-hidden mb-6">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-          <thead className="bg-gray-50">
-  <tr>
-    <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-16">
-      Sr No.
-    </th>
-    <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-52">
-      Name of Material
-    </th>
-    <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-28">
-      Lead Type
-    </th>
-    <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-36">
-      Source of Material
-    </th>
-    <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-24">
-      Lead KM
-    </th>
-    <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-28">
-      Lead Cost
-    </th>
-    <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-28">
-      SSR Rate
-    </th>
-    <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-28">
-      Current Rate
-    </th>
-    <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-28">
-      Diff in Rates
-    </th>
-    <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-24">
-      Unit
-    </th>
-    <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-32">
-      Remarks
-    </th>
-    <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider w-24">
-     
-    </th>
-  </tr>
-</thead>
-<tbody className="bg-white divide-y divide-gray-200">
-  {currentData.map((item) => (
-    <tr key={item.id} className={`hover:bg-gray-50 ${item.isSaved ? 'bg-green-50' : ''}`}>
-      <td className="px-3 py-3 text-sm text-gray-900 border-r w-16">
-        {item.srNo}
-      </td>
-      <td className="px-3 py-3 text-sm font-medium text-gray-900 border-r w-52">
-        {item.isNewRow ? (
-          renderEditableCell(item, 'materialName', item.materialName)
-        ) : (
-          <div className="truncate" title={item.materialName || "Material from cache - not editable"}>
-            <input
-              type="text"
-              value={item.materialName || ''}
-              readOnly
-              className="w-full px-2 py-1 border border-gray-300 rounded bg-gray-100 cursor-not-allowed text-gray-700 text-sm truncate"
-            />
-          </div>
-        )}
-      </td>
-      <td className="px-3 py-3 text-sm text-gray-600 border-r w-28">
-        <div className="truncate" title={item.leadType || "Auto-filled"}>
-          <input
-            type="text"
-            value={item.leadType || ''}
-            readOnly
-            className="w-full px-2 py-1 border border-gray-300 rounded bg-gray-100 cursor-not-allowed text-sm truncate"
-            placeholder="Auto"
-          />
-        </div>
-      </td>
-      <td className="px-3 py-3 text-sm text-gray-900 border-r w-36">
-        {renderEditableCell(item, 'source', item.source)}
-      </td>
-      <td className="px-3 py-3 text-sm text-gray-900 border-r w-24">
-        {renderEditableCell(item, 'leadInKm', item.leadInKm, 'number')}
-      </td>
-      <td className="px-3 py-3 text-sm text-gray-900 border-r font-medium w-28">
-        <input
-          type="text"
-          value={item.leadCost ? `₹${item.leadCost.toFixed(1)}` : '₹0'}
-          readOnly
-          className="w-full px-2 py-1 border border-gray-300 rounded bg-green-50 cursor-not-allowed font-semibold text-green-700 text-sm"
-          title="Lead Cost = Lead Charges ÷ Lead Factor"
-        />
-      </td>
-      <td className="px-3 py-3 text-sm text-gray-900 border-r w-28">
-        <input
-          type="number"
-          value={item.ssrRate || ''}
-          onChange={(e) => handleCellEdit(item.id, 'ssrRate', e.target.value)}
-          onFocus={() => setEditingCell({ id: item.id, field: 'ssrRate' })}
-          className="w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:border-blue-500 bg-white text-right text-sm"
-          placeholder="SSR"
-          step="0.01"
-        />
-      </td>
-      <td className="px-3 py-3 text-sm text-gray-900 border-r w-28">
-        <input
-          type="number"
-          value={item.currentRate || 0}
-          onChange={(e) => handleCellEdit(item.id, 'currentRate', e.target.value)}
-          onFocus={() => setEditingCell({ id: item.id, field: 'currentRate' })}
-          className="w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:border-blue-500 bg-white text-right text-sm"
-          placeholder="0"
-          step="0.01"
-        />
-      </td>
-      <td className="px-3 py-3 text-sm text-gray-900 border-r w-28">
-        <input
-          type="text"
-          value={item.diffInRate || (item.ssrRate || 0)}
-          readOnly
-          className="w-full px-2 py-1 border border-gray-300 rounded bg-gray-100 cursor-not-allowed text-right text-sm"
-          title="Difference = SSR Rate - Current Rate"
-        />
-      </td>
-      <td className="px-3 py-3 text-sm text-gray-900 border-r w-24">
-        {renderEditableCell(item, 'rateUnit', item.rateUnit)}
-      </td>
-      <td className="px-3 py-3 text-sm text-gray-900 border-r w-32">
-        {renderEditableCell(item, 'remarks', item.remarks)}
-      </td>
-      <td className="px-3 py-3 text-sm text-gray-900 w-24">
-  <div className="flex items-center gap-1">
-    {/* Save Icon - only show if not saved and has required data */}
-    {(!item.isSaved && item.materialName && item.source && item.leadInKm > 0) && (
-      <button
-        onClick={() => saveIndividualRow(item.id)}
-        disabled={savingRows.has(item.id)}
-        className={`p-1 rounded ${
-          savingRows.has(item.id) 
-            ? 'text-gray-400 cursor-not-allowed' 
-            : 'text-blue-600 hover:text-blue-800 hover:bg-blue-100'
-        }`}
-        title="Save row to database"
-      >
-        {savingRows.has(item.id) ? (
-          <Loader className="animate-spin" size={14} />
-        ) : (
-          <Save size={14} />
-        )}
-      </button>
-    )}
-    
-    {/* Edit Icon - show for saved rows when not in edit mode */}
-    {(item.isSaved && item.apiId && editingRowId !== item.id) && (
-      <button
-        onClick={() => enableEditMode(item.id)}
-        className="text-orange-600 hover:text-orange-800 hover:bg-orange-100 p-1 rounded"
-        title="Edit saved row"
-      >
-        <Edit size={14} />
-      </button>
-    )}
-    
-    {/* Update Icon - show when in edit mode */}
-    {(editingRowId === item.id) && (
-      <button
-        onClick={() => saveUpdatedRow(item.id)}
-        disabled={updatingRows.has(item.id)}
-        className={`p-1 rounded ${
-          updatingRows.has(item.id) 
-            ? 'text-gray-400 cursor-not-allowed' 
-            : 'text-green-600 hover:text-green-800 hover:bg-green-100'
-        }`}
-        title="Save changes"
-      >
-        {updatingRows.has(item.id) ? (
-          <Loader className="animate-spin" size={14} />
-        ) : (
-          <Check size={14} />
-        )}
-      </button>
-    )}
-    
-    {/* Cancel Edit Icon - show when in edit mode */}
-    {(editingRowId === item.id) && (
-      <button
-        onClick={() => cancelEdit(item.id)}
-        className="text-gray-600 hover:text-gray-800 hover:bg-gray-100 p-1 rounded"
-        title="Cancel edit"
-      >
-        <X size={14} />
-      </button>
-    )}
-    
-    {/* Saved Indicator */}
-    {(item.isSaved && editingRowId !== item.id) && (
-      <div className="p-1 text-green-600" title="Saved to database">
-        <Check size={14} />
-      </div>
-    )}
-    
-    {/* Delete Icon */}
-    <button
-      onClick={() => deleteRow(item.id)}
-      className="text-red-600 hover:text-red-800 hover:bg-red-100 p-1 rounded"
-      title="Delete row"
-    >
-      <Trash2 size={14} />
-    </button>
+       <div className="bg-white rounded-lg shadow-sm overflow-hidden mb-6">
+  <div className="overflow-x-auto">
+    <table className="w-full">
+      <thead className="bg-gray-50">
+        <tr>
+          <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-16">
+            Sr No.
+          </th>
+          <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-52">
+            Name of Material
+          </th>
+          <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-28">
+            Lead Type
+          </th>
+          <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-36">
+            Source of Material
+          </th>
+          <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-24">
+            Lead KM
+          </th>
+          <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-28">
+            Lead Cost
+          </th>
+          <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-28">
+            SSR Rate
+          </th>
+          <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-28">
+            Current Rate
+          </th>
+          <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-28">
+            Diff in Rates
+          </th>
+          <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-24">
+            Unit
+          </th>
+          <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider border-r w-32">
+            Remarks
+          </th>
+          <th className="px-3 py-3 text-left text-sm font-medium text-gray-500 uppercase tracking-wider w-24">
+            Actions
+          </th>
+        </tr>
+      </thead>
+      <tbody className="bg-white divide-y divide-gray-200">
+        {currentData.map((item) => (
+          <tr 
+            key={item.id} 
+            className={`hover:bg-gray-50 ${item.isSaved ? 'bg-green-50' : ''} cursor-pointer`}
+            onDoubleClick={() => handleRowDoubleClick(item.id)}
+            title="Double-click to edit saved rows"
+          >
+            <td className="px-3 py-3 text-sm text-gray-900 border-r w-16">
+              {item.srNo}
+            </td>
+            <td className="px-3 py-3 text-sm font-medium text-gray-900 border-r w-52">
+              {item.isNewRow ? (
+                renderEditableCell(item, 'materialName', item.materialName)
+              ) : (
+                <div className="truncate" title={item.materialName || "Material from cache - not editable"}>
+                  <input
+                    type="text"
+                    value={item.materialName || ''}
+                    readOnly
+                    className="w-full px-2 py-1 border border-gray-300 rounded bg-gray-100 cursor-not-allowed text-gray-700 text-sm truncate"
+                  />
+                </div>
+              )}
+            </td>
+           <td className="px-3 py-3 text-sm text-gray-600 border-r w-28">
+  <div className="truncate" title={item.leadType || "Auto-filled from material data"}>
+    <input
+      type="text"
+      value={item.leadType || ' '}
+      readOnly
+      className="w-full px-2 py-1 border border-gray-300 rounded bg-gray-100 cursor-not-allowed text-sm truncate"
+      placeholder="MACHINE"
+    />
   </div>
 </td>
-    </tr>
-  ))}
-</tbody>
-            </table>
-          </div>
-          
-          {/* Pagination */}
-          <div className="bg-white px-4 py-3 border-t border-gray-200 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-gray-700">
-                {rowsPerPage} rows
-              </span>
-              <select
-                value={rowsPerPage}
-                onChange={(e) => setRowsPerPage(Number(e.target.value))}
-                className="border border-gray-300 rounded px-2 py-1 text-sm"
-              >
-                <option value={5}>5</option>
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-              </select>
+            <td className="px-3 py-3 text-sm text-gray-900 border-r w-36">
+              {renderEditableCell(item, 'source', item.source)}
+            </td>
+            <td className="px-3 py-3 text-sm text-gray-900 border-r w-24">
+              {renderEditableCell(item, 'leadInKm', item.leadInKm, 'number')}
+            </td>
+            <td className="px-3 py-3 text-sm text-gray-900 border-r font-medium w-28">
+              <input
+                type="text"
+                value={item.leadCost ? `₹${item.leadCost.toFixed(1)}` : '₹0'}
+                readOnly
+                className="w-full px-2 py-1 border border-gray-300 rounded bg-green-50 cursor-not-allowed font-semibold text-green-700 text-sm"
+                title="Lead Cost = Lead Charges ÷ Lead Factor"
+              />
+            </td>
+            <td className="px-3 py-3 text-sm text-gray-900 border-r w-28">
+              <input
+                type="text"
+                value="0"
+                readOnly
+                className="w-full px-2 py-1 border border-gray-300 rounded bg-gray-100 cursor-not-allowed text-gray-600 text-sm text-center"
+                title="SSR Rate - Always 0"
+              />
+            </td>
+            <td className="px-3 py-3 text-sm text-gray-900 border-r w-28">
+              <input
+                type="text"
+                value="0"
+                readOnly
+                className="w-full px-2 py-1 border border-gray-300 rounded bg-gray-100 cursor-not-allowed text-gray-600 text-sm text-center"
+                title="Current Rate - Always 0"
+              />
+            </td>
+            <td className="px-3 py-3 text-sm text-gray-900 border-r w-28">
+              <input
+                type="text"
+                value="0"
+                readOnly
+                className="w-full px-2 py-1 border border-gray-300 rounded bg-gray-100 cursor-not-allowed text-gray-600 text-sm text-center"
+                title="Difference in Rates - Always 0"
+              />
+            </td>
+            <td className="px-3 py-3 text-sm text-gray-900 border-r w-24">
+              {renderEditableCell(item, 'rateUnit', item.rateUnit)}
+            </td>
+            <td className="px-3 py-3 text-sm text-gray-900 border-r w-32">
+              {renderEditableCell(item, 'remarks', item.remarks)}
+            </td>
+            <td className="px-3 py-3 text-sm text-gray-900 w-24">
+              <div className="flex items-center gap-1">
+                {(!item.isSaved && item.materialName && item.source && item.leadInKm > 0) && (
+                  <button
+                    onClick={() => saveIndividualRow(item.id)}
+                    disabled={savingRows.has(item.id)}
+                    className={`p-1 rounded ${
+                      savingRows.has(item.id) 
+                        ? 'text-gray-400 cursor-not-allowed' 
+                        : 'text-blue-600 hover:text-blue-800 hover:bg-blue-100'
+                    }`}
+                    title="Save row to database"
+                  >
+                    {savingRows.has(item.id) ? (
+                      <Loader className="animate-spin" size={14} />
+                    ) : (
+                      <Save size={14} />
+                    )}
+                  </button>
+                )}
+                {(item.isSaved && item.apiId && editingRowId !== item.id) && (
+                  <button
+                    onClick={() => enableEditMode(item.id)}
+                    className="text-orange-600 hover:text-orange-800 hover:bg-orange-100 p-1 rounded"
+                    title="Edit saved row"
+                  >
+                    <Edit size={14} />
+                  </button>
+                )}
+                {(editingRowId === item.id) && (
+                  <>
+                    <button
+                      onClick={() => saveUpdatedRow(item.id)}
+                      disabled={updatingRows.has(item.id)}
+                      className={`p-1 rounded ${
+                        updatingRows.has(item.id) 
+                          ? 'text-gray-400 cursor-not-allowed' 
+                          : 'text-green-600 hover:text-green-800 hover:bg-green-100'
+                      }`}
+                      title="Save changes"
+                    >
+                      {updatingRows.has(item.id) ? (
+                        <Loader className="animate-spin" size={14} />
+                      ) : (
+                        <Check size={14} />
+                      )}
+                    </button>
+                    <button
+                      onClick={() => cancelEdit(item.id)}
+                      className="text-gray-600 hover:text-gray-800 hover:bg-gray-100 p-1 rounded"
+                      title="Cancel edit"
+                    >
+                      <X size={14} />
+                    </button>
+                  </>
+                )}
+                {(item.isSaved && editingRowId !== item.id) && (
+                  <div className="p-1 text-green-600" title="Saved to database">
+                    <Check size={14} />
+                  </div>
+                )}
+                <button
+                  onClick={() => deleteRow(item.id)}
+                  className="text-red-600 hover:text-red-800 hover:bg-red-100 p-1 rounded"
+                  title="Delete row"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            </td>
+          </tr>
+        ))}
+        
+        {/* Add Material Button Row - Bottom Left Inside Table */}
+        <tr className="bg-blue-50 border-t-2 border-blue-200">
+          <td className="px-3 py-4">
+            <button
+              onClick={addNewRow}
+              className="bg-orange-600 hover:bg-orange-700 text-white p-2 rounded-full flex items-center justify-center shadow-lg transition-all duration-200 hover:scale-110"
+              title="Add New Lead"
+            >
+              <Plus size={18} />
+            </button>
+          </td>
+          <td colSpan="11" className="px-3 py-4 text-left">
+            <div className="flex items-center gap-3">
+              <span className="text-sm text-gray-600 font-medium">Click the + button to add new material</span>
+             
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setCurrentPage(1)}
-                disabled={currentPage === 1}
-                className="px-2 py-1 text-sm bg-gray-100 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed rounded"
-              >
-                ⏮
-              </button>
-              <button
-                onClick={() => setCurrentPage(currentPage - 1)}
-                disabled={currentPage === 1}
-                className="px-2 py-1 text-sm bg-gray-100 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed rounded"
-              >
-                ◀
-              </button>
-              <span className="text-sm text-gray-700">
-                {currentPage} of {totalPages}
-              </span>
-              <button
-                onClick={() => setCurrentPage(currentPage + 1)}
-                disabled={currentPage === totalPages}
-                className="px-2 py-1 text-sm bg-gray-100 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed rounded"
-              >
-                ▶
-              </button>
-              <button
-                onClick={() => setCurrentPage(totalPages)}
-                disabled={currentPage === totalPages}
-                className="px-2 py-1 text-sm bg-gray-100 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed rounded"
-              >
-                ⏭
-              </button>
-            </div>
-          </div>
-        </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  
+  {/* Pagination */}
+  <div className="bg-white px-4 py-3 border-t border-gray-200 flex items-center justify-between">
+    <div className="flex items-center gap-2">
+      <span className="text-sm text-gray-700">
+        rows
+      </span>
+      <select
+        value={rowsPerPage}
+        onChange={(e) => setRowsPerPage(Number(e.target.value))}
+        className="border border-gray-300 rounded px-2 py-1 text-sm"
+      >
+        <option value={5}>5</option>
+        <option value={10}>10</option>
+        <option value={20}>20</option>
+      </select>
+    </div>
+    <div className="flex items-center gap-2">
+      <button
+        onClick={() => setCurrentPage(1)}
+        disabled={currentPage === 1}
+        className="px-2 py-1 text-sm bg-gray-100 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed rounded"
+      >
+        ⏮
+      </button>
+      <button
+        onClick={() => setCurrentPage(currentPage - 1)}
+        disabled={currentPage === 1}
+        className="px-2 py-1 text-sm bg-gray-100 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed rounded"
+      >
+        ◀
+      </button>
+      <span className="text-sm text-gray-700">
+        {currentPage} of {totalPages}
+      </span>
+      <button
+        onClick={() => setCurrentPage(currentPage + 1)}
+        disabled={currentPage === totalPages}
+        className="px-2 py-1 text-sm bg-gray-100 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed rounded"
+      >
+        ▶
+      </button>
+      <button
+        onClick={() => setCurrentPage(totalPages)}
+        disabled={currentPage === totalPages}
+        className="px-2 py-1 text-sm bg-gray-100 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed rounded"
+      >
+        ⏭
+      </button>
+    </div>
+  </div>
+</div>
 
         {/* Auto-Generated Query Chart */}
         <div className="bg-white rounded-lg shadow-sm overflow-hidden">
-  <div className="p-4 border-b border-gray-200">
-    <div className="flex items-center justify-between">
-      <h3 className="text-lg font-semibold text-gray-900">Material Source Query Chart</h3>
-      <div className="flex items-center gap-2">
-        <span className="text-sm text-gray-600">
-          {locationMappings.size} locations mapped
-        </span>
-        <button
-          onClick={() => {
-            generateQueryChart();
-            addNotification('Query chart regenerated', 'success');
-          }}
-          className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded text-sm flex items-center gap-1"
-        >
-          <RotateCcw size={14} />
-          Refresh
-        </button>
-      </div>
-    </div>
-  </div>
-            
-            {/* Toolbar */}
-             <div className="p-4 border-b border-gray-200">
-    <div className="flex items-center justify-between">
-      <div className="flex items-center gap-2">
-        {/* <div className="flex items-center gap-1 bg-gray-100 rounded p-1">
-          {tools.map((tool) => (
-            <button
-              key={tool.id}
-              onClick={() => setSelectedTool(tool.id)}
-              className={`p-2 rounded hover:bg-gray-200 ${
-                selectedTool === tool.id ? 'bg-blue-500 text-white' : 'text-gray-700'
-              }`}
-              title={tool.label}
-            >
-              <tool.icon size={16} />
-            </button>
-          ))}
-        </div>
-         */}
-        <div className="flex items-center gap-2 ml-4">
+ <div className="p-4 border-b border-gray-200">
+  <div className="flex items-center justify-between">
+    <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1 bg-gray-100 rounded p-1">
+        {tools.map((tool) => (
           <button
-            onClick={clearCanvas}
-            className="p-2 bg-red-500 text-white rounded hover:bg-red-600"
-            title="Clear & Regenerate"
-          >
-            <Trash2 size={16} />
-          </button>
-          {/* <button
-            onClick={() => setShowGrid(!showGrid)}
+            key={tool.id}
+            onClick={() => setSelectedTool(tool.id)}
             className={`p-2 rounded hover:bg-gray-200 ${
-              showGrid ? 'bg-blue-500 text-white' : 'text-gray-700'
+              selectedTool === tool.id ? 'bg-blue-500 text-white' : 'text-gray-700'
             }`}
-            title="Toggle Grid"
+            title={tool.label}
           >
-            <Grid size={16} />
-          </button> */}
-        </div>
+            <tool.icon size={16} />
+          </button>
+        ))}
       </div>
-                
-                
-      <div className="flex items-center gap-2">
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-gray-700">Zoom:</span>
-          <select
-            value={zoom}
-            onChange={(e) => setZoom(Number(e.target.value))}
-            className="border border-gray-300 rounded px-2 py-1 text-sm"
-          >
-            <option value={50}>50%</option>
-            <option value={75}>75%</option>
-            <option value={100}>100%</option>
-            <option value={125}>125%</option>
-            <option value={150}>150%</option>
-          </select>
-        </div>
-        <button
-          onClick={() => addNotification('Chart saved successfully', 'success')}
-          className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded flex items-center gap-2"
-        >
-          <Save size={16} />
-          Save
-        </button>
-      </div>
-    </div>
-  </div>
-            
-            {/* Canvas Area */}
-            <div className="p-4">
-    <div className="relative border-2 border-dashed border-gray-300 rounded-lg overflow-hidden">
-      <canvas
-        ref={canvasRef}
-        width={1000}
-        height={600}
-        className="w-full cursor-crosshair"
-        style={{ 
-          transform: `scale(${zoom / 100})`, 
-          transformOrigin: 'top left',
-          maxHeight: '600px'
-        }}
-        onMouseDown={startDrawing}
-        onMouseMove={draw}
-        onMouseUp={stopDrawing}
-        onMouseLeave={stopDrawing}
-      />
       
-      {showGrid && (
-        <div className="absolute inset-0 pointer-events-none">
-          <svg width="100%" height="100%" className="opacity-20">
-            <defs>
-              <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
-                <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#ccc" strokeWidth="1"/>
-              </pattern>
-            </defs>
-            <rect width="100%" height="100%" fill="url(#grid)" />
-          </svg>
-        </div>
-      )}
+      <div className="flex items-center gap-2 ml-4">
+        {/* <button
+          onClick={clearCanvas}
+          className="p-2 bg-red-500 text-white rounded hover:bg-red-600"
+          title="Clear & Regenerate"
+        >
+          <Trash2 size={16} />
+        </button> */}
+        <button
+          onClick={() => setShowGrid(!showGrid)}
+          className={`p-2 rounded hover:bg-gray-200 ${
+            showGrid ? 'bg-blue-500 text-white' : 'text-gray-700'
+          }`}
+          title="Toggle Grid"
+        >
+          <Grid size={16} />
+        </button>
+        {/* Pan mode indicator */}
+        {selectedTool === 'move' && (
+          <div className="flex items-center gap-1 text-sm text-blue-600 bg-blue-50 px-2 py-1 rounded">
+            <Navigation size={14} />
+            Pan Mode Active
+          </div>
+        )}
+      </div>
+    </div>
+    
+    <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2">
+        <span className="text-sm text-gray-700">Zoom:</span>
+        <select
+          value={zoom}
+          onChange={(e) => setZoom(Number(e.target.value))}
+          className="border border-gray-300 rounded px-2 py-1 text-sm"
+        >
+          <option value={25}>25%</option>
+          <option value={50}>50%</option>
+          <option value={75}>75%</option>
+          <option value={100}>100%</option>
+          <option value={125}>125%</option>
+          <option value={150}>150%</option>
+          <option value={200}>200%</option>
+        </select>
+      </div>
+      <button
+        onClick={() => {
+          setPan({ x: 0, y: 0 });
+          setZoom(100);
+          addNotification('View reset to center', 'info');
+        }}
+        className="bg-gray-600 hover:bg-gray-700 text-white px-3 py-2 rounded flex items-center gap-2"
+      >
+        <RotateCcw size={14} />
+        Reset View
+      </button>
     </div>
   </div>
+</div>
+
+
+<div className="p-4">
+  <div className="relative border-2 border-dashed border-gray-300 rounded-lg overflow-hidden">
+    <canvas
+      ref={canvasRef}
+      width={1000}
+      height={600}
+      className={`w-full ${selectedTool === 'move' ? 'cursor-move' : 'cursor-crosshair'}`}
+      style={{ 
+        transform: `scale(${zoom / 100}) translate(${pan.x}px, ${pan.y}px)`, 
+        transformOrigin: '0 0',
+        maxHeight: '600px'
+      }}
+      onMouseDown={handleCanvasMouseDown}
+      onMouseMove={handleCanvasMouseMove}
+      onMouseUp={handleCanvasMouseUp}
+      onMouseLeave={handleCanvasMouseUp}
+    />
+    
+    {showGrid && (
+      <div className="absolute inset-0 pointer-events-none">
+        <svg width="100%" height="100%" className="opacity-20">
+          <defs>
+            <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+              <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#ccc" strokeWidth="1"/>
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#grid)" />
+        </svg>
+      </div>
+    )}
+    
+    {/* Pan instructions */}
+    {selectedTool === 'move' && (
+      <div className="absolute top-2 left-2 bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs">
+        Click and drag to pan the chart
+      </div>
+    )}
+  </div>
+</div>
 </div>
         
 

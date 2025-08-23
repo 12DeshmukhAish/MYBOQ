@@ -191,15 +191,15 @@ useEffect(() => {
     fetchSSROptions();
   }
 }, [jwtToken]);
-  useEffect(() => {
-  // ✅ FIXED: Only generate ID when both selectedState and states array are ready
-  if (selectedState && states.length > 1) { // states.length > 1 ensures API data is loaded
-    const selectedStateObj = states.find(state => state.value === selectedState);
-    if (selectedStateObj && selectedStateObj.tin) {
-      generateCustomID();
-    }
-  }
-}, [selectedState, states]);
+//   useEffect(() => {
+//   // ✅ FIXED: Only generate ID when both selectedState and states array are ready
+//   if (selectedState && states.length > 1) { // states.length > 1 ensures API data is loaded
+//     const selectedStateObj = states.find(state => state.value === selectedState);
+//     if (selectedStateObj && selectedStateObj.tin) {
+//       generateCustomID();
+//     }
+//   }
+// }, [selectedState, states]);
   useEffect(() => {
   const fetchAreas = async () => {
     if (!selectedSSR || !ssrOptions.length) {
@@ -260,25 +260,25 @@ useEffect(() => {
 
   fetchAreas();
 }, [selectedSSR, ssrOptions, jwtToken]);
-useEffect(() => {
-  const isEditMode = localStorage.getItem("editMode") === "true";
+// useEffect(() => {
+//   const isEditMode = localStorage.getItem("editMode") === "true";
   
-  // ✅ FIXED: Only generate new ID for non-edit mode when states are loaded and state is selected
-  if (!isEditMode && selectedState && states.length > 1) {
-    const selectedStateObj = states.find(state => state.value === selectedState);
-    if (selectedStateObj && selectedStateObj.tin) {
-      // ✅ ADDED: Check if we already have a generated ID for this session
-      const existingId = localStorage.getItem("form_workOrderId");
-      if (!existingId || existingId.startsWith("00")) {
-        generateCustomID();
-        // Save the generated ID
-        localStorage.setItem("form_workOrderId", workOrderId);
-      } else {
-        setWorkOrderId(existingId);
-      }
-    }
-  }
-}, [selectedState, states, workOrderId]);
+//   // ✅ FIXED: Only generate new ID for non-edit mode when states are loaded and state is selected
+//   if (!isEditMode && selectedState && states.length > 1) {
+//     const selectedStateObj = states.find(state => state.value === selectedState);
+//     if (selectedStateObj && selectedStateObj.tin) {
+//       // ✅ ADDED: Check if we already have a generated ID for this session
+//       const existingId = localStorage.getItem("form_workOrderId");
+//       if (!existingId || existingId.startsWith("00")) {
+//         generateCustomID();
+//         // Save the generated ID
+//         localStorage.setItem("form_workOrderId", workOrderId);
+//       } else {
+//         setWorkOrderId(existingId);
+//       }
+//     }
+//   }
+// }, [selectedState, states, workOrderId]);
   useEffect(() => {
     const savedArea = localStorage.getItem("form_selectedArea");
     if (savedArea && areas.length > 1) {
@@ -298,6 +298,7 @@ useEffect(() => {
   };
 useEffect(() => {
   let idGenerationTimeout;
+  const isEditMode = localStorage.getItem("editMode") === "true";
   
   // ✅ FIXED: Only generate new ID for non-edit mode when states are loaded and state is selected
   if (!isEditMode && selectedState && states.length > 1) {
@@ -305,11 +306,11 @@ useEffect(() => {
     if (selectedStateObj && selectedStateObj.tin) {
       // ✅ ADDED: Check if we already have a generated ID for this session
       const existingId = localStorage.getItem("form_workOrderId");
-      if (!existingId || existingId.startsWith("00")) {
+      if (!existingId) {
         // ✅ NEW: Debounce ID generation to prevent rapid calls
         clearTimeout(idGenerationTimeout);
         idGenerationTimeout = setTimeout(() => {
-          generateCustomID();
+          generateCustomID(); // Use the updated function from above
         }, 100); // Wait 100ms before generating
       } else {
         setWorkOrderId(existingId);
@@ -322,8 +323,18 @@ useEffect(() => {
       clearTimeout(idGenerationTimeout);
     }
   };
-}, [selectedState, states, workOrderId]);
-
+}, [selectedState, states]);
+useEffect(() => {
+  const isEditMode = localStorage.getItem("editMode") === "true";
+  
+  if (!isEditMode) {
+    // Check if we have a saved ID from previous session
+    const existingId = localStorage.getItem("form_workOrderId");
+    if (existingId && !existingId.startsWith("00")) {
+      setWorkOrderId(existingId);
+    }
+  }
+}, []);
 useEffect(() => {
   const isEditMode = localStorage.getItem("editMode") === "true";
   
@@ -475,7 +486,9 @@ useEffect(() => {
 // }, [chapters]);
   
   // Generate custom ID function
-  const generateCustomID = () => {
+  // Updated generateCustomID function - original format with proper duplicate prevention
+
+const generateCustomID = () => {
   const generateID = () => {
     const now = new Date();
     
@@ -499,40 +512,37 @@ useEffect(() => {
     const wo = "WO";
     const userId = localStorage.getItem("Id") || "01";
     
+    // ✅ KEEP ORIGINAL FORMAT: TIN + WO + YYYYMMDDHHMMSS + USERID
     return `${tin}${wo}${year}${month}${day}${hours}${minutes}${seconds}${userId}`;
   };
 
   let finalID = generateID();
   if (!finalID) return;
 
-  // ✅ NEW: Check if this ID already exists in localStorage history
+  // ✅ CHECK FOR DUPLICATES: If same ID exists, wait and regenerate
   const existingIds = JSON.parse(localStorage.getItem("generatedIds") || "[]");
   
-  // ✅ NEW: If ID exists, wait 1 second and try again
   if (existingIds.includes(finalID)) {
     console.warn("Duplicate ID detected, waiting 1 second and regenerating...");
     
     setTimeout(() => {
-      const newID = generateID();
-      if (newID && !existingIds.includes(newID)) {
-        // ✅ NEW: Store the generated ID in history (keep last 100 IDs)
-        const updatedIds = [newID, ...existingIds.slice(0, 99)];
-        localStorage.setItem("generatedIds", JSON.stringify(updatedIds));
-        setWorkOrderId(newID);
-      } else {
-        // If still duplicate after waiting, try again
-        generateCustomID();
-      }
+      generateCustomID(); // Recursive call after 1 second
     }, 1000);
     
-    return;
+    return; // Exit current execution
   }
   
-  // ✅ NEW: Store the generated ID in history (keep last 100 IDs)
+  // ✅ Store the generated ID in history (keep last 100 IDs)
   const updatedIds = [finalID, ...existingIds.slice(0, 99)];
   localStorage.setItem("generatedIds", JSON.stringify(updatedIds));
   
+  // Set the work order ID
   setWorkOrderId(finalID);
+  
+  // ✅ Also store in session for immediate reference
+  localStorage.setItem("form_workOrderId", finalID);
+  
+  console.log("Generated unique ID:", finalID);
 };
   const handleManualRedirect = () => {
     const isEditMode = localStorage.getItem("editMode") === "true";

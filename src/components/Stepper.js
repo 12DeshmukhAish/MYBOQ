@@ -32,9 +32,9 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
       id: 3, 
       name: 'LEAD', 
       path: '/lead', 
-      icon: <BsArrowRightShort className="w-5 h-5 text-gray-400" />, 
-      activeIcon: <BsArrowRightShort className="w-5 h-5 text-gray-400" />, 
-      disabled: true 
+      icon: <BsArrowRightShort className="w-5 h-5" />, 
+      activeIcon: <BsArrowRightShort className="w-5 h-5 animate-pulse" />, 
+      disabled: false // Activated the LEAD step
     },
     { 
       id: 4, 
@@ -70,9 +70,10 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
   ];
 
   const getStepStatus = (stepId) => {
-    // Check if user is on estimate page (steps 1-2 of estimate form)
+    // Check current page location
     const isOnEstimatePage = window.location.pathname === '/estimate';
     const isOnSubestimatePage = window.location.pathname === '/subestimate';
+    const isOnLeadPage = window.location.pathname === '/lead';
     
     if (isOnEstimatePage) {
       // When on estimate page, only show estimate step as current (in progress)
@@ -83,8 +84,13 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
       if (stepId === 1) return 'completed';
       if (stepId === 2) return 'current';
       return 'pending';
+    } else if (isOnLeadPage) {
+      // When on lead page, show estimate and subestimate as completed, lead as current
+      if (stepId === 1 || stepId === 2) return 'completed';
+      if (stepId === 3) return 'current';
+      return 'pending';
     } else {
-      // For other pages, use the original logic
+      // For other pages (like review), use the original logic
       if (stepId < currentStep) return 'completed';
       if (stepId === currentStep) return 'current';
       return 'pending';
@@ -130,6 +136,8 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
   const handleDefaultNavigation = (step) => {
     if (!step.disabled) {
       const isOnEstimatePage = window.location.pathname === '/estimate';
+      const isOnSubestimatePage = window.location.pathname === '/subestimate';
+      const isOnLeadPage = window.location.pathname === '/lead';
       
       if (step.id === 1 && !isOnEstimatePage) {
         // Allow going back to estimate from other pages
@@ -141,11 +149,14 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
         
         if (workOrderId && reviseId) {
           navigate(step.path);
-        } else {
+        } else if (!isOnSubestimatePage) {
           // Show message that estimate needs to be completed first
           console.warn("Please complete the estimate first");
-          alert("Please complete the estimate first"); // Simple alert instead of toast
+          alert("Please complete the estimate first");
         }
+      } else if (step.id === 3) {
+        // Allow navigation to lead page - anyone can click and go there
+        navigate(step.path);
       } else if (step.id === 7) {
         // Allow navigation to review/pdf-preview
         navigate(step.path);
@@ -185,7 +196,7 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
                     ? 'View completed step'
                     : status === 'current'
                     ? 'Current step'
-                    : 'Go to next step'}
+                    : 'Go to step'}
                 </div>
               )}
             </div>
