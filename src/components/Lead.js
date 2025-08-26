@@ -36,6 +36,7 @@ const [pan, setPan] = useState({ x: 0, y: 0 });
 const [isDragging, setIsDragging] = useState(false);
 const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
 const [showAllMaterials, setShowAllMaterials] = useState(false);
+const [isSaving, setIsSaving] = useState(false);
 const [doubleClickTimer, setDoubleClickTimer] = useState(null);
   const jwtToken = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
   const currentStep = 3;
