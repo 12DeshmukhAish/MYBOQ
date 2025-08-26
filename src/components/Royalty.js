@@ -3,6 +3,8 @@ import { RefreshCw, FileText, Download, AlertTriangle, Loader, Eye, X } from 'lu
 import { API_BASE_URL } from '../config';
 import StepperPage from './Stepper';
 import { useNavigate } from 'react-router-dom';
+import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas';
 const RoyaltyComponent = () => {
   const [items, setItems] = useState([]);
   const [allMaterials, setAllMaterials] = useState([]);
@@ -958,7 +960,272 @@ const RoyaltyTable = ({ isPreview = false }) => (
     
   </div>
 );
-
+const generatePDF = async () => {
+  try {
+    // Create a temporary container for the PDF content
+    const tempDiv = document.createElement('div');
+    tempDiv.style.position = 'absolute';
+    tempDiv.style.left = '-9999px';
+    tempDiv.style.top = '-9999px';
+    tempDiv.style.width = '210mm'; // A4 width
+    tempDiv.style.backgroundColor = 'white';
+    tempDiv.style.padding = '20px';
+    tempDiv.style.fontFamily = 'Arial, sans-serif';
+    
+    // Create the PDF content HTML
+    tempDiv.innerHTML = `
+      <div style="text-align: center; margin-bottom: 30px;">
+        <h1 style="font-size: 24px; font-weight: bold; margin: 0 0 10px 0; color: #1a1a1a;">
+          ROYALTY STATEMENT
+        </h1>
+        <h2 style="font-size: 18px; font-weight: 600; margin: 0; color: #4a4a4a;">
+          NAME OF WORK- ${workName.toUpperCase()}
+        </h2>
+      </div>
+      
+      <div style="overflow-x: auto; margin-bottom: 30px;">
+        <table style="width: 100%; border-collapse: collapse; border: 1px solid #333; font-size: 10px;">
+          <thead style="background-color: #f5f5f5;">
+            <tr>
+              <th style="border: 1px solid #333; padding: 8px; text-align: center;" rowspan="2">Sr. No.</th>
+              <th style="border: 1px solid #333; padding: 8px; text-align: center;" rowspan="2">Item Of Work</th>
+              <th style="border: 1px solid #333; padding: 8px; text-align: center;" rowspan="2">Quantity</th>
+              <th style="border: 1px solid #333; padding: 8px; text-align: center;" rowspan="2">UNIT</th>
+              ${naturalSandMaterials.length > 0 ? `
+                <th style="border: 1px solid #333; padding: 8px; text-align: center; background-color: #e3f2fd;" colspan="${naturalSandMaterials.length * 2}">
+                  NATURAL SAND
+                </th>
+              ` : ''}
+              ${otherMineralMaterials.length > 0 ? `
+                <th style="border: 1px solid #333; padding: 8px; text-align: center; background-color: #fff3e0;" colspan="${otherMineralMaterials.length * 2}">
+                  OTHER MINERALS
+                </th>
+              ` : ''}
+            </tr>
+            <tr>
+              ${naturalSandMaterials.map(() => `
+                <th style="border: 1px solid #333; padding: 4px; text-align: center; font-size: 8px; background-color: #e3f2fd;">Factor</th>
+                <th style="border: 1px solid #333; padding: 4px; text-align: center; font-size: 8px; background-color: #e3f2fd;">Qty.</th>
+              `).join('')}
+              ${otherMineralMaterials.map(() => `
+                <th style="border: 1px solid #333; padding: 4px; text-align: center; font-size: 8px; background-color: #fff3e0;">Factor</th>
+                <th style="border: 1px solid #333; padding: 4px; text-align: center; font-size: 8px; background-color: #fff3e0;">Qty.</th>
+              `).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${items.map((item, index) => {
+              const naturalSandData = getItemMaterialData(item, 'NATURAL_SAND');
+              const otherMaterialData = getItemMaterialData(item, 'OTHER');
+              
+              return `
+                <tr>
+                  <td style="border: 1px solid #333; padding: 6px; text-align: center; font-weight: 600;">
+                    ${index + 1}
+                  </td>
+                  <td style="border: 1px solid #333; padding: 6px;">
+                    <div style="font-weight: 600; color: #1a1a1a; margin-bottom: 4px;">
+                      ${item.description}
+                    </div>
+                    <div style="font-size: 8px; color: #666;">
+                      SSR OF ${ssrYear || 'N/A'} ITEM NO. ${item.itemNo} PAGE NO. ${item.pageNo || 'N/A'}
+                    </div>
+                  </td>
+                  <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace;">
+                    ${item.quantity.toFixed(3)}
+                  </td>
+                  <td style="border: 1px solid #333; padding: 6px; text-align: center;">
+                    ${item.unit}
+                  </td>
+                  ${naturalSandMaterials.map((material) => {
+                    const materialData = naturalSandData.find(data => 
+                      data.materialName === material.materialName
+                    );
+                    return `
+                      <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #f8fbff;">
+                        ${materialData ? materialData.factor.toFixed(5) : ''}
+                      </td>
+                      <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #f8fbff;">
+                        ${materialData ? materialData.quantity.toFixed(3) : ''}
+                      </td>
+                    `;
+                  }).join('')}
+                  ${otherMineralMaterials.map((material) => {
+                    const materialData = otherMaterialData.find(data => 
+                      data.materialName === material.materialName
+                    );
+                    return `
+                      <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #fefbf0;">
+                        ${materialData ? materialData.factor.toFixed(5) : ''}
+                      </td>
+                      <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #fefbf0;">
+                        ${materialData ? materialData.quantity.toFixed(3) : ''}
+                      </td>
+                    `;
+                  }).join('')}
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+          
+          ${items.length > 0 && (naturalSandMaterials.length > 0 || otherMineralMaterials.length > 0) ? `
+          <tfoot style="background-color: #f5f5f5; font-weight: bold;">
+            <!-- Total Quantity Row -->
+            <tr>
+              <td colspan="4" style="border: 1px solid #333; padding: 6px; text-align: center;">
+                Total Qty. in Cubic Metre:
+              </td>
+              ${naturalSandMaterials.map((material) => `
+                <td style="border: 1px solid #333; padding: 6px; text-align: center; background-color: #e3f2fd;"></td>
+                <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #e3f2fd;">
+                  ${material.totalQuantity.toFixed(3)}
+                </td>
+              `).join('')}
+              ${otherMineralMaterials.map((material) => `
+                <td style="border: 1px solid #333; padding: 6px; text-align: center; background-color: #fff3e0;"></td>
+                <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #fff3e0;">
+                  ${material.totalQuantity.toFixed(3)}
+                </td>
+              `).join('')}
+            </tr>
+            
+            <!-- Rate Row -->
+            <tr>
+              <td colspan="4" style="border: 1px solid #333; padding: 6px; text-align: center;">
+                Rate INR.:
+              </td>
+              ${naturalSandMaterials.map(() => `
+                <td style="border: 1px solid #333; padding: 6px; text-align: center; background-color: #e3f2fd;"></td>
+                <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #e3f2fd;">
+                  ${NATURAL_SAND_RATE.toFixed(3)}
+                </td>
+              `).join('')}
+              ${otherMineralMaterials.map(() => `
+                <td style="border: 1px solid #333; padding: 6px; text-align: center; background-color: #fff3e0;"></td>
+                <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #fff3e0;">
+                  ${OTHER_MINERALS_RATE.toFixed(3)}
+                </td>
+              `).join('')}
+            </tr>
+            
+            <!-- Total Amount Row -->
+            <tr>
+              <td colspan="4" style="border: 1px solid #333; padding: 6px; text-align: center;">
+                Total Amount INR.:
+              </td>
+              ${naturalSandMaterials.map((material) => {
+                const totalAmount = material.totalQuantity * NATURAL_SAND_RATE;
+                return `
+                  <td style="border: 1px solid #333; padding: 6px; text-align: center; background-color: #e3f2fd;"></td>
+                  <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #e3f2fd;">
+                    ${totalAmount.toFixed(3)}
+                  </td>
+                `;
+              }).join('')}
+              ${otherMineralMaterials.map((material) => {
+                const totalAmount = material.totalQuantity * OTHER_MINERALS_RATE;
+                return `
+                  <td style="border: 1px solid #333; padding: 6px; text-align: center; background-color: #fff3e0;"></td>
+                  <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #fff3e0;">
+                    ${totalAmount.toFixed(3)}
+                  </td>
+                `;
+              }).join('')}
+            </tr>
+            
+            <!-- Grand Total Amount Row -->
+            <tr style="background-color: #fff9c4;">
+              <td colspan="4" style="border: 1px solid #333; padding: 6px; text-align: center; font-weight: bold;">
+                Grand Total Amount INR.:
+              </td>
+              ${(() => {
+                const naturalSandGrandTotal = naturalSandMaterials.reduce((sum, material) => 
+                  sum + (material.totalQuantity * NATURAL_SAND_RATE), 0
+                );
+                const otherMineralsGrandTotal = otherMineralMaterials.reduce((sum, material) => 
+                  sum + (material.totalQuantity * OTHER_MINERALS_RATE), 0
+                );
+                const overallGrandTotal = naturalSandGrandTotal + otherMineralsGrandTotal;
+                
+                return `
+                  <td colspan="${(naturalSandMaterials.length * 2) + (otherMineralMaterials.length * 2)}" 
+                      style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; font-weight: bold; background-color: #fff9c4;">
+                    ${overallGrandTotal.toFixed(3)}
+                  </td>
+                `;
+              })()}
+            </tr>
+          </tfoot>
+          ` : ''}
+        </table>
+      </div>
+      
+      <div style="margin: 30px 0;">
+        <div style="font-size: 12px;">
+          <p style="font-weight: bold; margin-bottom: 8px;">Notes:</p>
+          <p style="margin-bottom: 4px;">1] Royalty charges for Natural Sand. Rate inclusive of surcharges of 2% + Mineral Foundation 10% [211.94 + 4.24 + 21.19 = 237.37]</p>
+          <p>2] Royalty charges for Other Minerals. Rate inclusive of surcharges of 2% = [211.94 + 4.24 = 216.18]</p>
+        </div>
+      </div>
+      
+      <div style="display: flex; justify-content: space-between; margin-top: 50px;">
+        <div style="text-align: center; min-width: 200px;">
+          <div style="border-bottom: 1px solid #666; height: 60px; margin-bottom: 8px;"></div>
+          <p style="font-weight: bold; margin-bottom: 8px;">Prepared By</p>
+          <span style="color: #666;">${signatures.preparedBy}</span>
+        </div>
+        <div style="text-align: center; min-width: 200px;">
+          <div style="border-bottom: 1px solid #666; height: 60px; margin-bottom: 8px;"></div>
+          <p style="font-weight: bold; margin-bottom: 8px;">Checked By</p>
+          <span style="color: #666;">${signatures.checkedBy}</span>
+        </div>
+      </div>
+    `;
+    
+    document.body.appendChild(tempDiv);
+    
+    // Convert to canvas
+    const canvas = await html2canvas(tempDiv, {
+      scale: 2,
+      useCORS: true,
+      backgroundColor: 'white',
+      width: tempDiv.scrollWidth,
+      height: tempDiv.scrollHeight
+    });
+    
+    // Remove temporary element
+    document.body.removeChild(tempDiv);
+    
+    // Create PDF
+    const imgWidth = 210; // A4 width in mm
+    const pageHeight = 295; // A4 height in mm
+    const imgHeight = (canvas.height * imgWidth) / canvas.width;
+    let heightLeft = imgHeight;
+    
+    const pdf = new jsPDF('p', 'mm');
+    let position = 0;
+    
+    // Add first page
+    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, position, imgWidth, imgHeight);
+    heightLeft -= pageHeight;
+    
+    // Add additional pages if needed
+    while (heightLeft >= 0) {
+      position = heightLeft - imgHeight;
+      pdf.addPage();
+      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, position, imgWidth, imgHeight);
+      heightLeft -= pageHeight;
+    }
+    
+    // Download the PDF
+    const workNameForFile = workName.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
+    pdf.save(`royalty_statement_${workNameForFile}.pdf`);
+    
+  } catch (error) {
+    console.error('Error generating PDF:', error);
+    alert('Error generating PDF. Please try again.');
+  }
+};
   const RoyaltyPreviewModal = () => {
     if (!showPreview) return null;
 
@@ -1102,22 +1369,29 @@ const RoyaltyTable = ({ isPreview = false }) => (
               </p>
             </div>
             <div className="flex items-center space-x-3 mt-4 md:mt-0">
-              <button
-                onClick={handleRefresh}
-                disabled={isRefreshing}
-                className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50 flex items-center space-x-2"
-              >
-                <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-                <span>Refresh</span>
-              </button>
-              <button
-                onClick={() => setShowPreview(true)}
-                className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 flex items-center space-x-2"
-              >
-                <Eye className="h-4 w-4" />
-                <span>Preview</span>
-              </button>
-            </div>
+  <button
+    onClick={handleRefresh}
+    disabled={isRefreshing}
+    className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50 flex items-center space-x-2"
+  >
+    <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+    <span>Refresh</span>
+  </button>
+  <button
+    onClick={() => setShowPreview(true)}
+    className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 flex items-center space-x-2"
+  >
+    <Eye className="h-4 w-4" />
+    <span>Preview</span>
+  </button>
+  <button
+    onClick={generatePDF}
+    className="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700 flex items-center space-x-2"
+  >
+    <Download className="h-4 w-4" />
+    <span>Download PDF</span>
+  </button>
+</div>
           </div>
         </div>
 
