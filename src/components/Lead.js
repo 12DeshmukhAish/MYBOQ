@@ -3,6 +3,7 @@ import { Search, Plus, Edit, Trash2, MapPin, Calculator, AlertCircle, ChevronLef
 import { API_BASE_URL } from '../config';
 import StepperPage from './Stepper';
 import { Download, Navigation } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 const LeadChargesManagement = () => {
   const canvasRef = useRef(null);
   const [isDrawing, setIsDrawing] = useState(false);
@@ -18,6 +19,7 @@ const [signatures, setSignatures] = useState({ preparedBy: '', checkedBy: '' });
   const [materials, setMaterials] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+   const navigate = useNavigate();
 const [availableMaterials, setAvailableMaterials] = useState([]); // For dropdown
 const [workOrderId, setWorkOrderId] = useState(null);
 const [reviseId, setReviseId] = useState(null);
@@ -36,7 +38,6 @@ const [pan, setPan] = useState({ x: 0, y: 0 });
 const [isDragging, setIsDragging] = useState(false);
 const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
 const [showAllMaterials, setShowAllMaterials] = useState(false);
-
 const [doubleClickTimer, setDoubleClickTimer] = useState(null);
   const jwtToken = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
   const currentStep = 3;
@@ -304,7 +305,22 @@ const fetchMaterialsForDropdown = async () => {
   }
 };
 
+const handleStepNavigation = (stepId) => {
+  const stepRoutes = {
+    1: '/estimate',
+    2: '/subestimate', 
+    3: '/lead',
+    4: '/royalty',
+    5: '/mat',
+    6: '/cmt-qty',
+    7: '/pdf-preview'
+  };
 
+  // Navigate to the corresponding route
+  if (stepRoutes[stepId]) {
+    navigate(stepRoutes[stepId]);
+  }
+};
   const getSSRRateByDetailedItemId = async (detailedItemId) => {
     if (!jwtToken || !detailedItemId) {
       return null;
@@ -1965,15 +1981,12 @@ useEffect(() => {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Main Content */}
-       <div className="mb-6 mt-2 p-4 border border-gray-300 rounded bg-white shadow-md">
-            <StepperPage 
-              currentStep={currentStep}
-              onStepClick={(stepId) => {
-                console.log('Step clicked:', stepId);
-                // Handle step navigation if needed
-              }}
-            />
-          </div>
+        <div className="mb-6 mt-2 p-4 border border-gray-300 rounded bg-white shadow-md">
+  <StepperPage 
+    currentStep={currentStep}
+    onStepClick={handleStepNavigation}
+  />
+</div>
       <div className="p-6">
         {/* Work Name Header */}
         <div className="bg-white rounded-lg shadow-sm p-4 mb-6">

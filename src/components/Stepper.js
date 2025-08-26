@@ -34,15 +34,15 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
       path: '/lead', 
       icon: <BsArrowRightShort className="w-5 h-5" />, 
       activeIcon: <BsArrowRightShort className="w-5 h-5 animate-pulse" />, 
-      disabled: false // Activated the LEAD step
+      disabled: false
     },
     { 
       id: 4, 
       name: 'ROYALTY', 
       path: '/royalty', 
-      icon: <BsGraphUp className="w-5 h-5 text-gray-400" />, 
-      activeIcon: <BsGraphUp className="w-5 h-5 text-gray-400" />, 
-      disabled: true 
+      icon: <BsGraphUp className="w-5 h-5" />, 
+      activeIcon: <BsGraphUp className="w-5 h-5 animate-pulse" />, 
+      disabled: false // CHANGED: Made ROYALTY active
     },
     { 
       id: 5, 
@@ -74,6 +74,7 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
     const isOnEstimatePage = window.location.pathname === '/estimate';
     const isOnSubestimatePage = window.location.pathname === '/subestimate';
     const isOnLeadPage = window.location.pathname === '/lead';
+    const isOnRoyaltyPage = window.location.pathname === '/royalty'; // ADDED: Check for royalty page
     
     if (isOnEstimatePage) {
       // When on estimate page, only show estimate step as current (in progress)
@@ -88,6 +89,11 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
       // When on lead page, show estimate and subestimate as completed, lead as current
       if (stepId === 1 || stepId === 2) return 'completed';
       if (stepId === 3) return 'current';
+      return 'pending';
+    } else if (isOnRoyaltyPage) {
+      // ADDED: When on royalty page, show previous steps as completed and royalty as current
+      if (stepId === 1 || stepId === 2 || stepId === 3) return 'completed';
+      if (stepId === 4) return 'current';
       return 'pending';
     } else {
       // For other pages (like review), use the original logic
@@ -138,6 +144,7 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
       const isOnEstimatePage = window.location.pathname === '/estimate';
       const isOnSubestimatePage = window.location.pathname === '/subestimate';
       const isOnLeadPage = window.location.pathname === '/lead';
+      const isOnRoyaltyPage = window.location.pathname === '/royalty'; // ADDED: Check for royalty page
       
       if (step.id === 1 && !isOnEstimatePage) {
         // Allow going back to estimate from other pages
@@ -156,6 +163,9 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
         }
       } else if (step.id === 3) {
         // Allow navigation to lead page - anyone can click and go there
+        navigate(step.path);
+      } else if (step.id === 4) {
+        // ADDED: Allow navigation to royalty page
         navigate(step.path);
       } else if (step.id === 7) {
         // Allow navigation to review/pdf-preview

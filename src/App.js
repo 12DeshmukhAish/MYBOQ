@@ -45,6 +45,7 @@ import BuyExtraCreditsPage from "./components/ExtraCredit";
 import RenewPlanPage from "./components/RenewPlan";
 import LeadQuarryManagement from "./components/Lead";
 import ErrorReportingSystem from "./components/ErrorReporting";
+import RoyaltyComponent from "./components/Royalty";
 
 // Global Error Detection Hook
 const useGlobalErrorDetection = () => {
@@ -863,6 +864,16 @@ function App() {
                     <ProtectedRoute>
                       <Layout>
                         <CoverPageGenerator />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                   <Route 
+                  path="/royalty" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                      <RoyaltyComponent />
                       </Layout>
                     </ProtectedRoute>
                   }
