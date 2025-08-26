@@ -25,6 +25,7 @@ const CoverPageGenerator = () => {
   const [originalEstimateCost, setOriginalEstimateCost] = useState('');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [isLoadingWorkOrder, setIsLoadingWorkOrder] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 const [ssrOptions, setSSROptions] = useState([]);
 const [grandTotal, setGrandTotal] = useState(0); 
 const [validationErrors, setValidationErrors] = useState({});
