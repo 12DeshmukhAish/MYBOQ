@@ -579,59 +579,60 @@ const fetchMaterialsForDropdown = async () => {
 
             {/* Table */}
             <View style={styles.table}>
-              {/* Table Header - Updated with better text wrapping */}
-              <View style={[styles.tableRow, styles.tableHeader]}>
-                <View style={[styles.tableCell, styles.headerCell, styles.srNoCell]}>
-                  <Text>SR.</Text>
-                  <Text>NO.</Text>
-                </View>
-                <View style={[styles.tableCell, styles.headerCell, styles.materialCell]}>
-                  <Text>MATERIAL</Text>
-                </View>
-                <View style={[styles.tableCell, styles.headerCell, styles.typeCell]}>
-                  <Text>TYPE OF</Text>
-                  <Text>MATERIAL</Text>
-                </View>
-                <View style={[styles.tableCell, styles.headerCell, styles.locationCell]}>
-                  <Text>LOCATION OF</Text>
-                  <Text>QUARRY</Text>
-                </View>
-                <View style={[styles.tableCell, styles.headerCell, styles.leadKmCell]}>
-                  <Text>LEAD</Text>
-                  <Text>IN KM.</Text>
-                </View>
-                <View style={[styles.tableCell, styles.headerCell, styles.leadChargesCell, { borderRightWidth: 0 }]}>
-                  <Text>LEAD</Text>
-                  <Text>CHARGES</Text>
-                </View>
-              </View>
+
+<View style={[styles.tableRow, styles.tableHeader]}>
+  <View style={[styles.tableCell, styles.headerCell, styles.srNoCell]}>
+    <Text>SR.</Text>
+    <Text>NO.</Text>
+  </View>
+  <View style={[styles.tableCell, styles.headerCell, styles.materialCell]}>
+    <Text>MATERIAL</Text>
+  </View>
+  <View style={[styles.tableCell, styles.headerCell, styles.typeCell]}>
+    <Text>TYPE OF</Text>
+    <Text>MATERIAL</Text>
+  </View>
+  <View style={[styles.tableCell, styles.headerCell, styles.locationCell]}>
+    <Text>LOCATION OF</Text>
+    <Text>QUARRY</Text>
+  </View>
+  <View style={[styles.tableCell, styles.headerCell, styles.leadKmCell]}>
+    <Text>LEAD</Text>
+    <Text>IN KM.</Text>
+  </View>
+  <View style={[styles.tableCell, styles.headerCell, styles.leadChargesCell, { borderRightWidth: 0 }]}>
+    <Text>LEAD</Text>
+    <Text>CHARGES</Text>
+  </View>
+</View>
 
               {/* Table Body */}
-              {currentLeadData.length > 0 ? (
-                currentLeadData.map((item) => (
-                  <View key={`lead-${item.id}`} style={styles.tableRow}>
-                    <View style={[styles.tableCell, styles.srNoCell]}>
-                      <Text>{item.sequentialSrNo}</Text>
-                    </View>
-                    <View style={[styles.tableCellLeft, styles.materialCell]}>
-                      <Text style={styles.materialNameText}>
-                        {item.materialName ? item.materialName.toUpperCase() : 'UNKNOWN MATERIAL'}
-                      </Text>
-                    </View>
-                    <View style={[styles.tableCell, styles.typeCell]}>
-                      <Text>{item.leadType || 'MACHINE'}</Text>
-                    </View>
-                    <View style={[styles.tableCellLeft, styles.locationCell]}>
-                      <Text>{item.source || '-'}</Text>
-                    </View>
-                    <View style={[styles.tableCell, styles.leadKmCell]}>
-                      <Text>{item.leadInKm ? item.leadInKm.toFixed(2) : '0.00'}</Text>
-                    </View>
-                    <View style={[styles.tableCell, styles.leadChargesCell, { borderRightWidth: 0 }]}>
-                      <Text>{item.leadCharges ? item.leadCharges.toFixed(2) : '0.00'}</Text>
-                    </View>
-                  </View>
-                ))
+             {/* Table Body */}
+{currentLeadData.length > 0 ? (
+  currentLeadData.map((item) => (
+    <View key={`lead-${item.id}`} style={styles.tableRow}>
+      <View style={[styles.tableCell, styles.srNoCell]}>
+        <Text>{item.sequentialSrNo}</Text>
+      </View>
+      <View style={[styles.tableCellLeft, styles.materialCell]}>
+        <Text style={styles.materialNameText}>
+          {item.materialName ? item.materialName.toUpperCase() : 'UNKNOWN MATERIAL'}
+        </Text>
+      </View>
+      <View style={[styles.tableCell, styles.typeCell]}>
+        <Text>{item.leadType || 'MACHINE'}</Text>
+      </View>
+      <View style={[styles.tableCellLeft, styles.locationCell]}>
+        <Text>{item.source || '-'}</Text>
+      </View>
+      <View style={[styles.tableCell, styles.leadKmCell]}>
+        <Text>{item.leadInKm ? parseFloat(item.leadInKm).toFixed(2) : '0.00'}</Text>
+      </View>
+      <View style={[styles.tableCell, styles.leadChargesCell, { borderRightWidth: 0 }]}>
+        <Text>{item.leadCharges ? parseFloat(item.leadCharges).toFixed(2) : '0.00'}</Text>
+      </View>
+    </View>
+  ))
               ) : (
                 <View style={styles.tableRow}>
                   <View style={[styles.tableCell, styles.emptyMessage, { borderRightWidth: 0 }]}>

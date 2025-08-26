@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { X, Download, ArrowLeft, Edit2, Save, Plus } from 'lucide-react';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
+import { LuLoaderCircle } from "react-icons/lu";
 import { API_BASE_URL } from '../config';
 const CoverPageGenerator = () => {
   const [showModal, setShowModal] = useState(false);
@@ -1316,13 +1317,23 @@ const GrandTotalDisplay = () => (
                 >
                   Cancel
                 </button>
-                <button 
-                  onClick={handleSave}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors flex items-center gap-2"
-                >
-                  <Save size={16} />
-                  Save & Generate
-                </button>
+               <button 
+  onClick={handleSave}
+  disabled={isSaving}
+  className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors flex items-center gap-2 disabled:opacity-50"
+>
+  {isSaving ? (
+    <>
+      <LuLoaderCircle className="w-4 h-4 text-white animate-spin" />
+      Saving...
+    </>
+  ) : (
+    <>
+      <Save size={16} />
+      Save & Generate
+    </>
+  )}
+</button>
               </div>
             </div>
           </div>

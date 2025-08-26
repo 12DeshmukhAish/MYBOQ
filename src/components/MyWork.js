@@ -11,6 +11,7 @@ import {
 import DuplicateModal from "./DuplicateModal";
 import { MdDelete, MdAdd } from "react-icons/md";
 import { useNavigate } from "react-router-dom";
+import { LuLoaderCircle } from "react-icons/lu"; 
 import {
   FaFlagCheckered,
   FaCheck,
@@ -682,7 +683,13 @@ useEffect(() => {
     );
     if (!confirmed) return;
 
-    const loadingToast = toast.loading("Deleting work order...");
+ const loadingToast = toast.loading(
+  <div className="flex items-center">
+    <LuLoaderCircle className="w-4 h-4 text-orange-500 animate-spin mr-2" />
+    Deleting work order...
+  </div>
+);
+
 
     try {
       const response = await fetch(`${API_BASE_URL}/api/workorders/${id}`, {
@@ -740,9 +747,9 @@ useEffect(() => {
 
     try {
       // Show loading toast
-      const loadingToast = toast.loading(
-        "Duplicating workorder with all content..."
-      );
+     const loadingToast = toast.loading("Duplicating workorder...", {
+  icon: <LuLoaderCircle className="w-4 h-4 text-orange-500 animate-spin" />
+});
 
       // Check authentication first
       if (!token) {
@@ -1647,7 +1654,12 @@ useEffect(() => {
     );
     if (!confirmed) return;
 
-    const loadingToast = toast.loading("Deleting revision...");
+    const loadingToast = toast.loading(
+  <div className="flex items-center">
+    <LuLoaderCircle className="w-4 h-4 text-orange-500 animate-spin mr-2" />
+    Deleting revision...
+  </div>
+);
 
     try {
       const response = await fetch(
@@ -1794,7 +1806,13 @@ useEffect(() => {
       return;
     }
 
-    const loadingToast = toast.loading("Downloading PDF...");
+
+    const loadingToast = toast.loading(
+  <div className="flex items-center">
+    <LuLoaderCircle className="w-4 h-4 text-orange-500 animate-spin mr-2" />
+    Downloading PDF...
+  </div>
+);
 
     try {
       const filename = pdfLocations.split(/(\\|\/)/g).pop();
@@ -1859,9 +1877,14 @@ useEffect(() => {
   ) => {
     try {
       // Show loading toast
+      
       const loadingToast = toast.loading(
-        "Creating duplicate revision with all content..."
-      );
+  <div className="flex items-center">
+    <LuLoaderCircle className="w-4 h-4 text-orange-500 animate-spin mr-2" />
+   Creating duplicate revision with all content...
+  </div>
+);
+
 
       // Check authentication first
       if (!token) {
@@ -3169,7 +3192,13 @@ const getConsumptionMaterialsCacheStats = () => {
 
     try {
       // Show loading toast
-      const loadingToast = toast.loading("Loading revision data...");
+      
+const loadingToast = toast.loading(
+  <div className="flex items-center">
+    <LuLoaderCircle className="w-4 h-4 text-orange-500 animate-spin mr-2" />
+    Loading revision data...
+  </div>
+);
 
       // Clear only specific localStorage keys to avoid conflicts (NOT localStorage.clear())
       const keysToRemove = [
@@ -4016,13 +4045,12 @@ const getConsumptionMaterialsCacheStats = () => {
         </div>
       </div>
       {/* Loading State */}
-      {isLoading && (
-        <div className="flex justify-center my-8">
-          <div className="animate-pulse text-blue-500">
-            Loading Estimates...
-          </div>
-        </div>
-      )}
+     {isLoading && (
+  <div className="flex items-center justify-center py-8">
+    <LuLoaderCircle className="w-8 h-8 text-orange-500 animate-spin mr-2" />
+    <span className="text-orange-500">Loading...</span>
+  </div>
+)}
       {/* Empty State */}
       {!isLoading && records.length === 0 && (
         <div className="text-center py-12 bg-gray-50 rounded-lg border border-gray-200">
