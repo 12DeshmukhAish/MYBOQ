@@ -797,6 +797,7 @@ const fetchMaterialsForDropdown = async () => {
   }
 };
 
+
 const saveLeadData = async (leadItem) => {
   if (!jwtToken) {
     console.warn('No JWT token available');
@@ -815,9 +816,9 @@ const saveLeadData = async (leadItem) => {
       location: String(leadItem.source).trim(),
       leadInKm: parseFloat(leadItem.leadInKm) || 0,
       leadCharges: parseFloat(leadItem.leadCharges) || 0,
-      ssrRate: 0, // Always 0
-      currentRate: 0, // Always 0
-      diffInRate: 0, // Always 0
+      ssrRate: parseFloat(leadItem.ssrRate) || 0, // Include SSR rate
+      currentRate: parseFloat(leadItem.currentRate) || 0, // Include current rate
+      diffInRate: parseFloat(leadItem.diffInRate) || 0, // Include difference rate
       unit: String(leadItem.rateUnit || 'Per Cu.M.'),
       remark: leadItem.remarks ? String(leadItem.remarks).trim() : null,
       fkWorkorderId: workOrderId || 0,
@@ -873,6 +874,7 @@ const saveLeadData = async (leadItem) => {
   }
 };
 
+
 // Delete lead data from API
 const deleteLeadData = async (leadId) => {
   if (!jwtToken || !leadId) {
@@ -903,6 +905,7 @@ const deleteLeadData = async (leadId) => {
     };
   }
 };
+
 const updateLeadData = async (leadItem) => {
   if (!jwtToken || !leadItem.apiId) {
     return { success: false, error: 'No authentication token or API ID' };
@@ -920,9 +923,9 @@ const updateLeadData = async (leadItem) => {
       location: String(leadItem.source).trim(),
       leadInKm: parseFloat(leadItem.leadInKm) || 0,
       leadCharges: parseFloat(leadItem.leadCharges) || 0,
-      ssrRate: 0, // Always 0
-      currentRate: 0, // Always 0
-      diffInRate: 0, // Always 0
+      ssrRate: parseFloat(leadItem.ssrRate) || 0, // Include SSR rate
+      currentRate: parseFloat(leadItem.currentRate) || 0, // Include current rate
+      diffInRate: parseFloat(leadItem.diffInRate) || 0, // Include difference rate
       unit: String(leadItem.rateUnit || 'Per Cu.M.'),
       remark: leadItem.remarks ? String(leadItem.remarks).trim() : null,
       fkWorkorderId: workOrderId || 0,
@@ -948,7 +951,6 @@ const updateLeadData = async (leadItem) => {
     return { success: false, error: error.message };
   }
 };
-
 
 // Enable edit mode for a saved row
 const enableEditMode = (id) => {
@@ -1138,9 +1140,9 @@ const saveIndividualRow = async (id) => {
         leadCost: savedItem.leadCharges && matchingMaterial?.leadFactor 
           ? savedItem.leadCharges / matchingMaterial.leadFactor 
           : 0,
-        ssrRate: 0, // Always 0
-        currentRate: 0, // Always 0
-        diffInRate: 0, // Always 0
+        ssrRate: savedItem.ssrRate || 0, // From saved data
+        currentRate: savedItem.currentRate || 0, // From saved data
+        diffInRate: savedItem.diffInRate || 0, // From saved data
         rateUnit: savedItem.unit || (matchingMaterial?.unit || 'Per Cu.M.'),
         remarks: savedItem.remark || '',
         royalty: matchingMaterial?.royalty || '',
@@ -1152,7 +1154,7 @@ const saveIndividualRow = async (id) => {
       });
     });
 
-    // Add all materials from consumption cache directly (no toggle needed)
+    // Add all materials from consumption cache directly
     materialsFromConsumption.forEach((material, index) => {
       if (!savedDataMap.has(material.name)) {
         leadEntries.push({
@@ -1166,9 +1168,9 @@ const saveIndividualRow = async (id) => {
           leadInKm: 0,
           leadCharges: 0,
           leadCost: 0,
-          ssrRate: 0, // Always 0
-          currentRate: 0, // Always 0
-          diffInRate: 0, // Always 0
+          ssrRate: 0, // Default to 0
+          currentRate: 0, // Default to 0
+          diffInRate: 0, // Default to 0
           rateUnit: material.unit || 'Per Cu.M.',
           remarks: '',
           royalty: material.royalty,
@@ -1663,6 +1665,27 @@ const handleCellEdit = async (id, field, value) => {
     if (item.id === id) {
       const updatedItem = { ...item, [field]: value };
       
+      // Handle rate field changes and calculate difference
+      if (field === 'ssrRate' || field === 'currentRate') {
+        const ssrRate = field === 'ssrRate' ? parseFloat(value) || 0 : parseFloat(item.ssrRate) || 0;
+        const currentRate = field === 'currentRate' ? parseFloat(value) || 0 : parseFloat(item.currentRate) || 0;
+        
+        // Calculate difference: Current Rate - SSR Rate
+        updatedItem.diffInRate = currentRate - ssrRate;
+        
+        if (field === 'ssrRate') {
+          updatedItem.ssrRate = ssrRate;
+        }
+        if (field === 'currentRate') {
+          updatedItem.currentRate = currentRate;
+        }
+      }
+      
+      // Handle manual difference rate input
+      if (field === 'diffInRate') {
+        updatedItem.diffInRate = parseFloat(value) || 0;
+      }
+      
       // Auto-calculate lead cost and charges
       if (field === 'leadInKm' && value > 0 && item.leadType) {
         try {
@@ -1690,11 +1713,6 @@ const handleCellEdit = async (id, field, value) => {
       if (field === 'source' && value.trim() && updatedItem.materialName && updatedItem.leadInKm > 0) {
         shouldAutoSave = true;
       }
-      
-      // Remove SSR rate logic - keep all rates as 0
-      updatedItem.ssrRate = 0;
-      updatedItem.currentRate = 0;
-      updatedItem.diffInRate = 0;
       
       if (field === 'materialName' && item.isNewRow) {
         const existingMaterial = leadData.find(existing => 
@@ -1764,7 +1782,7 @@ const handleCellEdit = async (id, field, value) => {
         } else {
           addNotification('Auto-save failed: ' + (result.error || 'Unknown error'), 'error');
         }
-      }, 100); // Reduced from 500ms to 100ms for immediate response
+      }, 100);
     }
   }
   
@@ -1798,7 +1816,9 @@ const renderEditableCell = (item, field, value, type = 'text') => {
                      !isInEditMode;
   
   // For saved rows not in edit mode, make all fields read-only except for new rows
-  const isFieldReadOnly = item.isSaved && !isInEditMode && !item.isNewRow;
+  // But allow rate fields to be editable even for saved rows
+  const isFieldReadOnly = item.isSaved && !isInEditMode && !item.isNewRow && 
+                          !['ssrRate', 'currentRate', 'diffInRate'].includes(field);
   
   if (isEditing && !isReadOnly && !isFieldReadOnly) {
     if (field === 'materialName') {
@@ -1857,6 +1877,27 @@ const renderEditableCell = (item, field, value, type = 'text') => {
           field === 'leadCost' ? 'font-semibold text-green-700' : 'text-gray-600'
         }`}
         title={value || ''}
+      />
+    );
+  }
+  
+  // Make rate fields always editable
+  if (['ssrRate', 'currentRate', 'diffInRate'].includes(field)) {
+    return (
+      <input
+        type="number"
+        step="0.01"
+        value={value || 0}
+        onChange={(e) => handleCellEdit(item.id, field, e.target.value)}
+        onFocus={() => setEditingCell({ id: item.id, field })}
+        className={`w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:border-blue-500 bg-white text-sm text-center ${
+          field === 'diffInRate' ? 'font-semibold text-blue-700 bg-blue-50' : ''
+        }`}
+        title={
+          field === 'ssrRate' ? 'SSR Rate - Enter rate from schedule' :
+          field === 'currentRate' ? 'Current Rate - Enter current market rate' :
+          'Difference in Rates - Auto calculated (Current - SSR) or manually editable'
+        }
       />
     );
   }
@@ -2059,33 +2100,15 @@ useEffect(() => {
                 title="Lead Cost = Lead Charges ÷ Lead Factor"
               />
             </td>
+           <td className="px-3 py-3 text-sm text-gray-900 border-r w-28">
+  {renderEditableCell(item, 'ssrRate', item.ssrRate, 'number')}
+</td>
             <td className="px-3 py-3 text-sm text-gray-900 border-r w-28">
-              <input
-                type="text"
-                value="0"
-                readOnly
-                className="w-full px-2 py-1 border border-gray-300 rounded bg-gray-100 cursor-not-allowed text-gray-600 text-sm text-center"
-                title="SSR Rate - Always 0"
-              />
-            </td>
-            <td className="px-3 py-3 text-sm text-gray-900 border-r w-28">
-              <input
-                type="text"
-                value="0"
-                readOnly
-                className="w-full px-2 py-1 border border-gray-300 rounded bg-gray-100 cursor-not-allowed text-gray-600 text-sm text-center"
-                title="Current Rate - Always 0"
-              />
-            </td>
-            <td className="px-3 py-3 text-sm text-gray-900 border-r w-28">
-              <input
-                type="text"
-                value="0"
-                readOnly
-                className="w-full px-2 py-1 border border-gray-300 rounded bg-gray-100 cursor-not-allowed text-gray-600 text-sm text-center"
-                title="Difference in Rates - Always 0"
-              />
-            </td>
+  {renderEditableCell(item, 'currentRate', item.currentRate, 'number')}
+</td>
+           <td className="px-3 py-3 text-sm text-gray-900 border-r w-28">
+  {renderEditableCell(item, 'diffInRate', item.diffInRate, 'number')}
+</td>
             <td className="px-3 py-3 text-sm text-gray-900 border-r w-24">
               {renderEditableCell(item, 'rateUnit', item.rateUnit)}
             </td>
