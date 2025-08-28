@@ -1043,8 +1043,8 @@ const generatePDF = async () => {
           </thead>
           <tbody>
             ${items.map((item, index) => {
-              const naturalSandData = getItemMaterialData(item, 'NATURAL_SAND');
-              const otherMaterialData = getItemMaterialData(item, 'OTHER');
+              const naturalSandData = getItemCombinedMaterialData(item, 'NATURAL_SAND');
+              const otherMaterialData = getItemCombinedMaterialData(item, 'OTHER');
               
               return `
                 <tr>
@@ -1066,9 +1066,9 @@ const generatePDF = async () => {
                     ${item.unit}
                   </td>
                   ${naturalSandMaterials.map((material) => {
-                    const materialData = naturalSandData.find(data => 
+                    const materialData = naturalSandData.find ? naturalSandData.find(data => 
                       data.materialName === material.materialName
-                    );
+                    ) : null;
                     return `
                       <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #f8fbff;">
                         ${materialData ? materialData.factor.toFixed(5) : ''}
@@ -1078,17 +1078,14 @@ const generatePDF = async () => {
                       </td>
                     `;
                   }).join('')}
-                  ${otherMineralMaterials.length > 0 ? (() => {
-    const otherMaterialData = getItemCombinedMaterialData(item, 'OTHER');
-    return `
+                  ${otherMineralMaterials.length > 0 ? `
       <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #fefbf0;">
         ${otherMaterialData.hasData ? otherMaterialData.combinedFactor.toFixed(5) : ''}
       </td>
       <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #fefbf0;">
         ${otherMaterialData.hasData ? otherMaterialData.combinedQuantity.toFixed(3) : ''}
       </td>
-    `;
-  })() : ''}
+  ` : ''}
                 </tr>
               `;
             }).join('')}
@@ -1126,12 +1123,12 @@ ${otherMineralMaterials.length > 0 ? `
                   ${NATURAL_SAND_RATE.toFixed(3)}
                 </td>
               `).join('')}
-              ${otherMineralMaterials.map(() => `
+              ${otherMineralMaterials.length > 0 ? `
                 <td style="border: 1px solid #333; padding: 6px; text-align: center; background-color: #fff3e0;"></td>
                 <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #fff3e0;">
                   ${OTHER_MINERALS_RATE.toFixed(3)}
                 </td>
-              `).join('')}
+              ` : ''}
             </tr>
             
             <!-- Total Amount Row -->
@@ -1148,15 +1145,12 @@ ${otherMineralMaterials.length > 0 ? `
                   </td>
                 `;
               }).join('')}
-              ${otherMineralMaterials.map((material) => {
-                const totalAmount = material.totalQuantity * OTHER_MINERALS_RATE;
-                return `
-                  <td style="border: 1px solid #333; padding: 6px; text-align: center; background-color: #fff3e0;"></td>
-                  <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #fff3e0;">
-                    ${totalAmount.toFixed(3)}
-                  </td>
-                `;
-              }).join('')}
+              ${otherMineralMaterials.length > 0 ? `
+                <td style="border: 1px solid #333; padding: 6px; text-align: center; background-color: #fff3e0;"></td>
+                <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #fff3e0;">
+                  ${(otherMineralMaterials.reduce((total, material) => total + material.totalQuantity, 0) * OTHER_MINERALS_RATE).toFixed(3)}
+                </td>
+              ` : ''}
             </tr>
             
             <!-- Grand Total Amount Row -->
@@ -1174,7 +1168,7 @@ ${otherMineralMaterials.length > 0 ? `
                 const overallGrandTotal = naturalSandGrandTotal + otherMineralsGrandTotal;
                 
                 return `
-                  <td colspan="${(naturalSandMaterials.length * 2) + (otherMineralMaterials.length * 2)}" 
+                  <td colspan="${(naturalSandMaterials.length * 2) + (otherMineralMaterials.length > 0 ? 2 : 0)}" 
                       style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; font-weight: bold; background-color: #fff9c4;">
                     ${overallGrandTotal.toFixed(3)}
                   </td>
