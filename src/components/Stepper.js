@@ -48,8 +48,8 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
       id: 5, 
       name: 'MAT', 
       path: '/mat', 
-      icon: <FaStar className="w-5 h-5 text-gray-400" />, 
-      activeIcon: <BsStars className="w-5 h-5 text-gray-400" />, 
+      icon: <FaStar className="w-5 h-5 " />, 
+      activeIcon: <BsStars className="w-5 h-5 animate-pulse" />, 
       disabled: true 
     },
     { 

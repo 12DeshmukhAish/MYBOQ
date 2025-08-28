@@ -46,6 +46,7 @@ import RenewPlanPage from "./components/RenewPlan";
 import LeadQuarryManagement from "./components/Lead";
 import ErrorReportingSystem from "./components/ErrorReporting";
 import RoyaltyComponent from "./components/Royalty";
+import MaterialTestingPage from "./components/MaterialTesting";
 
 // Global Error Detection Hook
 const useGlobalErrorDetection = () => {
@@ -924,6 +925,16 @@ function App() {
                     <ProtectedRoute>
                       <Layout>
                         <LeadQuarryManagement />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/mat" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <MaterialTestingPage />
                       </Layout>
                     </ProtectedRoute>
                   }

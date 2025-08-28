@@ -647,58 +647,110 @@ const processRoyaltyMaterials = async (itemsWithQuantities, materials) => {
 
   // Helper function to get material data for an item
 
-const getItemMaterialData = (item, materialType) => {
+const getItemCombinedMaterialData = (item, materialType) => {
   const materialsToCheck = materialType === 'NATURAL_SAND' ? naturalSandMaterials : otherMineralMaterials;
-  const itemMaterialData = [];
+  
+  if (materialType === 'NATURAL_SAND') {
+    // Keep existing logic for Natural Sand (separate columns per material)
+    const itemMaterialData = [];
+    materialsToCheck.forEach((material, materialIndex) => {
+      let materialConstant = 0;
+      let materialFound = false;
 
-  // For each material in the specified type, check if this item has that material
-  materialsToCheck.forEach((material, materialIndex) => {
-    let materialConstant = 0;
-    let materialFound = false;
-
-    // Check consumption materials first (like in MeasurementComponent)
-    if (item.consumptionMaterials && Array.isArray(item.consumptionMaterials)) {
-      const materialMatch = item.consumptionMaterials.find(mat => {
-        const matchName = mat.materialName && mat.materialName.trim().toLowerCase();
-        const targetName = material.materialName.trim().toLowerCase();
-        return matchName === targetName;
-      });
-      
-      if (materialMatch) {
-        materialConstant = parseFloat(materialMatch.constant) || 0;
-        materialFound = true;
+      // Check consumption materials first
+      if (item.consumptionMaterials && Array.isArray(item.consumptionMaterials)) {
+        const materialMatch = item.consumptionMaterials.find(mat => {
+          const matchName = mat.materialName && mat.materialName.trim().toLowerCase();
+          const targetName = material.materialName.trim().toLowerCase();
+          return matchName === targetName;
+        });
+        
+        if (materialMatch) {
+          materialConstant = parseFloat(materialMatch.constant) || 0;
+          materialFound = true;
+        }
       }
-    }
-    
-    // Fallback to transaction item properties (like in MeasurementComponent)
-    if (!materialFound && item.materials && Array.isArray(item.materials)) {
-      const materialMatch = item.materials.find(mat => {
-        const matchName = mat.material && mat.material.trim().toLowerCase();
-        const targetName = material.materialName.trim().toLowerCase();
-        return matchName === targetName;
-      });
       
-      if (materialMatch) {
-        materialConstant = parseFloat(materialMatch.materialConstant) || 0;
-        materialFound = true;
+      // Fallback to transaction item properties
+      if (!materialFound && item.materials && Array.isArray(item.materials)) {
+        const materialMatch = item.materials.find(mat => {
+          const matchName = mat.material && mat.material.trim().toLowerCase();
+          const targetName = material.materialName.trim().toLowerCase();
+          return matchName === targetName;
+        });
+        
+        if (materialMatch) {
+          materialConstant = parseFloat(materialMatch.materialConstant) || 0;
+          materialFound = true;
+        }
       }
-    }
 
-    // Calculate quantity: constant * item quantity (same logic as MeasurementComponent)
-    const calculatedQuantity = materialFound ? (materialConstant * parseFloat(item.quantity || 0)) : 0;
-    
-    // Always push data for consistent column structure (even if empty)
-    itemMaterialData.push({
-      materialIndex: materialIndex,
-      materialName: material.materialName,
-      factor: materialFound ? materialConstant : 0,
-      quantity: calculatedQuantity,
-      unit: material.unit,
-      found: materialFound
+      const calculatedQuantity = materialFound ? (materialConstant * parseFloat(item.quantity || 0)) : 0;
+      
+      itemMaterialData.push({
+        materialIndex: materialIndex,
+        materialName: material.materialName,
+        factor: materialFound ? materialConstant : 0,
+        quantity: calculatedQuantity,
+        unit: material.unit,
+        found: materialFound
+      });
     });
-  });
 
-  return itemMaterialData;
+    return itemMaterialData;
+  } else {
+    // NEW LOGIC: For Other Minerals, combine all materials into single factor/quantity
+    let combinedFactor = 0;
+    let combinedQuantity = 0;
+    let materialsFound = 0;
+
+    materialsToCheck.forEach((material) => {
+      let materialConstant = 0;
+      let materialFound = false;
+
+      // Check consumption materials first
+      if (item.consumptionMaterials && Array.isArray(item.consumptionMaterials)) {
+        const materialMatch = item.consumptionMaterials.find(mat => {
+          const matchName = mat.materialName && mat.materialName.trim().toLowerCase();
+          const targetName = material.materialName.trim().toLowerCase();
+          return matchName === targetName;
+        });
+        
+        if (materialMatch) {
+          materialConstant = parseFloat(materialMatch.constant) || 0;
+          materialFound = true;
+        }
+      }
+      
+      // Fallback to transaction item properties
+      if (!materialFound && item.materials && Array.isArray(item.materials)) {
+        const materialMatch = item.materials.find(mat => {
+          const matchName = mat.material && mat.material.trim().toLowerCase();
+          const targetName = material.materialName.trim().toLowerCase();
+          return matchName === targetName;
+        });
+        
+        if (materialMatch) {
+          materialConstant = parseFloat(materialMatch.materialConstant) || 0;
+          materialFound = true;
+        }
+      }
+
+      if (materialFound) {
+        combinedFactor += materialConstant;
+        combinedQuantity += (materialConstant * parseFloat(item.quantity || 0));
+        materialsFound++;
+      }
+    });
+
+    // Return single combined result for Other Minerals
+    return {
+      combinedFactor: combinedFactor,
+      combinedQuantity: combinedQuantity,
+      materialsFound: materialsFound,
+      hasData: materialsFound > 0
+    };
+  }
 };
   // Calculate column spans
   const naturalSandColumns = naturalSandMaterials.length;
@@ -723,9 +775,9 @@ const RoyaltyTable = ({ isPreview = false }) => (
             </th>
           )}
           
-          {/* Other Minerals Section */}
+          {/* Other Minerals Section - UPDATED: Only 2 columns total */}
           {otherMaterialColumns > 0 && (
-            <th className="border border-gray-300 p-2 text-center bg-orange-50" colSpan={otherMaterialColumns * 2}>
+            <th className="border border-gray-300 p-2 text-center bg-orange-50" colSpan="2">
               OTHER MINERALS
             </th>
           )}
@@ -739,20 +791,20 @@ const RoyaltyTable = ({ isPreview = false }) => (
             </React.Fragment>
           ))}
           
-          {/* Other Materials Factor/Qty headers */}
-          {otherMineralMaterials.map((_, index) => (
-            <React.Fragment key={`om-headers-${index}`}>
+          {/* Other Materials Factor/Qty headers - UPDATED: Only one pair */}
+          {otherMaterialColumns > 0 && (
+            <React.Fragment>
               <th className="border border-gray-300 p-1 text-center text-xs bg-orange-50">Factor</th>
               <th className="border border-gray-300 p-1 text-center text-xs bg-orange-50">Qty.</th>
             </React.Fragment>
-          ))}
+          )}
         </tr>
       </thead>
       <tbody>
         {items.length > 0 ? (
           items.map((item, index) => {
-            const naturalSandData = getItemMaterialData(item, 'NATURAL_SAND');
-            const otherMaterialData = getItemMaterialData(item, 'OTHER');
+            const naturalSandData = getItemCombinedMaterialData(item, 'NATURAL_SAND');
+            const otherMaterialData = getItemCombinedMaterialData(item, 'OTHER');
 
             return (
               <tr key={item.id} className="hover:bg-gray-50">
@@ -776,7 +828,7 @@ const RoyaltyTable = ({ isPreview = false }) => (
                   {item.unit}
                 </td>
                 
-                {/* Natural Sand columns */}
+                {/* Natural Sand columns - keep separate columns per material */}
                 {naturalSandMaterials.map((material, materialIndex) => {
                   const materialData = naturalSandData.find(data => 
                     data.materialName === material.materialName
@@ -794,29 +846,23 @@ const RoyaltyTable = ({ isPreview = false }) => (
                   );
                 })}
                 
-                {/* Other Materials columns */}
-                {otherMineralMaterials.map((material, materialIndex) => {
-                  const materialData = otherMaterialData.find(data => 
-                    data.materialName === material.materialName
-                  );
-                  
-                  return (
-                    <React.Fragment key={`om-data-${materialIndex}`}>
-                      <td className="border border-gray-300 p-2 text-center font-mono bg-orange-25">
-                        {materialData ? materialData.factor.toFixed(5) : ''}
-                      </td>
-                      <td className="border border-gray-300 p-2 text-center font-mono bg-orange-25">
-                        {materialData ? materialData.quantity.toFixed(3) : ''}
-                      </td>
-                    </React.Fragment>
-                  );
-                })}
+                {/* Other Materials columns - UPDATED: Single combined column pair */}
+                {otherMaterialColumns > 0 && (
+                  <React.Fragment>
+                    <td className="border border-gray-300 p-2 text-center font-mono bg-orange-25">
+                      {otherMaterialData.hasData ? otherMaterialData.combinedFactor.toFixed(5) : ''}
+                    </td>
+                    <td className="border border-gray-300 p-2 text-center font-mono bg-orange-25">
+                      {otherMaterialData.hasData ? otherMaterialData.combinedQuantity.toFixed(3) : ''}
+                    </td>
+                  </React.Fragment>
+                )}
               </tr>
             );
           })
         ) : (
           <tr>
-            <td colSpan={4 + (naturalSandColumns * 2) + (otherMaterialColumns * 2)} 
+            <td colSpan={4 + (naturalSandColumns * 2) + (otherMaterialColumns > 0 ? 2 : 0)} 
                 className="border border-gray-300 p-8 text-center text-gray-500">
               <div className="flex flex-col items-center gap-2">
                 <FileText className="h-8 w-8 text-gray-400" />
@@ -827,137 +873,119 @@ const RoyaltyTable = ({ isPreview = false }) => (
         )}
       </tbody>
       
-      {/* Totals row */}
+      {/* Updated Totals section */}
       {items.length > 0 && (naturalSandColumns > 0 || otherMaterialColumns > 0) && (
-  <tfoot className="bg-gray-100 font-bold">
-    {/* Total Quantity Row */}
-    <tr>
-      <td colSpan="4" className="border border-gray-300 p-2 text-center">
-        Total Qty. in Cubic Metre:
-      </td>
-      
-      {/* Natural Sand quantity totals */}
-      {naturalSandMaterials.map((material, index) => (
-        <React.Fragment key={`ns-total-${index}`}>
-          <td className="border border-gray-300 p-2 text-center bg-blue-50">
-            {/* Factor column - leave empty for totals */}
-          </td>
-          <td className="border border-gray-300 p-2 text-center font-mono bg-blue-50">
-            {material.totalQuantity.toFixed(3)}
-          </td>
-        </React.Fragment>
-      ))}
-      
-      {/* Other Materials quantity totals */}
-      {otherMineralMaterials.map((material, index) => (
-        <React.Fragment key={`om-total-${index}`}>
-          <td className="border border-gray-300 p-2 text-center bg-orange-50">
-            {/* Factor column - leave empty for totals */}
-          </td>
-          <td className="border border-gray-300 p-2 text-center font-mono bg-orange-50">
-            {material.totalQuantity.toFixed(3)}
-          </td>
-        </React.Fragment>
-      ))}
-    </tr>
-    
-    {/* Rate Row */}
-    <tr>
-      <td colSpan="4" className="border border-gray-300 p-2 text-center">
-        Rate INR.:
-      </td>
-      
-      {/* Natural Sand rates */}
-      {naturalSandMaterials.map((material, index) => (
-        <React.Fragment key={`ns-rate-${index}`}>
-          <td className="border border-gray-300 p-2 text-center bg-blue-50">
-            {/* Factor column - leave empty for rates */}
-          </td>
-          <td className="border border-gray-300 p-2 text-center font-mono bg-blue-50">
-            {NATURAL_SAND_RATE.toFixed(3)}
-          </td>
-        </React.Fragment>
-      ))}
-      
-      {/* Other Materials rates */}
-      {otherMineralMaterials.map((material, index) => (
-        <React.Fragment key={`om-rate-${index}`}>
-          <td className="border border-gray-300 p-2 text-center bg-orange-50">
-            {/* Factor column - leave empty for rates */}
-          </td>
-          <td className="border border-gray-300 p-2 text-center font-mono bg-orange-50">
-            {OTHER_MINERALS_RATE.toFixed(3)}
-          </td>
-        </React.Fragment>
-      ))}
-    </tr>
-    
-    {/* Total Amount Row */}
-    <tr>
-      <td colSpan="4" className="border border-gray-300 p-2 text-center">
-        Total Amount INR.:
-      </td>
-      
-      {/* Natural Sand amounts */}
-      {naturalSandMaterials.map((material, index) => {
-        const totalAmount = material.totalQuantity * NATURAL_SAND_RATE;
-        return (
-          <React.Fragment key={`ns-amount-${index}`}>
-            <td className="border border-gray-300 p-2 text-center bg-blue-50">
-              {/* Factor column - leave empty for amounts */}
+        <tfoot className="bg-gray-100 font-bold">
+          {/* Total Quantity Row */}
+          <tr>
+            <td colSpan="4" className="border border-gray-300 p-2 text-center">
+              Total Qty. in Cubic Metre:
             </td>
-            <td className="border border-gray-300 p-2 text-center font-mono bg-blue-50">
-              {totalAmount.toFixed(3)}
+            
+            {/* Natural Sand quantity totals */}
+            {naturalSandMaterials.map((material, index) => (
+              <React.Fragment key={`ns-total-${index}`}>
+                <td className="border border-gray-300 p-2 text-center bg-blue-50"></td>
+                <td className="border border-gray-300 p-2 text-center font-mono bg-blue-50">
+                  {material.totalQuantity.toFixed(3)}
+                </td>
+              </React.Fragment>
+            ))}
+            
+            {/* Other Materials combined quantity total */}
+            {otherMaterialColumns > 0 && (
+              <React.Fragment>
+                <td className="border border-gray-300 p-2 text-center bg-orange-50"></td>
+                <td className="border border-gray-300 p-2 text-center font-mono bg-orange-50">
+                  {otherMineralMaterials.reduce((total, material) => total + material.totalQuantity, 0).toFixed(3)}
+                </td>
+              </React.Fragment>
+            )}
+          </tr>
+          
+          {/* Rate Row */}
+          <tr>
+            <td colSpan="4" className="border border-gray-300 p-2 text-center">
+              Rate INR.:
             </td>
-          </React.Fragment>
-        );
-      })}
-      
-      {/* Other Materials amounts */}
-      {otherMineralMaterials.map((material, index) => {
-        const totalAmount = material.totalQuantity * OTHER_MINERALS_RATE;
-        return (
-          <React.Fragment key={`om-amount-${index}`}>
-            <td className="border border-gray-300 p-2 text-center bg-orange-50">
-              {/* Factor column - leave empty for amounts */}
+            
+            {/* Natural Sand rates */}
+            {naturalSandMaterials.map(() => (
+              <React.Fragment key={`ns-rate`}>
+                <td className="border border-gray-300 p-2 text-center bg-blue-50"></td>
+                <td className="border border-gray-300 p-2 text-center font-mono bg-blue-50">
+                  {NATURAL_SAND_RATE.toFixed(3)}
+                </td>
+              </React.Fragment>
+            ))}
+            
+            {/* Other Materials combined rate */}
+            {otherMaterialColumns > 0 && (
+              <React.Fragment>
+                <td className="border border-gray-300 p-2 text-center bg-orange-50"></td>
+                <td className="border border-gray-300 p-2 text-center font-mono bg-orange-50">
+                  {OTHER_MINERALS_RATE.toFixed(3)}
+                </td>
+              </React.Fragment>
+            )}
+          </tr>
+          
+          {/* Total Amount Row */}
+          <tr>
+            <td colSpan="4" className="border border-gray-300 p-2 text-center">
+              Total Amount INR.:
             </td>
-            <td className="border border-gray-300 p-2 text-center font-mono bg-orange-50">
-              {totalAmount.toFixed(3)}
+            
+            {/* Natural Sand amounts */}
+            {naturalSandMaterials.map((material, index) => {
+              const totalAmount = material.totalQuantity * NATURAL_SAND_RATE;
+              return (
+                <React.Fragment key={`ns-amount-${index}`}>
+                  <td className="border border-gray-300 p-2 text-center bg-blue-50"></td>
+                  <td className="border border-gray-300 p-2 text-center font-mono bg-blue-50">
+                    {totalAmount.toFixed(3)}
+                  </td>
+                </React.Fragment>
+              );
+            })}
+            
+            {/* Other Materials combined amount */}
+            {otherMaterialColumns > 0 && (
+              <React.Fragment>
+                <td className="border border-gray-300 p-2 text-center bg-orange-50"></td>
+                <td className="border border-gray-300 p-2 text-center font-mono bg-orange-50">
+                  {(otherMineralMaterials.reduce((total, material) => total + material.totalQuantity, 0) * OTHER_MINERALS_RATE).toFixed(3)}
+                </td>
+              </React.Fragment>
+            )}
+          </tr>
+          
+          {/* Grand Total Amount Row */}
+          <tr className="bg-yellow-100">
+            <td colSpan="4" className="border border-gray-300 p-2 text-center font-bold">
+              Grand Total Amount INR.:
             </td>
-          </React.Fragment>
-        );
-      })}
-    </tr>
-    
-    {/* Grand Total Amount Row */}
-    <tr className="bg-yellow-100">
-      <td colSpan="4" className="border border-gray-300 p-2 text-center font-bold">
-        Grand Total Amount INR.:
-      </td>
-      
-      {/* Calculate and display grand total */}
-      {(() => {
-        const naturalSandGrandTotal = naturalSandMaterials.reduce((sum, material) => 
-          sum + (material.totalQuantity * NATURAL_SAND_RATE), 0
-        );
-        const otherMineralsGrandTotal = otherMineralMaterials.reduce((sum, material) => 
-          sum + (material.totalQuantity * OTHER_MINERALS_RATE), 0
-        );
-        const overallGrandTotal = naturalSandGrandTotal + otherMineralsGrandTotal;
-        
-        return (
-          <td colSpan={`${(naturalSandColumns * 2) + (otherMaterialColumns * 2)}`} 
-              className="border border-gray-300 p-2 text-center font-mono font-bold bg-yellow-100">
-            {overallGrandTotal.toFixed(3)}
-          </td>
-        );
-      })()}
-    </tr>
-  </tfoot>
-)}
-
+            
+            {(() => {
+              const naturalSandGrandTotal = naturalSandMaterials.reduce((sum, material) => 
+                sum + (material.totalQuantity * NATURAL_SAND_RATE), 0
+              );
+              const otherMineralsGrandTotal = otherMineralMaterials.reduce((sum, material) => 
+                sum + (material.totalQuantity * OTHER_MINERALS_RATE), 0
+              );
+              const overallGrandTotal = naturalSandGrandTotal + otherMineralsGrandTotal;
+              
+              return (
+                <td colSpan={`${(naturalSandColumns * 2) + (otherMaterialColumns > 0 ? 2 : 0)}`} 
+                    className="border border-gray-300 p-2 text-center font-mono font-bold bg-yellow-100">
+                  {overallGrandTotal.toFixed(3)}
+                </td>
+              );
+            })()}
+          </tr>
+        </tfoot>
+      )}
     </table>
-    
   </div>
 );
 const generatePDF = async () => {
@@ -996,21 +1024,21 @@ const generatePDF = async () => {
                   NATURAL SAND
                 </th>
               ` : ''}
-              ${otherMineralMaterials.length > 0 ? `
-                <th style="border: 1px solid #333; padding: 8px; text-align: center; background-color: #fff3e0;" colspan="${otherMineralMaterials.length * 2}">
-                  OTHER MINERALS
-                </th>
-              ` : ''}
+             ${otherMineralMaterials.length > 0 ? `
+    <th style="border: 1px solid #333; padding: 8px; text-align: center; background-color: #fff3e0;" colspan="2">
+      OTHER MINERALS
+    </th>
+  ` : ''}
             </tr>
             <tr>
               ${naturalSandMaterials.map(() => `
                 <th style="border: 1px solid #333; padding: 4px; text-align: center; font-size: 8px; background-color: #e3f2fd;">Factor</th>
                 <th style="border: 1px solid #333; padding: 4px; text-align: center; font-size: 8px; background-color: #e3f2fd;">Qty.</th>
               `).join('')}
-              ${otherMineralMaterials.map(() => `
-                <th style="border: 1px solid #333; padding: 4px; text-align: center; font-size: 8px; background-color: #fff3e0;">Factor</th>
-                <th style="border: 1px solid #333; padding: 4px; text-align: center; font-size: 8px; background-color: #fff3e0;">Qty.</th>
-              `).join('')}
+               ${otherMineralMaterials.length > 0 ? `
+    <th style="border: 1px solid #333; padding: 4px; text-align: center; font-size: 8px; background-color: #fff3e0;">Factor</th>
+    <th style="border: 1px solid #333; padding: 4px; text-align: center; font-size: 8px; background-color: #fff3e0;">Qty.</th>
+  ` : ''}
             </tr>
           </thead>
           <tbody>
@@ -1050,19 +1078,17 @@ const generatePDF = async () => {
                       </td>
                     `;
                   }).join('')}
-                  ${otherMineralMaterials.map((material) => {
-                    const materialData = otherMaterialData.find(data => 
-                      data.materialName === material.materialName
-                    );
-                    return `
-                      <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #fefbf0;">
-                        ${materialData ? materialData.factor.toFixed(5) : ''}
-                      </td>
-                      <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #fefbf0;">
-                        ${materialData ? materialData.quantity.toFixed(3) : ''}
-                      </td>
-                    `;
-                  }).join('')}
+                  ${otherMineralMaterials.length > 0 ? (() => {
+    const otherMaterialData = getItemCombinedMaterialData(item, 'OTHER');
+    return `
+      <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #fefbf0;">
+        ${otherMaterialData.hasData ? otherMaterialData.combinedFactor.toFixed(5) : ''}
+      </td>
+      <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #fefbf0;">
+        ${otherMaterialData.hasData ? otherMaterialData.combinedQuantity.toFixed(3) : ''}
+      </td>
+    `;
+  })() : ''}
                 </tr>
               `;
             }).join('')}
@@ -1081,12 +1107,12 @@ const generatePDF = async () => {
                   ${material.totalQuantity.toFixed(3)}
                 </td>
               `).join('')}
-              ${otherMineralMaterials.map((material) => `
-                <td style="border: 1px solid #333; padding: 6px; text-align: center; background-color: #fff3e0;"></td>
-                <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #fff3e0;">
-                  ${material.totalQuantity.toFixed(3)}
-                </td>
-              `).join('')}
+${otherMineralMaterials.length > 0 ? `
+    <td style="border: 1px solid #333; padding: 6px; text-align: center; background-color: #fff3e0;"></td>
+    <td style="border: 1px solid #333; padding: 6px; text-align: center; font-family: monospace; background-color: #fff3e0;">
+      ${otherMineralMaterials.reduce((total, material) => total + material.totalQuantity, 0).toFixed(3)}
+    </td>
+  ` : ''}
             </tr>
             
             <!-- Rate Row -->
