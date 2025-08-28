@@ -224,6 +224,7 @@ const fetchMaterialsForDropdown = async () => {
     const materialsWithDetails = [];
     const materialsMap = new Map(); // To track unique materials by ID
     const materialNamesSet = new Set(); // To track unique material names
+    const processedMaterialIds = new Set(); // Additional check for material IDs
 
     for (const [itemNo, itemData] of Object.entries(consumptionMaterialsCache)) {
       try {
@@ -234,54 +235,68 @@ const fetchMaterialsForDropdown = async () => {
             try {
               if (consumption.fkMaterialId && consumption.fkMaterialId > 0) {
                 
-                // Check if material already exists by ID or name
-                if (!materialsMap.has(consumption.fkMaterialId) && 
-                    !materialNamesSet.has(consumption.materialName)) {
+                // Enhanced uniqueness check
+                const materialId = consumption.fkMaterialId;
+                const materialName = consumption.materialName?.trim().toLowerCase();
+                
+                // Skip if already processed by ID or name
+                if (processedMaterialIds.has(materialId) || 
+                    materialNamesSet.has(materialName)) {
+                  console.log(`Skipping duplicate material: ${consumption.materialName} (ID: ${materialId})`);
+                  continue;
+                }
+                
+                const materialDetails = await getMaterialById(consumption.fkMaterialId);
+                
+                let ssrRate = 0;
+                if (consumption.fkDetailedItemId) {
+                  ssrRate = await getSSRRateByDetailedItemId(consumption.fkDetailedItemId);
+                }
+                
+                if (materialDetails) {
+                  const materialInfo = {
+                    id: consumption.fkMaterialId,
+                    name: materialDetails.materialName || consumption.materialName,
+                    unit: consumption.materialUnit || materialDetails.unit || 'Unit',
+                    leadFactor: materialDetails.leadFactor || 0,
+                    leadType: materialDetails.leadType || 'MACHINE', // Default to MACHINE if empty
+                    royalty: materialDetails.royalty || '',
+                    constant: consumption.constant || 0,
+                    consumptionMaterialId: consumption.consumptionMaterialId,
+                    fkDetailedItemId: consumption.fkDetailedItemId || null,
+                    ssrRate: ssrRate || 0,
+                    sourceItemNo: itemNo
+                  };
                   
-                  const materialDetails = await getMaterialById(consumption.fkMaterialId);
+                  // Add to tracking sets and map
+                  processedMaterialIds.add(materialId);
+                  materialNamesSet.add(materialName);
+                  materialsMap.set(materialId, materialInfo);
+                  materialsWithDetails.push(materialInfo);
                   
-                  let ssrRate = 0;
-                  if (consumption.fkDetailedItemId) {
-                    ssrRate = await getSSRRateByDetailedItemId(consumption.fkDetailedItemId);
-                  }
+                  console.log(`Added unique material: ${materialInfo.name} (ID: ${materialId})`);
+                } else {
+                  const fallbackMaterialInfo = {
+                    id: consumption.fkMaterialId,
+                    name: consumption.materialName || `Material ${consumption.fkMaterialId}`,
+                    unit: consumption.materialUnit || 'Unit',
+                    leadFactor: 0,
+                    leadType: 'MACHINE', // Default to MACHINE
+                    royalty: '',
+                    constant: consumption.constant || 0,
+                    consumptionMaterialId: consumption.consumptionMaterialId,
+                    fkDetailedItemId: consumption.fkDetailedItemId || null,
+                    ssrRate: ssrRate || 0,
+                    sourceItemNo: itemNo
+                  };
                   
-                  if (materialDetails) {
-                    const materialInfo = {
-                      id: consumption.fkMaterialId,
-                      name: materialDetails.materialName || consumption.materialName,
-                      unit: consumption.materialUnit || materialDetails.unit || 'Unit',
-                      leadFactor: materialDetails.leadFactor || 0,
-                      leadType: materialDetails.leadType || 'MACHINE', // Default to MACHINE if empty
-                      royalty: materialDetails.royalty || '',
-                      constant: consumption.constant || 0,
-                      consumptionMaterialId: consumption.consumptionMaterialId,
-                      fkDetailedItemId: consumption.fkDetailedItemId || null,
-                      ssrRate: ssrRate || 0,
-                      sourceItemNo: itemNo
-                    };
-                    
-                    materialsMap.set(consumption.fkMaterialId, materialInfo);
-                    materialNamesSet.add(materialInfo.name);
-                    materialsWithDetails.push(materialInfo);
-                  } else {
-                    const fallbackMaterialInfo = {
-                      id: consumption.fkMaterialId,
-                      name: consumption.materialName || `Material ${consumption.fkMaterialId}`,
-                      unit: consumption.materialUnit || 'Unit',
-                      leadFactor: 0,
-                      leadType: 'MACHINE', // Default to MACHINE
-                      royalty: '',
-                      constant: consumption.constant || 0,
-                      consumptionMaterialId: consumption.consumptionMaterialId,
-                      fkDetailedItemId: consumption.fkDetailedItemId || null,
-                      ssrRate: ssrRate || 0,
-                      sourceItemNo: itemNo
-                    };
-                    
-                    materialsMap.set(consumption.fkMaterialId, fallbackMaterialInfo);
-                    materialNamesSet.add(fallbackMaterialInfo.name);
-                    materialsWithDetails.push(fallbackMaterialInfo);
-                  }
+                  // Add to tracking sets and map
+                  processedMaterialIds.add(materialId);
+                  materialNamesSet.add(materialName);
+                  materialsMap.set(materialId, fallbackMaterialInfo);
+                  materialsWithDetails.push(fallbackMaterialInfo);
+                  
+                  console.log(`Added unique fallback material: ${fallbackMaterialInfo.name} (ID: ${materialId})`);
                 }
               }
             } catch (error) {
@@ -296,8 +311,24 @@ const fetchMaterialsForDropdown = async () => {
       }
     }
 
-    console.log(`Successfully processed ${materialsWithDetails.length} unique materials from consumption cache`);
-    return materialsWithDetails;
+    // Additional deduplication check based on material names (case-insensitive)
+    const finalMaterials = [];
+    const finalNamesSet = new Set();
+    
+    for (const material of materialsWithDetails) {
+      const normalizedName = material.name.trim().toLowerCase();
+      if (!finalNamesSet.has(normalizedName)) {
+        finalNamesSet.add(normalizedName);
+        finalMaterials.push(material);
+      } else {
+        console.log(`Removed duplicate material in final check: ${material.name}`);
+      }
+    }
+
+    console.log(`Successfully processed ${finalMaterials.length} unique materials from consumption cache`);
+    console.log(`Removed ${materialsWithDetails.length - finalMaterials.length} duplicate materials`);
+    
+    return finalMaterials;
 
   } catch (error) {
     console.error('Error getting materials from consumption cache:', error);
