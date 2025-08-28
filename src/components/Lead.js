@@ -1374,6 +1374,7 @@ const addNewRow = async () => {
   addNotification('Row deleted successfully', 'success');
 };
   // Auto-generate query chart// Auto-generate query chart with star pattern
+// Auto-generate query chart with star pattern - Updated to remove background borders
 const generateQueryChart = () => {
   const canvas = canvasRef.current;
   if (!canvas) return;
@@ -1507,7 +1508,7 @@ const generateQueryChart = () => {
     ctx.arc(materialX, materialY, 8, 0, 2 * Math.PI); // Increased radius
     ctx.fill();
 
-    // Distance label with better positioning
+    // Distance label WITHOUT background - just text
     ctx.fillStyle = '#1f2937';
     ctx.font = 'bold 13px Arial'; // Slightly larger font
     ctx.textAlign = 'center';
@@ -1521,23 +1522,11 @@ const generateQueryChart = () => {
     const finalDistanceLabelX = distanceLabelX + Math.cos(perpAngle) * offsetDistance;
     const finalDistanceLabelY = distanceLabelY - Math.sin(perpAngle) * offsetDistance;
     
-    // Add background to distance label for better visibility
+    // Just draw the distance text without background
     const distanceText = `${distance.toFixed(1)} KM`;
-    const textMetrics = ctx.measureText(distanceText);
-    const padding = 4;
-    
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-    ctx.fillRect(
-      finalDistanceLabelX - textMetrics.width/2 - padding, 
-      finalDistanceLabelY - 8 - padding,
-      textMetrics.width + padding * 2,
-      16 + padding * 2
-    );
-    
-    ctx.fillStyle = '#1f2937';
     ctx.fillText(distanceText, finalDistanceLabelX, finalDistanceLabelY);
 
-    // Enhanced location name and materials display
+    // Location name and materials display WITHOUT backgrounds
     ctx.font = 'bold 16px Arial';
     ctx.fillStyle = '#059669';
     
@@ -1560,30 +1549,11 @@ const generateQueryChart = () => {
       labelY += labelOffset;
     }
     
-    // Location name with background for better visibility
+    // Location name WITHOUT background - just text
     const locationText = group.location;
-    const locationMetrics = ctx.measureText(locationText);
-    const locationPadding = 6;
-    
-    // Background for location name
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-    const backgroundWidth = locationMetrics.width + locationPadding * 2;
-    const backgroundX = ctx.textAlign === 'left' ? 
-      labelX - locationPadding : 
-      labelX - backgroundWidth + locationPadding;
-    
-    ctx.fillRect(
-      backgroundX,
-      labelY - 12 - locationPadding,
-      backgroundWidth,
-      20 + locationPadding * 2
-    );
-    
-    // Location name
-    ctx.fillStyle = '#059669';
     ctx.fillText(locationText, labelX, labelY);
     
-    // Enhanced materials display - show all materials without truncation
+    // Materials display WITHOUT backgrounds - show all materials without truncation
     const maxLineWidth = 180; // Maximum width for each line in pixels
     const lineHeight = 14;
     
@@ -1613,27 +1583,9 @@ const generateQueryChart = () => {
       }
     });
     
-    // Draw each line of materials with background
+    // Draw each line of materials WITHOUT backgrounds - just text
     materialLines.forEach((line, lineIndex) => {
       const materialLineY = labelY + 20 + (lineIndex * lineHeight);
-      
-      // Background for materials text
-      const materialMetrics = ctx.measureText(line);
-      const materialPadding = 4;
-      const materialBackgroundWidth = materialMetrics.width + materialPadding * 2;
-      const materialBackgroundX = ctx.textAlign === 'left' ? 
-        labelX - materialPadding : 
-        labelX - materialBackgroundWidth + materialPadding;
-      
-      ctx.fillStyle = 'rgba(249, 250, 251, 0.95)';
-      ctx.fillRect(
-        materialBackgroundX,
-        materialLineY - 8 - materialPadding,
-        materialBackgroundWidth,
-        14 + materialPadding * 2
-      );
-      
-      ctx.fillStyle = '#6b7280';
       ctx.fillText(line, labelX, materialLineY);
     });
   });
