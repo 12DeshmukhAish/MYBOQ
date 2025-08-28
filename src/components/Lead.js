@@ -1101,20 +1101,30 @@ const saveIndividualRow = async (id) => {
 
   // Create location mappings based on lead data
   const createLocationMappings = (data) => {
-    const mappings = new Map();
-    
-    data.forEach(item => {
-      if (item.source && item.source.trim() !== '') {
-        const source = item.source.trim().toUpperCase();
-        if (!mappings.has(source)) {
-          mappings.set(source, []);
-        }
-        mappings.get(source).push(item);
-      }
-    });
-    
-    setLocationMappings(mappings);
+  const mappings = new Map();
+  
+  // Helper function to normalize location names
+  const normalizeLocation = (location) => {
+    return location
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, '') // Remove special characters
+      .replace(/\s+/g, ' ') // Normalize spaces
+      .trim();
   };
+  
+  data.forEach(item => {
+    if (item.source && item.source.trim() !== '') {
+      const normalizedSource = normalizeLocation(item.source);
+      if (!mappings.has(normalizedSource)) {
+        mappings.set(normalizedSource, []);
+      }
+      mappings.get(normalizedSource).push(item);
+    }
+  });
+  
+  setLocationMappings(mappings);
+};
 
   // Load data
   const loadData = async () => {
@@ -1371,8 +1381,8 @@ const generateQueryChart = () => {
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  canvas.width = 1000;
-  canvas.height = 600;
+  canvas.width = 1200; // Increased canvas width
+  canvas.height = 800; // Increased canvas height
 
   const centerX = canvas.width / 2;
   const centerY = canvas.height / 2;
@@ -1387,22 +1397,40 @@ const generateQueryChart = () => {
   ctx.strokeRect(centerX - rectWidth/2, centerY - rectHeight/2, rectWidth, rectHeight);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 14px Arial'; // Improved font
+  ctx.font = 'bold 14px Arial';
   ctx.textAlign = 'center';
   ctx.fillText('PROJECT SITE', centerX, centerY - 8);
   ctx.font = '12px Arial';
   ctx.fillText(workName || 'Main Site', centerX, centerY + 8);
 
-  // Group materials by location and distance
+  // Enhanced city normalization function
+  const normalizeLocation = (location) => {
+    return location
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, '') // Remove special characters
+      .replace(/\s+/g, ' ') // Normalize spaces
+      .trim();
+  };
+
+  // Group materials by normalized location and distance
   const locationGroups = new Map();
   const materialsWithLocation = leadData.filter(item => item.source && item.materialName);
   
   materialsWithLocation.forEach(material => {
-    const key = `${material.source}-${material.leadInKm}`;
+    const normalizedLocation = normalizeLocation(material.source);
+    const distance = parseFloat(material.leadInKm) || 0;
+    const key = `${normalizedLocation}-${distance}`;
+    
     if (!locationGroups.has(key)) {
-      locationGroups.set(key, []);
+      locationGroups.set(key, {
+        location: material.source, // Keep original casing for display
+        normalizedLocation,
+        distance,
+        materials: []
+      });
     }
-    locationGroups.get(key).push(material);
+    locationGroups.get(key).materials.push(material);
   });
 
   const groupedData = Array.from(locationGroups.values());
@@ -1412,11 +1440,11 @@ const generateQueryChart = () => {
     const baseAngle = Math.PI / 2; // 90 degrees (north)
     const angle = baseAngle - (index * (2 * Math.PI)) / groupedData.length; // Clockwise rotation
     
-    const distance = parseFloat(group[0].leadInKm) || 0;
+    const distance = group.distance;
     const maxDistance = Math.max(...leadData.map(item => parseFloat(item.leadInKm) || 0));
     
-    const baseRadius = 120;
-    const maxRadius = 250;
+    const baseRadius = 150; // Increased base radius
+    const maxRadius = 350; // Increased max radius
     const radius = baseRadius + (distance / Math.max(maxDistance, 1)) * (maxRadius - baseRadius);
     
     const materialX = centerX + Math.cos(angle) * radius;
@@ -1448,17 +1476,18 @@ const generateQueryChart = () => {
       }
     }
 
-    // Draw arrow
+    // Draw arrow with thicker line for better visibility
     ctx.strokeStyle = '#3b82f6';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 3; // Increased line width
     ctx.beginPath();
     ctx.moveTo(startX, startY);
     ctx.lineTo(materialX, materialY);
     ctx.stroke();
 
-    // Draw arrowhead
-    const arrowLength = 12;
+    // Draw arrowhead with larger size
+    const arrowLength = 15; // Increased arrow length
     const arrowAngle = Math.PI / 6;
+    ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(materialX, materialY);
     ctx.lineTo(
@@ -1472,15 +1501,15 @@ const generateQueryChart = () => {
     );
     ctx.stroke();
 
-    // Draw location point
+    // Draw location point with larger size
     ctx.fillStyle = '#10b981';
     ctx.beginPath();
-    ctx.arc(materialX, materialY, 6, 0, 2 * Math.PI);
+    ctx.arc(materialX, materialY, 8, 0, 2 * Math.PI); // Increased radius
     ctx.fill();
 
-    // Distance label
+    // Distance label with better positioning
     ctx.fillStyle = '#1f2937';
-    ctx.font = 'bold 12px Arial';
+    ctx.font = 'bold 13px Arial'; // Slightly larger font
     ctx.textAlign = 'center';
     
     const distanceLabelRadius = 0.6;
@@ -1488,20 +1517,35 @@ const generateQueryChart = () => {
     const distanceLabelY = startY + (materialY - startY) * distanceLabelRadius;
     
     const perpAngle = angle + Math.PI / 2;
-    const offsetDistance = 15;
+    const offsetDistance = 20; // Increased offset
     const finalDistanceLabelX = distanceLabelX + Math.cos(perpAngle) * offsetDistance;
     const finalDistanceLabelY = distanceLabelY - Math.sin(perpAngle) * offsetDistance;
     
-    ctx.fillText(`${distance.toFixed(1)} KM`, finalDistanceLabelX, finalDistanceLabelY);
+    // Add background to distance label for better visibility
+    const distanceText = `${distance.toFixed(1)} KM`;
+    const textMetrics = ctx.measureText(distanceText);
+    const padding = 4;
+    
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.fillRect(
+      finalDistanceLabelX - textMetrics.width/2 - padding, 
+      finalDistanceLabelY - 8 - padding,
+      textMetrics.width + padding * 2,
+      16 + padding * 2
+    );
+    
+    ctx.fillStyle = '#1f2937';
+    ctx.fillText(distanceText, finalDistanceLabelX, finalDistanceLabelY);
 
-    // Location name and materials
-    ctx.font = 'bold 16px Arial'; // Larger font for location
+    // Enhanced location name and materials display
+    ctx.font = 'bold 16px Arial';
     ctx.fillStyle = '#059669';
     
-    const labelOffset = 25;
+    const labelOffset = 35; // Increased offset for better spacing
     let labelX = materialX;
     let labelY = materialY;
     
+    // Determine text alignment based on position
     if (Math.cos(angle) > 0) {
       labelX += labelOffset;
       ctx.textAlign = 'left';
@@ -1516,46 +1560,133 @@ const generateQueryChart = () => {
       labelY += labelOffset;
     }
     
-    // Location name (bigger font)
-    ctx.fillText(group[0].source, labelX, labelY);
+    // Location name with background for better visibility
+    const locationText = group.location;
+    const locationMetrics = ctx.measureText(locationText);
+    const locationPadding = 6;
     
-    // Materials (comma-separated, smaller font)
-    ctx.font = '12px Arial';
+    // Background for location name
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+    const backgroundWidth = locationMetrics.width + locationPadding * 2;
+    const backgroundX = ctx.textAlign === 'left' ? 
+      labelX - locationPadding : 
+      labelX - backgroundWidth + locationPadding;
+    
+    ctx.fillRect(
+      backgroundX,
+      labelY - 12 - locationPadding,
+      backgroundWidth,
+      20 + locationPadding * 2
+    );
+    
+    // Location name
+    ctx.fillStyle = '#059669';
+    ctx.fillText(locationText, labelX, labelY);
+    
+    // Enhanced materials display - show all materials without truncation
+    const maxLineWidth = 180; // Maximum width for each line in pixels
+    const lineHeight = 14;
+    
+    ctx.font = '10px Arial';
     ctx.fillStyle = '#6b7280';
-    const materialNames = group.map(m => 
-      m.materialName.length > 15 ? m.materialName.substring(0, 15) + '...' : m.materialName
-    ).join(', ');
-    ctx.fillText(materialNames, labelX, labelY + 16);
+    
+    // Smart line breaking based on text width instead of fixed count
+    const materialLines = [];
+    let currentLine = '';
+    
+    group.materials.forEach((material, index) => {
+      const materialName = material.materialName;
+      const testLine = currentLine ? `${currentLine}, ${materialName}` : materialName;
+      const testWidth = ctx.measureText(testLine).width;
+      
+      if (testWidth > maxLineWidth && currentLine !== '') {
+        // Current line is full, start new line
+        materialLines.push(currentLine);
+        currentLine = materialName;
+      } else {
+        currentLine = testLine;
+      }
+      
+      // If it's the last material, add the current line
+      if (index === group.materials.length - 1) {
+        materialLines.push(currentLine);
+      }
+    });
+    
+    // Draw each line of materials with background
+    materialLines.forEach((line, lineIndex) => {
+      const materialLineY = labelY + 20 + (lineIndex * lineHeight);
+      
+      // Background for materials text
+      const materialMetrics = ctx.measureText(line);
+      const materialPadding = 4;
+      const materialBackgroundWidth = materialMetrics.width + materialPadding * 2;
+      const materialBackgroundX = ctx.textAlign === 'left' ? 
+        labelX - materialPadding : 
+        labelX - materialBackgroundWidth + materialPadding;
+      
+      ctx.fillStyle = 'rgba(249, 250, 251, 0.95)';
+      ctx.fillRect(
+        materialBackgroundX,
+        materialLineY - 8 - materialPadding,
+        materialBackgroundWidth,
+        14 + materialPadding * 2
+      );
+      
+      ctx.fillStyle = '#6b7280';
+      ctx.fillText(line, labelX, materialLineY);
+    });
   });
 
-  // Updated Legend
-  ctx.fillStyle = '#1f2937';
-  ctx.font = 'bold 14px Arial'; // Better font
-  ctx.textAlign = 'left';
-  ctx.fillText('Legend:', 20, 30);
+  // Enhanced Legend with better positioning
+  const legendX = 25;
+  const legendY = 35;
   
-  ctx.font = '12px Arial'; // Better font
+  // Legend background
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+  ctx.fillRect(legendX - 10, legendY - 25, 220, 120);
+  ctx.strokeStyle = '#e5e7eb';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(legendX - 10, legendY - 25, 220, 120);
+  
+  ctx.fillStyle = '#1f2937';
+  ctx.font = 'bold 14px Arial';
+  ctx.textAlign = 'left';
+  ctx.fillText('Legend:', legendX, legendY - 5);
+  
+  ctx.font = '12px Arial';
   
   // Project site rectangle
   ctx.fillStyle = '#2563eb';
-  ctx.fillRect(25, 45, 12, 8);
+  ctx.fillRect(legendX, legendY + 15, 14, 10);
   ctx.strokeStyle = '#1d4ed8';
   ctx.lineWidth = 1;
-  ctx.strokeRect(25, 45, 12, 8);
+  ctx.strokeRect(legendX, legendY + 15, 14, 10);
   ctx.fillStyle = '#374151';
-  ctx.fillText('Project Site', 45, 52);
+  ctx.fillText('Project Site', legendX + 22, legendY + 23);
 
   // Material source point
   ctx.fillStyle = '#10b981';
   ctx.beginPath();
-  ctx.arc(31, 70, 4, 0, 2 * Math.PI);
+  ctx.arc(legendX + 7, legendY + 40, 5, 0, 2 * Math.PI);
   ctx.fill();
   ctx.fillStyle = '#374151';
-  ctx.fillText('Material Source', 45, 75);
+  ctx.fillText('Material Source', legendX + 22, legendY + 45);
+
+  // Arrow line
+  ctx.strokeStyle = '#3b82f6';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(legendX, legendY + 60);
+  ctx.lineTo(legendX + 14, legendY + 60);
+  ctx.stroke();
+  ctx.fillStyle = '#374151';
+  ctx.fillText('Transport Route', legendX + 22, legendY + 65);
 
   ctx.fillStyle = '#374151';
-  ctx.fillText('Distance (KM) & Location', 45, 95);
+  ctx.fillText('Distance & Materials Listed', legendX + 22, legendY + 85);
 };
+
 const handleKeyDown = (e) => {
   if (e.key === 'Escape') {
     const lastRow = leadData[leadData.length - 1];
