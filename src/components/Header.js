@@ -423,54 +423,11 @@ const fetchCurrentPlan = async () => {
   };
 
   // Get estimate ID for work order
-  const getEstimateId = async (workorderId, token) => {
-    if (!token || !workorderId) return null;
-
-    try {
-      // Try to fetch estimate by work order ID
-      const response = await fetch(
-        `${API_BASE_URL}/api/estimates/ByWorkorderId/${workorderId}`,
-        {
-          headers: { Authorization: `Bearer ${token}` }
-        }
-      );
-
-      if (!response.ok) {
-        // If the above endpoint doesn't exist, try alternative endpoints
-        const alternativeResponse = await fetch(
-          `${API_BASE_URL}/api/workorder-revisions/ByWorkorderId/${workorderId}`,
-          {
-            headers: { Authorization: `Bearer ${token}` }
-          }
-        );
-
-        if (alternativeResponse.ok) {
-          const revisions = await alternativeResponse.json();
-          if (revisions && revisions.length > 0) {
-            // Look for estimate ID in the first revision
-            const firstRevision = revisions[0];
-            return firstRevision.estimateId || firstRevision.id || null;
-          }
-        }
-        return null;
-      }
-
-      const estimate = await response.json();
-      
-      // Handle both single estimate object and array of estimates
-      if (Array.isArray(estimate)) {
-        return estimate.length > 0 ? estimate[0].id : null;
-      } else if (estimate && estimate.id) {
-        return estimate.id;
-      }
-      
-      return null;
-    } catch (err) {
-      console.error('Error fetching estimate ID:', err);
-      return null;
-    }
-  };
-
+ // Get estimate ID for work order (estimateId = workorderId)
+const getEstimateId = async (workorderId, token) => {
+  // Since estimateId is the same as workorderId, just return the workorderId
+  return workorderId;
+};
   // Fetch notifications (work orders)
   const fetchNotifications = async () => {
     setIsLoadingNotifications(true);
@@ -513,22 +470,23 @@ const fetchCurrentPlan = async () => {
         .sort((a, b) => new Date(b.createdDate) - new Date(a.createdDate));
 
       // Get status and estimate ID for work orders and create notifications
-      const notificationPromises = sorted.slice(0, 5).map(async (record) => {
-        const [status, estimateId] = await Promise.all([
-          getWorkOrderStatusQuick(record.id, token),
-          getEstimateId(record.id, token)
-        ]);
-        
-        return {
-          id: record.id,
-          title: record.workOrderTitle || `Estimate ${record.workOrderID}`,
-          status: status,
-          estimateId: estimateId,
-          createdDate: record.createdDate,
-          customerName: record.customerName || 'Unknown Customer',
-          message: getNotificationMessage(status, record.workOrderTitle || `Estimate ${record.workOrderID}`, estimateId)
-        };
-      });
+     // Get status and estimate ID for work orders and create notifications
+const notificationPromises = sorted.slice(0, 5).map(async (record) => {
+  const [status, estimateId] = await Promise.all([
+    getWorkOrderStatusQuick(record.id, token),
+    getEstimateId(record.id, token) // This will return the workorderId (same as estimateId)
+  ]);
+  
+  return {
+    id: record.id,
+    title: record.workOrderTitle || `Estimate ${record.workOrderID}`,
+    status: status,
+    estimateId: estimateId, // This is the workorderId
+    createdDate: record.createdDate,
+    customerName: record.customerName || 'Unknown Customer',
+    message: getNotificationMessage(status, record.workOrderTitle || `Estimate ${record.workOrderID}`, estimateId)
+  };
+});
 
       const notificationData = await Promise.all(notificationPromises);
       
@@ -546,21 +504,22 @@ const fetchCurrentPlan = async () => {
     }
   };
 
-  // Generate notification message based on status and estimate ID
-  const getNotificationMessage = (status, title, estimateId) => {
-    const estimateText = estimateId ? ` (Estimate #${estimateId})` : '';
-    
-    switch (status) {
-      case 'started':
-        return `${title}${estimateText} - Ready to begin estimate`;
-      case 'in-progress':
-        return `${title}${estimateText} - In progress, complete your estimate`;
-      case 'completed':
-        return `${title}${estimateText} - Estimate completed`;
-      default:
-        return `${title}${estimateText} - Status update available`;
-    }
-  };
+
+ // Generate notification message based on status and estimate ID
+const getNotificationMessage = (status, title, estimateId) => {
+  const estimateText = estimateId ;
+  
+  switch (status) {
+    case 'started':
+      return `${title}${estimateText} - Ready to begin estimate`;
+    case 'in-progress':
+      return `${title}${estimateText} - In progress, complete your estimate`;
+    case 'completed':
+      return `${title}${estimateText} - Estimate completed`;
+    default:
+      return `${title}${estimateText} - Status update available`;
+  }
+};
 
   // Get status color
   const getStatusColor = (status) => {

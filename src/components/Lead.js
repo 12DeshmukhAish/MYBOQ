@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+
 import { Search, Plus, Edit, Trash2, MapPin, Calculator, AlertCircle, ChevronLeft, ChevronRight, X, Save, Square, Circle, Type, Minus, MousePointer, Move, RotateCcw, RotateCw, Grid, Eye, Loader,  Check } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 import StepperPage from './Stepper';
@@ -41,6 +42,7 @@ const [showAllMaterials, setShowAllMaterials] = useState(false);
 const [doubleClickTimer, setDoubleClickTimer] = useState(null);
   const jwtToken = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
   const currentStep = 3;
+ const totalItems = leadData.length;
   const tools = [
     // { id: 'pointer', icon: MousePointer, label: 'Select' },
     // { id: 'pen', icon: Edit, label: 'Pen' },
@@ -1928,15 +1930,15 @@ const handleCellEdit = async (id, field, value) => {
   };
 
   // Filter data based on search term
-  const filteredData = leadData.filter(item =>
-    (item.materialName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (item.source || '').toLowerCase().includes(searchTerm.toLowerCase())
+   const filteredData = leadData.filter(item =>
+    item.materialName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    item.source?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    item.leadType?.toLowerCase().includes(searchTerm.toLowerCase())
   );
-  const totalPages = Math.ceil(filteredData.length / rowsPerPage);
-  const currentData = filteredData.slice(
-    (currentPage - 1) * rowsPerPage,
-    currentPage * rowsPerPage
-  );
+ const totalPages = Math.ceil(leadData.length / rowsPerPage);
+   const indexOfLastItem = currentPage * rowsPerPage;
+  const indexOfFirstItem = indexOfLastItem - rowsPerPage;
+  const currentData = filteredData.slice(indexOfFirstItem, indexOfLastItem);
 const renderEditableCell = (item, field, value, type = 'text') => {
   const isEditing = editingCell?.id === item.id && editingCell?.field === field;
   const isInEditMode = editingRowId === item.id;
@@ -2338,53 +2340,158 @@ useEffect(() => {
     </table>
   </div>
   
-  {/* Pagination */}
-  <div className="bg-white px-4 py-3 border-t border-gray-200 flex items-center justify-between">
-    <div className="flex items-center gap-2">
-      <span className="text-sm text-gray-700">
-        rows
-      </span>
-      <select
-        value={rowsPerPage}
-        onChange={(e) => setRowsPerPage(Number(e.target.value))}
-        className="border border-gray-300 rounded px-2 py-1 text-sm"
-      >
-        <option value={5}>5</option>
-        <option value={10}>10</option>
-        <option value={20}>20</option>
-      </select>
+  <div className="bg-white px-6 py-4 border-t border-gray-200 flex items-center justify-between">
+    <div className="flex items-center gap-4">
+      <div className="flex items-center gap-2">
+        <span className="text-sm text-gray-700 font-medium">Rows per page:</span>
+        <select
+          value={rowsPerPage}
+          onChange={(e) => {
+            setRowsPerPage(Number(e.target.value));
+            setCurrentPage(1); // Reset to first page when changing rows per page
+          }}
+          className="border border-gray-300 rounded-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white"
+        >
+          <option value={5}>5</option>
+          <option value={10}>10</option>
+          <option value={20}>20</option>
+          <option value={50}>50</option>
+        </select>
+      </div>
+      
+      <div className="text-sm text-gray-700">
+        Showing <span className="font-medium text-gray-900">{Math.min(((currentPage - 1) * rowsPerPage) + 1, filteredData.length)}</span> to{' '}
+        <span className="font-medium text-gray-900">{Math.min(currentPage * rowsPerPage, filteredData.length)}</span> of{' '}
+        <span className="font-medium text-gray-900">{filteredData.length}</span> entries
+        {searchTerm && (
+          <span className="text-blue-600 ml-2">(filtered from {leadData.length} total)</span>
+        )}
+      </div>
     </div>
-    <div className="flex items-center gap-2">
+
+    <div className="flex items-center gap-1">
+      {/* First Page Button */}
       <button
         onClick={() => setCurrentPage(1)}
         disabled={currentPage === 1}
-        className="px-2 py-1 text-sm bg-gray-100 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed rounded"
+        className="relative inline-flex items-center px-2 py-2 text-sm font-medium text-gray-500 bg-white border border-gray-300 rounded-l-md hover:bg-gray-50 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white transition-all duration-200"
+        title="First page"
       >
-        ⏮
+        <ChevronLeft size={16} />
+        <ChevronLeft size={16} className="-ml-1.5" />
       </button>
+
+      {/* Previous Page Button */}
       <button
         onClick={() => setCurrentPage(currentPage - 1)}
         disabled={currentPage === 1}
-        className="px-2 py-1 text-sm bg-gray-100 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed rounded"
+        className="relative inline-flex items-center px-3 py-2 text-sm font-medium text-gray-500 bg-white border-t border-b border-r border-gray-300 hover:bg-gray-50 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white transition-all duration-200"
+        title="Previous page"
       >
-        ◀
+        <ChevronLeft size={16} />
+        <span className="ml-1 hidden sm:inline">Previous</span>
       </button>
-      <span className="text-sm text-gray-700">
-        {currentPage} of {totalPages}
-      </span>
+
+      {/* Page Numbers */}
+      <div className="hidden md:flex items-center">
+        {(() => {
+          const pages = [];
+          const totalPagesToShow = 5;
+          const totalPagesCalculated = Math.ceil(filteredData.length / rowsPerPage);
+          let startPage = Math.max(1, currentPage - Math.floor(totalPagesToShow / 2));
+          let endPage = Math.min(totalPagesCalculated, startPage + totalPagesToShow - 1);
+          
+          // Adjust start page if we're near the end
+          if (endPage - startPage + 1 < totalPagesToShow) {
+            startPage = Math.max(1, endPage - totalPagesToShow + 1);
+          }
+
+          // Add first page and ellipsis if needed
+          if (startPage > 1) {
+            pages.push(
+              <button
+                key={1}
+                onClick={() => setCurrentPage(1)}
+                className="relative inline-flex items-center px-3 py-2 text-sm font-medium text-gray-700 bg-white border-t border-b border-r border-gray-300 hover:bg-gray-50 hover:text-gray-900 transition-all duration-200"
+              >
+                1
+              </button>
+            );
+            if (startPage > 2) {
+              pages.push(
+                <span key="ellipsis1" className="relative inline-flex items-center px-3 py-2 text-sm font-medium text-gray-500 bg-white border-t border-b border-r border-gray-300">
+                  ...
+                </span>
+              );
+            }
+          }
+
+          // Add page numbers
+          for (let i = startPage; i <= endPage; i++) {
+            pages.push(
+              <button
+                key={i}
+                onClick={() => setCurrentPage(i)}
+                className={`relative inline-flex items-center px-3 py-2 text-sm font-medium border-t border-b border-r border-gray-300 transition-all duration-200 ${
+                  currentPage === i
+                    ? 'bg-blue-600 text-white border-blue-600 z-10 shadow-sm'
+                    : 'text-gray-700 bg-white hover:bg-gray-50 hover:text-gray-900'
+                }`}
+              >
+                {i}
+              </button>
+            );
+          }
+
+          // Add last page and ellipsis if needed
+          if (endPage < totalPagesCalculated) {
+            if (endPage < totalPagesCalculated - 1) {
+              pages.push(
+                <span key="ellipsis2" className="relative inline-flex items-center px-3 py-2 text-sm font-medium text-gray-500 bg-white border-t border-b border-r border-gray-300">
+                  ...
+                </span>
+              );
+            }
+            pages.push(
+              <button
+                key={totalPagesCalculated}
+                onClick={() => setCurrentPage(totalPagesCalculated)}
+                className="relative inline-flex items-center px-3 py-2 text-sm font-medium text-gray-700 bg-white border-t border-b border-r border-gray-300 hover:bg-gray-50 hover:text-gray-900 transition-all duration-200"
+              >
+                {totalPagesCalculated}
+              </button>
+            );
+          }
+
+          return pages;
+        })()}
+      </div>
+
+      {/* Current Page Indicator for Mobile */}
+      <div className="md:hidden flex items-center px-3 py-2 text-sm font-medium text-gray-700 bg-white border-t border-b border-r border-gray-300">
+        <span>Page {currentPage} of {Math.ceil(filteredData.length / rowsPerPage)}</span>
+      </div>
+
+      {/* Next Page Button */}
       <button
         onClick={() => setCurrentPage(currentPage + 1)}
-        disabled={currentPage === totalPages}
-        className="px-2 py-1 text-sm bg-gray-100 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed rounded"
+        disabled={currentPage >= Math.ceil(filteredData.length / rowsPerPage)}
+        className="relative inline-flex items-center px-3 py-2 text-sm font-medium text-gray-500 bg-white border-t border-b border-r border-gray-300 hover:bg-gray-50 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white transition-all duration-200"
+        title="Next page"
       >
-        ▶
+        <span className="mr-1 hidden sm:inline">Next</span>
+        <ChevronRight size={16} />
       </button>
+
+      {/* Last Page Button */}
       <button
-        onClick={() => setCurrentPage(totalPages)}
-        disabled={currentPage === totalPages}
-        className="px-2 py-1 text-sm bg-gray-100 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed rounded"
+        onClick={() => setCurrentPage(Math.ceil(filteredData.length / rowsPerPage))}
+        disabled={currentPage >= Math.ceil(filteredData.length / rowsPerPage)}
+        className="relative inline-flex items-center px-2 py-2 text-sm font-medium text-gray-500 bg-white border border-gray-300 rounded-r-md hover:bg-gray-50 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white transition-all duration-200"
+        title="Last page"
       >
-        ⏭
+        <ChevronRight size={16} />
+        <ChevronRight size={16} className="-ml-1.5" />
       </button>
     </div>
   </div>

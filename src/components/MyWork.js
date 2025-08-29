@@ -733,6 +733,7 @@ useEffect(() => {
       toast.error("Failed to delete work order. Please try again.");
     }
   };
+  
   const handleDuplicate = async (
     workorderId,
     revisionToCopy,
@@ -1483,6 +1484,114 @@ useEffect(() => {
               );
               continue;
             }
+          }  toast.dismiss(measurementsToast);
+          const leadToast = toast.loading("Duplicating lead charges data...");
+
+          let successfulLeadCharges = 0;
+          let failedLeadCharges = 0;
+          let allSourceLeadCharges = [];
+
+          try {
+            // Fetch lead charges from source revision
+            const leadChargesResponse = await fetch(
+              `${API_BASE_URL}/api/txn-leads/${workorderId}/${revisionToCopy.id}`,
+              {
+                method: "GET",
+                headers: {
+                  Authorization: `Bearer ${currentToken}`,
+                  "Content-Type": "application/json",
+                },
+              }
+            );
+
+            if (leadChargesResponse.ok) {
+              allSourceLeadCharges = await leadChargesResponse.json();
+              console.log(`Found ${allSourceLeadCharges.length} lead charges to duplicate`);
+
+              // Create duplicate lead charges for new revision
+              for (const sourceLeadCharge of allSourceLeadCharges) {
+                try {
+                  const newLeadChargePayload = {
+                    srNo: sourceLeadCharge.srNo || 0,
+                    materialName: sourceLeadCharge.materialName || "",
+                    location: sourceLeadCharge.location || "",
+                    leadInKm: parseFloat(sourceLeadCharge.leadInKm) || 0,
+                    leadCharges: parseFloat(sourceLeadCharge.leadCharges) || 0,
+                    ssrRate: parseFloat(sourceLeadCharge.ssrRate) || 0,
+                    currentRate: parseFloat(sourceLeadCharge.currentRate) || 0,
+                    diffInRate: parseFloat(sourceLeadCharge.diffInRate) || 0,
+                    unit: sourceLeadCharge.unit || "Per Cu.M.",
+                    remark: sourceLeadCharge.remark || null,
+                    fkWorkorderId: parseInt(newWorkorderId),
+                    fkReviseId: newRevisionId // Use new revision ID
+                  };
+
+                  // Validate required fields
+                  if (!newLeadChargePayload.materialName || !newLeadChargePayload.location) {
+                    console.warn(`Skipping lead charge with missing required fields: ${JSON.stringify(newLeadChargePayload)}`);
+                    failedLeadCharges++;
+                    continue;
+                  }
+
+                  console.log("Creating lead charge with payload:", newLeadChargePayload);
+
+                  const createLeadChargeResponse = await fetch(
+                    `${API_BASE_URL}/api/txn-leads`,
+                    {
+                      method: "POST",
+                      headers: {
+                        "Content-Type": "application/json",
+                        Authorization: `Bearer ${currentToken}`,
+                      },
+                      body: JSON.stringify(newLeadChargePayload),
+                    }
+                  );
+
+                  if (!createLeadChargeResponse.ok) {
+                    if (createLeadChargeResponse.status === 401) {
+                      toast.dismiss(leadToast);
+                      toast.error("Session expired. Please login again.");
+                      localStorage.clear();
+                      navigate("/signin");
+                      return;
+                    }
+
+                    const errorText = await createLeadChargeResponse.text();
+                    console.error(`Failed to create lead charge for ${sourceLeadCharge.materialName}:`, {
+                      status: createLeadChargeResponse.status,
+                      error: errorText,
+                      payload: newLeadChargePayload,
+                    });
+
+                    failedLeadCharges++;
+                    continue;
+                  }
+
+                  const newLeadChargeData = await createLeadChargeResponse.json();
+                  console.log(`✓ Created lead charge: ${sourceLeadCharge.materialName} (ID: ${newLeadChargeData.id})`);
+                  successfulLeadCharges++;
+
+                } catch (error) {
+                  console.error(`Error creating lead charge ${sourceLeadCharge.materialName}:`, error);
+                  failedLeadCharges++;
+                  continue;
+                }
+              }
+            } else if (leadChargesResponse.status === 401) {
+              toast.dismiss(leadToast);
+              toast.error("Session expired. Please login again.");
+              localStorage.clear();
+              navigate("/signin");
+              return;
+            } else if (leadChargesResponse.status === 404) {
+              console.log("No lead charges found for source revision - this is normal");
+            } else {
+              console.warn(`Failed to fetch lead charges: ${leadChargesResponse.status}`);
+            }
+
+          } catch (error) {
+            console.error("Error fetching/duplicating lead charges:", error);
+            failedLeadCharges++;
           }
 
           // Store the duplicated data in localStorage for the estimate page
@@ -1534,7 +1643,7 @@ useEffect(() => {
             JSON.stringify(dataBySubwork)
           );
 
-          // Store summary counts
+          // Store summary counts including lead charges
           localStorage.setItem(
             "totalSubworks",
             duplicatedSubworks.length.toString()
@@ -1544,8 +1653,12 @@ useEffect(() => {
             "totalMeasurements",
             duplicatedMeasurements.length.toString()
           );
+          localStorage.setItem(
+            "totalLeadCharges",
+            successfulLeadCharges.toString()
+          );
 
-          // Store duplication summary
+          // Store duplication summary including lead charges
           const duplicationSummary = {
             sourceRevisionId: revisionToCopy.id,
             sourceRevisionNumber: revisionToCopy.reviseNumber,
@@ -1555,6 +1668,9 @@ useEffect(() => {
             duplicatedSubworks: duplicatedSubworks.length,
             duplicatedItems: duplicatedItems.length,
             duplicatedMeasurements: duplicatedMeasurements.length,
+            duplicatedLeadCharges: successfulLeadCharges,
+            failedLeadCharges: failedLeadCharges,
+            totalSourceLeadCharges: allSourceLeadCharges.length,
             duplicationDate: new Date().toISOString(),
           };
 
@@ -1563,13 +1679,21 @@ useEffect(() => {
             JSON.stringify(duplicationSummary)
           );
 
-          toast.dismiss(measurementsToast);
-          toast.success(
-            `Workorder duplicated successfully! Created revision 1.0 with ${duplicatedSubworks.length} subworks, ${duplicatedItems.length} items, and ${duplicatedMeasurements.length} measurements.`
-          );
+          toast.dismiss(leadToast);
+          
+          // Updated success message to include lead charges
+          if (failedLeadCharges > 0) {
+            toast.error(
+              `Workorder duplicated with ${duplicatedSubworks.length} subworks, ${duplicatedItems.length} items, ${duplicatedMeasurements.length} measurements, and ${successfulLeadCharges} lead charges. ${failedLeadCharges} lead charges failed to duplicate.`
+            );
+          } else {
+            toast.success(
+              `Workorder duplicated successfully! Created revision 1.0 with ${duplicatedSubworks.length} subworks, ${duplicatedItems.length} items, ${duplicatedMeasurements.length} measurements, and ${successfulLeadCharges} lead charges.`
+            );
+          }
 
           console.log(
-            `Successfully duplicated: ${duplicatedSubworks.length} subworks, ${duplicatedItems.length} items, ${duplicatedMeasurements.length} measurements`
+            `Successfully duplicated: ${duplicatedSubworks.length} subworks, ${duplicatedItems.length} items, ${duplicatedMeasurements.length} measurements, ${successfulLeadCharges} lead charges`
           );
         } catch (error) {
           console.error("Error duplicating revision data:", error);
@@ -2675,7 +2799,7 @@ for (const itemWithoutMaterials of itemsWithoutMaterials) {
 }
 // Step 6: Duplicate Lead Charges Data
 toast.dismiss(materialsToast);
-const leadToast = toast.loading("Duplicating lead charges data...");
+// const leadToast = toast.loading("Duplicating lead charges data...");
 
 let successfulLeadCharges = 0;
 let failedLeadCharges = 0;
