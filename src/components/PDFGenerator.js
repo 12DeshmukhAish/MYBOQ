@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import Stepper from '../components/Stepper';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
-import { FileText, Check, Download, ChevronDown, X, Eye, FileCheck,ChevronLeft, ChevronRight, Bookmark } from 'lucide-react';
+import { FileText, Check, Download, ChevronDown, X, Eye, FileCheck } from 'lucide-react';
 import { PDFDocument, rgb } from 'pdf-lib';
 import { 
   Document, 
@@ -4391,55 +4391,8 @@ useEffect(() => {
 
   prepareData();
 }, [selectedComponents, selectedMTSComponents, items, currentStep]);
-const renderBankEstimateContent = () => {
-    // State for current page navigation
-    const [currentPageIndex, setCurrentPageIndex] = useState(0);
-    
-    // Get selected components as array for pagination
-    const getSelectedComponents = () => {
-      const selected = [];
-      if (selectedComponents.coverPage) {
-        selected.push({
-          key: 'coverPage',
-          title: 'Cover Page',
-          icon: FileCheck,
-          color: 'blue',
-          component: <CoverPageGenerator />
-        });
-      }
-      if (selectedComponents.abstract) {
-        selected.push({
-          key: 'abstract',
-          title: 'Abstract',
-          icon: FileText,
-          color: 'purple',
-          component: <ConstructionEstimateComponent />
-        });
-      }
-      if (selectedComponents.componentPage) {
-        selected.push({
-          key: 'componentPage',
-          title: 'Material Component Page',
-          icon: FileCheck,
-          color: 'green',
-          component: <MeasurementComponent />
-        });
-      }
-      if (selectedComponents.materialPage) {
-        selected.push({
-          key: 'materialPage',
-          title: 'Material Summary Page',
-          icon: FileCheck,
-          color: 'green',
-          component: <MaterialSummaryComponent />
-        });
-      }
-      return selected;
-    };
 
-    const selectedComponentsList = getSelectedComponents();
-    const currentComponent = selectedComponentsList[currentPageIndex];
-
+  const renderBankEstimateContent = () => {
     if (loading) {
       return (
         <div className="text-center py-12">
@@ -4451,7 +4404,9 @@ const renderBankEstimateContent = () => {
 
     if (error) {
       return (
+        
         <div className="text-center py-8">
+          
           <div className="bg-red-50 border border-red-200 rounded-lg p-6 max-w-md mx-auto">
             <div className="text-red-600 mb-4">
               <X className="mx-auto mb-2" size={32} />
@@ -4469,9 +4424,9 @@ const renderBankEstimateContent = () => {
     }
 
     return (
-      <div className="space-y-6">
-        {/* Component Selection Cards - Compact */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="space-y-8">
+   {/* Component Selection Cards */}
+   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Cover Page Card */}
           <div 
             className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
@@ -4481,30 +4436,27 @@ const renderBankEstimateContent = () => {
             }`}
             onClick={() => handleComponentToggle('coverPage')}
           >
-            <div className="p-2 relative">
-              <div className="flex flex-col items-center text-center">
-                <div className={`p-1.5 rounded-md mb-1 ${selectedComponents.coverPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
-                  <FileCheck className={`${selectedComponents.coverPage ? 'text-white' : 'text-gray-600'}`} size={14} />
+            <div className="p-4 relative">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <div className={`p-2 rounded-md ${selectedComponents.coverPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                    <FileCheck className={`${selectedComponents.coverPage ? 'text-white' : 'text-gray-600'}`} size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-900">Cover Page</h3>
+                  </div>
                 </div>
-                <h3 className="text-xs font-semibold text-gray-900 leading-tight">Cover Page</h3>
-                <div className={`w-3 h-3 rounded-full flex items-center justify-center transition-colors mt-1 ${
+                <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
                   selectedComponents.coverPage ? 'bg-orange-500' : 'bg-gray-300'
                 }`}>
-                  {selectedComponents.coverPage && <Check size={8} className="text-white" />}
+                  {selectedComponents.coverPage && <Check size={14} className="text-white" />}
                 </div>
               </div>
             </div>
-            {selectedComponents.coverPage && (
-              <div className="absolute top-1 right-1">
-                <div className="bg-orange-500 text-white text-xs px-1 py-0.5 rounded-full text-[8px]">
-                  ✓
-                </div>
-              </div>
-            )}
             
             {/* Tooltip */}
-            <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
-              <div className="bg-gray-800 text-white text-xs rounded-lg px-3 py-2 shadow-xl min-w-max">
+            <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+              <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
                 <div className="space-y-1">
                   <div className="flex items-center space-x-2">
                     <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
@@ -4525,6 +4477,14 @@ const renderBankEstimateContent = () => {
                 </div>
               </div>
             </div>
+            
+            {selectedComponents.coverPage && (
+              <div className="absolute top-1 right-1">
+                <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
+                  Selected
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Abstract Card */}
@@ -4536,30 +4496,27 @@ const renderBankEstimateContent = () => {
             }`}
             onClick={() => handleComponentToggle('abstract')}
           >
-            <div className="p-2 relative">
-              <div className="flex flex-col items-center text-center">
-                <div className={`p-1.5 rounded-md mb-1 ${selectedComponents.abstract ? 'bg-orange-500' : 'bg-gray-100'}`}>
-                  <FileText className={`${selectedComponents.abstract ? 'text-white' : 'text-gray-600'}`} size={14} />
+            <div className="p-4 relative">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <div className={`p-2 rounded-md ${selectedComponents.abstract ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                    <FileText className={`${selectedComponents.abstract ? 'text-white' : 'text-gray-600'}`} size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-900">Abstract</h3>
+                  </div>
                 </div>
-                <h3 className="text-xs font-semibold text-gray-900 leading-tight">Abstract</h3>
-                <div className={`w-3 h-3 rounded-full flex items-center justify-center transition-colors mt-1 ${
+                <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
                   selectedComponents.abstract ? 'bg-orange-500' : 'bg-gray-300'
                 }`}>
-                  {selectedComponents.abstract && <Check size={8} className="text-white" />}
+                  {selectedComponents.abstract && <Check size={14} className="text-white" />}
                 </div>
               </div>
             </div>
-            {selectedComponents.abstract && (
-              <div className="absolute top-1 right-1">
-                <div className="bg-orange-500 text-white text-xs px-1 py-0.5 rounded-full text-[8px]">
-                  ✓
-                </div>
-              </div>
-            )}
             
             {/* Tooltip */}
-            <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
-              <div className="bg-gray-800 text-white text-xs rounded-lg px-3 py-2 shadow-xl min-w-max">
+            <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+              <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
                 <div className="space-y-1">
                   <div className="flex items-center space-x-2">
                     <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
@@ -4580,6 +4537,14 @@ const renderBankEstimateContent = () => {
                 </div>
               </div>
             </div>
+            
+            {selectedComponents.abstract && (
+              <div className="absolute top-1 right-1">
+                <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
+                  Selected
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Component Page Card */}
@@ -4591,30 +4556,27 @@ const renderBankEstimateContent = () => {
             }`}
             onClick={() => handleComponentToggle('componentPage')}
           >
-            <div className="p-2 relative">
-              <div className="flex flex-col items-center text-center">
-                <div className={`p-1.5 rounded-md mb-1 ${selectedComponents.componentPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
-                  <FileCheck className={`${selectedComponents.componentPage ? 'text-white' : 'text-gray-600'}`} size={14} />
+            <div className="p-4 relative">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <div className={`p-2 rounded-md ${selectedComponents.componentPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                    <FileCheck className={`${selectedComponents.componentPage ? 'text-white' : 'text-gray-600'}`} size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-900">Material Component Page</h3>
+                  </div>
                 </div>
-                <h3 className="text-xs font-semibold text-gray-900 leading-tight">Material Component</h3>
-                <div className={`w-3 h-3 rounded-full flex items-center justify-center transition-colors mt-1 ${
+                <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
                   selectedComponents.componentPage ? 'bg-orange-500' : 'bg-gray-300'
                 }`}>
-                  {selectedComponents.componentPage && <Check size={8} className="text-white" />}
+                  {selectedComponents.componentPage && <Check size={14} className="text-white" />}
                 </div>
               </div>
             </div>
-            {selectedComponents.componentPage && (
-              <div className="absolute top-1 right-1">
-                <div className="bg-orange-500 text-white text-xs px-1 py-0.5 rounded-full text-[8px]">
-                  ✓
-                </div>
-              </div>
-            )}
             
             {/* Tooltip */}
-            <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
-              <div className="bg-gray-800 text-white text-xs rounded-lg px-3 py-2 shadow-xl min-w-max">
+            <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+              <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
                 <div className="space-y-1">
                   <div className="flex items-center space-x-2">
                     <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
@@ -4635,9 +4597,18 @@ const renderBankEstimateContent = () => {
                 </div>
               </div>
             </div>
+            
+            {selectedComponents.componentPage && (
+              <div className="absolute top-1 right-1">
+                <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
+                  Selected
+                </div>
+              </div>
+            )}
           </div>
+        
 
-          {/* Material Summary Page Card */}
+          {/*  Material Summary Page Card */}
           <div 
             className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
               selectedComponents.materialPage
@@ -4646,30 +4617,27 @@ const renderBankEstimateContent = () => {
             }`}
             onClick={() => handleComponentToggle('materialPage')}
           >
-            <div className="p-2 relative">
-              <div className="flex flex-col items-center text-center">
-                <div className={`p-1.5 rounded-md mb-1 ${selectedComponents.materialPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
-                  <FileCheck className={`${selectedComponents.materialPage ? 'text-white' : 'text-gray-600'}`} size={14} />
+            <div className="p-4 relative">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <div className={`p-2 rounded-md ${selectedComponents.materialPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                    <FileCheck className={`${selectedComponents.materialPage ? 'text-white' : 'text-gray-600'}`} size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-900">Material Summary Page</h3>
+                  </div>
                 </div>
-                <h3 className="text-xs font-semibold text-gray-900 leading-tight">Material Summary</h3>
-                <div className={`w-3 h-3 rounded-full flex items-center justify-center transition-colors mt-1 ${
+                <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
                   selectedComponents.materialPage ? 'bg-orange-500' : 'bg-gray-300'
                 }`}>
-                  {selectedComponents.materialPage && <Check size={8} className="text-white" />}
+                  {selectedComponents.materialPage && <Check size={14} className="text-white" />}
                 </div>
               </div>
             </div>
-            {selectedComponents.materialPage && (
-              <div className="absolute top-1 right-1">
-                <div className="bg-orange-500 text-white text-xs px-1 py-0.5 rounded-full text-[8px]">
-                  ✓
-                </div>
-              </div>
-            )}
             
             {/* Tooltip */}
-            <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
-              <div className="bg-gray-800 text-white text-xs rounded-lg px-3 py-2 shadow-xl min-w-max">
+            <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+              <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
                 <div className="space-y-1">
                   <div className="flex items-center space-x-2">
                     <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
@@ -4690,218 +4658,130 @@ const renderBankEstimateContent = () => {
                 </div>
               </div>
             </div>
+            
+            {selectedComponents.materialPage && (
+              <div className="absolute top-1 right-1">
+                <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
+                  Selected
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Main Content Layout with Sidebar */}
-        {selectedComponentsList.length > 0 ? (
-          <div className="flex gap-6">
-            {/* Left Sidebar - Vertical Bookmarks */}
-            <div className="w-64 bg-white rounded-xl border border-gray-200 shadow-sm h-fit sticky top-4">
-              <div className="p-4 border-b border-gray-200">
-                <h3 className="text-sm font-semibold text-gray-800 flex items-center">
-                  <Bookmark className="mr-2 text-orange-500" size={16} />
-                  Pages ({selectedComponentsList.length})
-                </h3>
-              </div>
-              
-              <div className="p-3 space-y-2">
-                {selectedComponentsList.map((component, index) => {
-                  const IconComponent = component.icon;
-                  return (
-                    <button
-                      key={component.key}
-                      onClick={() => setCurrentPageIndex(index)}
-                      className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg border transition-all duration-300 ${
-                        currentPageIndex === index
-                          ? 'border-orange-500 bg-orange-50 text-orange-700 shadow-md'
-                          : 'border-gray-200 bg-white text-gray-700 hover:border-orange-300 hover:bg-orange-50'
-                      }`}
-                    >
-                      <span className="text-xs font-medium bg-gray-100 px-2 py-1 rounded-full min-w-[20px] h-5 flex items-center justify-center">
-                        {index + 1}
-                      </span>
-                      <IconComponent size={14} />
-                      <span className="font-medium text-sm flex-1 text-left">{component.title}</span>
-                      {currentPageIndex === index && (
-                        <div className="w-2 h-2 bg-orange-500 rounded-full"></div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Generate Button in Sidebar */}
-              <div className="p-3 border-t border-gray-200">
-                <button 
-                  onClick={() => setShowBankEstimateConfirmDialog(true)}
-                  className="w-full bg-gradient-to-r from-orange-600 to-orange-600 text-white py-2.5 px-4 rounded-lg hover:from-orange-700 hover:to-orange-700 transition-all duration-300 flex items-center justify-center text-sm shadow-md hover:shadow-lg"
-                  disabled={loading || selectedComponentsList.length === 0}
-                >
-                  <Download className="mr-2" size={16} />
-                  <span className="font-semibold">Generate PDF</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Right Content Area */}
-            <div className="flex-1">
-              <div className={`bg-gradient-to-r from-${currentComponent?.color}-50 to-${currentComponent?.color}-100 rounded-xl border border-${currentComponent?.color}-200 overflow-hidden shadow-lg`}>
-                <div className={`bg-white border-b border-${currentComponent?.color}-200 p-4`}>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-3">
-                      <div className={`p-2 rounded-lg bg-${currentComponent?.color}-500 text-white`}>
-                        <Eye size={18} />
-                      </div>
-                      <div>
-                        <h3 className="font-semibold text-gray-800">{currentComponent?.title}</h3>
-                        <p className="text-sm text-gray-500">Page {currentPageIndex + 1} of {selectedComponentsList.length}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      {selectedComponentsList.length > 1 && (
-                        <>
-                          <button
-                            onClick={() => setCurrentPageIndex(Math.max(0, currentPageIndex - 1))}
-                            disabled={currentPageIndex === 0}
-                            className={`p-2 rounded-lg transition-all duration-300 ${
-                              currentPageIndex === 0
-                                ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                : 'bg-orange-500 text-white hover:bg-orange-600 shadow-sm'
-                            }`}
-                          >
-                            <ChevronLeft size={16} />
-                          </button>
-                          <button
-                            onClick={() => setCurrentPageIndex(Math.min(selectedComponentsList.length - 1, currentPageIndex + 1))}
-                            disabled={currentPageIndex === selectedComponentsList.length - 1}
-                            className={`p-2 rounded-lg transition-all duration-300 ${
-                              currentPageIndex === selectedComponentsList.length - 1
-                                ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                : 'bg-orange-500 text-white hover:bg-orange-600 shadow-sm'
-                            }`}
-                          >
-                            <ChevronRight size={16} />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <div className="p-6">
-                  {currentComponent?.component}
+        {/* Preview Sections */}
+        <div className="space-y-6">
+          {selectedComponents.coverPage && (
+            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-200 overflow-hidden">
+              <div className="bg-white border-b border-blue-200 p-4">
+                <div className="flex items-center space-x-2">
+                  <Eye className="text-blue-600" size={20} />
+                  <h3 className="font-semibold text-gray-800">Cover Page Preview</h3>
                 </div>
               </div>
-            </div>
-          </div>
-        ) : (
-          <div className="text-center py-12 bg-gray-50 rounded-xl border-2 border-dashed border-gray-300">
-            <FileX className="mx-auto text-gray-400 mb-4" size={48} />
-            <h3 className="text-lg font-semibold text-gray-600 mb-2">No Components Selected</h3>
-            <p className="text-gray-500">Please select at least one component above to see the preview.</p>
-          </div>
-        )}
-
-        {/* Bank Estimate Confirmation Dialog */}
-        {showBankEstimateConfirmDialog && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-2xl">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">
-                Confirm Download
-              </h3>
-              <p className="text-gray-600 mb-6">
-                Are you sure you want to generate the Bank Estimate PDF?
-              </p>
-              <div className="flex justify-end space-x-4">
-                <button
-                  onClick={() => setShowBankEstimateConfirmDialog(false)}
-                  className="px-4 py-2 text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={async () => {
-                    setShowBankEstimateConfirmDialog(false);
-                    try {
-                      await generateCombinedPDF();
-                    } catch (error) {
-                      console.error('Bank Estimate PDF generation failed:', error);
-                    }
-                  }}
-                  className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors"
-                >
-                  Yes, Generate
-                </button>
+              <div className="p-6">
+                <CoverPageGenerator />
               </div>
             </div>
-          </div>
-        )}
+          )}
+          {selectedComponents.abstract && (
+            <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-xl border border-purple-200 overflow-hidden">
+              <div className="bg-white border-b border-purple-200 p-4">
+                <div className="flex items-center space-x-2">
+                  <Eye className="text-blue-600" size={20} />
+                  <h3 className="font-semibold text-gray-800">Abstract Preview</h3>
+                </div>
+              </div>
+              <div className="p-6">
+                <ConstructionEstimateComponent />
+              </div>
+            </div>
+          )}
+  {selectedComponents.componentPage && (
+            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-200 overflow-hidden">
+              <div className="bg-white border-b border-blue-200 p-4">
+                <div className="flex items-center space-x-2">
+                  <Eye className="text-blue-600" size={20} />
+                  <h3 className="font-semibold text-gray-800">MeasurementComponent Page Preview</h3>
+                </div>
+              </div>
+              <div className="p-6">
+                <MeasurementComponent />
+              </div>
+            </div>
+          )}
+ {selectedComponents.materialPage && (
+            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-200 overflow-hidden">
+              <div className="bg-white border-b border-blue-200 p-4">
+                <div className="flex items-center space-x-2">
+                  <Eye className="text-blue-600" size={20} />
+                  <h3 className="font-semibold text-gray-800">MeasurementComponent Page Preview</h3>
+                </div>
+              </div>
+              <div className="p-6">
+                <MaterialSummaryComponent />
+              </div>
+            </div>
+          )}
+          
+        </div>
+
+        {/* Action Button */}
+        <div className="flex justify-center pt-6">
+        <button 
+    onClick={() => setShowBankEstimateConfirmDialog(true)} // Show confirmation dialog
+    className="group relative bg-gradient-to-r from-orange-600 to-orange-600 text-white py-4 px-8 rounded-xl hover:from-orange-700 hover:to-orange-700 transition-all duration-300 flex items-center justify-center text-base shadow-lg hover:shadow-xl transform hover:-translate-y-1"
+    disabled={loading || (!selectedComponents.coverPage && !selectedComponents.abstract && !selectedComponents.componentPage && !selectedComponents.materialPage)}
+  >
+    <Download className="mr-3 group-hover:animate-bounce" size={20} />
+    <span className="font-semibold">Generate Bank Estimate PDF</span>
+    <div className="absolute inset-0 rounded-xl bg-white opacity-0 group-hover:opacity-10 transition-opacity"></div>
+  </button>
+
+{/* Bank Estimate Confirmation Dialog */}
+{showBankEstimateConfirmDialog && (
+  <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+    <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-2xl">
+      <h3 className="text-lg font-semibold text-gray-800 mb-4">
+        Confirm Download
+      </h3>
+      <p className="text-gray-600 mb-6">
+        Are you sure you want to generate the Bank Estimate PDF?
+      </p>
+      <div className="flex justify-end space-x-4">
+        <button
+          onClick={() => setShowBankEstimateConfirmDialog(false)}
+          className="px-4 py-2 text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+        >
+          Cancel
+        </button>
+        <button
+          onClick={async () => {
+            setShowBankEstimateConfirmDialog(false);
+            try {
+              // Wait for PDF generation and upload to complete
+              await generateCombinedPDF();
+              // Only redirect after successful completion
+              // The redirect is now handled inside uploadPDFToServer function
+              // so we don't need to manually redirect here
+            } catch (error) {
+              console.error('Bank Estimate PDF generation failed:', error);
+              // Don't redirect on error
+            }
+          }}
+          className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors"
+        >
+          Yes, Generate
+        </button>
+      </div>
+    </div>
+  </div>
+)}
+        </div>
       </div>
     );
   };
 const renderMTSContent = () => {
-  // State for current page navigation
-  const [currentMTSPageIndex, setCurrentMTSPageIndex] = useState(0);
-  
-  // Get selected MTS components as array for pagination
-  const getSelectedMTSComponents = () => {
-    const selected = [];
-    if (selectedMTSComponents.mtsSheet) {
-      selected.push({
-        key: 'mtsSheet',
-        title: 'MTS Sheet',
-        icon: FileText,
-        color: 'indigo',
-        component: (
-          <div className="h-[600px] rounded-lg overflow-hidden border border-gray-300 bg-white shadow-inner">
-            <PDFViewer 
-              width="100%" 
-              height="100%" 
-              style={{ 
-                border: 'none', 
-                borderRadius: '8px',
-                backgroundColor: '#ffffff'
-              }}
-              showToolbar={false}
-            >
-              <Document>
-                <MeasurementPDF 
-                  workOrderId={workInfo.workOrderId} 
-                  nameOfWork={workInfo.nameOfWork} 
-                  items={items} 
-                  signatures={signatures}
-                  showWatermark={true}
-                />
-              </Document>
-            </PDFViewer>
-          </div>
-        )
-      });
-    }
-    if (selectedMTSComponents.componentPage) {
-      selected.push({
-        key: 'componentPage',
-        title: 'Material Component',
-        icon: FileCheck,
-        color: 'green',
-        component: <MeasurementComponent />
-      });
-    }
-    if (selectedMTSComponents.materialPage) {
-      selected.push({
-        key: 'materialPage',
-        title: 'Material Summary',
-        icon: FileCheck,
-        color: 'purple',
-        component: <MaterialSummaryComponent />
-      });
-    }
-    return selected;
-  };
-
-  const selectedMTSComponentsList = getSelectedMTSComponents();
-  const currentMTSComponent = selectedMTSComponentsList[currentMTSPageIndex];
-
   if (loading) {
     return (
       <div className="text-center py-12">
@@ -4931,9 +4811,9 @@ const renderMTSContent = () => {
   }
 
   return (
-    <div className="space-y-6">
-      {/* MTS Component Selection Cards - Compact */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <div className="space-y-8">
+      {/* MTS Component Selection Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {/* MTS Sheet Card */}
         <div 
           className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
@@ -4943,23 +4823,28 @@ const renderMTSContent = () => {
           }`}
           onClick={() => handleMTSComponentToggle('mtsSheet')}
         >
-          <div className="p-3 relative">
-            <div className="flex flex-col items-center text-center">
-              <div className={`p-2 rounded-md mb-2 ${selectedMTSComponents.mtsSheet ? 'bg-orange-500' : 'bg-gray-100'}`}>
-                <FileText className={`${selectedMTSComponents.mtsSheet ? 'text-white' : 'text-gray-600'}`} size={16} />
+          <div className="p-4 relative">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <div className={`p-2 rounded-md ${selectedMTSComponents.mtsSheet ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                  <FileText className={`${selectedMTSComponents.mtsSheet ? 'text-white' : 'text-gray-600'}`} size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900">MTS Sheet</h3>
+                </div>
               </div>
-              <h3 className="text-xs font-semibold text-gray-900">MTS Sheet</h3>
-              <div className={`w-4 h-4 rounded-full flex items-center justify-center transition-colors mt-2 ${
+              <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
                 selectedMTSComponents.mtsSheet ? 'bg-orange-500' : 'bg-gray-300'
               }`}>
-                {selectedMTSComponents.mtsSheet && <Check size={10} className="text-white" />}
+                {selectedMTSComponents.mtsSheet && <Check size={14} className="text-white" />}
               </div>
             </div>
           </div>
+          
           {selectedMTSComponents.mtsSheet && (
             <div className="absolute top-1 right-1">
-              <div className="bg-orange-500 text-white text-xs px-1.5 py-0.5 rounded-full text-[10px]">
-                ✓
+              <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
+                Selected
               </div>
             </div>
           )}
@@ -4974,23 +4859,28 @@ const renderMTSContent = () => {
           }`}
           onClick={() => handleMTSComponentToggle('componentPage')}
         >
-          <div className="p-3 relative">
-            <div className="flex flex-col items-center text-center">
-              <div className={`p-2 rounded-md mb-2 ${selectedMTSComponents.componentPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
-                <FileCheck className={`${selectedMTSComponents.componentPage ? 'text-white' : 'text-gray-600'}`} size={16} />
+          <div className="p-4 relative">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <div className={`p-2 rounded-md ${selectedMTSComponents.componentPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                  <FileCheck className={`${selectedMTSComponents.componentPage ? 'text-white' : 'text-gray-600'}`} size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900">Material Component</h3>
+                </div>
               </div>
-              <h3 className="text-xs font-semibold text-gray-900">Material Component</h3>
-              <div className={`w-4 h-4 rounded-full flex items-center justify-center transition-colors mt-2 ${
+              <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
                 selectedMTSComponents.componentPage ? 'bg-orange-500' : 'bg-gray-300'
               }`}>
-                {selectedMTSComponents.componentPage && <Check size={10} className="text-white" />}
+                {selectedMTSComponents.componentPage && <Check size={14} className="text-white" />}
               </div>
             </div>
           </div>
+          
           {selectedMTSComponents.componentPage && (
             <div className="absolute top-1 right-1">
-              <div className="bg-orange-500 text-white text-xs px-1.5 py-0.5 rounded-full text-[10px]">
-                ✓
+              <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
+                Selected
               </div>
             </div>
           )}
@@ -5005,137 +4895,112 @@ const renderMTSContent = () => {
           }`}
           onClick={() => handleMTSComponentToggle('materialPage')}
         >
-          <div className="p-3 relative">
-            <div className="flex flex-col items-center text-center">
-              <div className={`p-2 rounded-md mb-2 ${selectedMTSComponents.materialPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
-                <FileCheck className={`${selectedMTSComponents.materialPage ? 'text-white' : 'text-gray-600'}`} size={16} />
+          <div className="p-4 relative">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <div className={`p-2 rounded-md ${selectedMTSComponents.materialPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                  <FileCheck className={`${selectedMTSComponents.materialPage ? 'text-white' : 'text-gray-600'}`} size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900">Material Summary</h3>
+                </div>
               </div>
-              <h3 className="text-xs font-semibold text-gray-900">Material Summary</h3>
-              <div className={`w-4 h-4 rounded-full flex items-center justify-center transition-colors mt-2 ${
+              <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
                 selectedMTSComponents.materialPage ? 'bg-orange-500' : 'bg-gray-300'
               }`}>
-                {selectedMTSComponents.materialPage && <Check size={10} className="text-white" />}
+                {selectedMTSComponents.materialPage && <Check size={14} className="text-white" />}
               </div>
             </div>
           </div>
+          
           {selectedMTSComponents.materialPage && (
             <div className="absolute top-1 right-1">
-              <div className="bg-orange-500 text-white text-xs px-1.5 py-0.5 rounded-full text-[10px]">
-                ✓
+              <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
+                Selected
               </div>
             </div>
           )}
         </div>
       </div>
 
-      {/* Main Content Layout with Sidebar */}
-      {selectedMTSComponentsList.length > 0 ? (
-        <div className="flex gap-6">
-          {/* Left Sidebar - Vertical Bookmarks */}
-          <div className="w-64 bg-white rounded-xl border border-gray-200 shadow-sm h-fit sticky top-4">
-            <div className="p-4 border-b border-gray-200">
-              <h3 className="text-sm font-semibold text-gray-800 flex items-center">
-                <Bookmark className="mr-2 text-orange-500" size={16} />
-                Pages ({selectedMTSComponentsList.length})
-              </h3>
-            </div>
-            
-            <div className="p-3 space-y-2">
-              {selectedMTSComponentsList.map((component, index) => {
-                const IconComponent = component.icon;
-                return (
-                  <button
-                    key={component.key}
-                    onClick={() => setCurrentMTSPageIndex(index)}
-                    className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg border transition-all duration-300 ${
-                      currentMTSPageIndex === index
-                        ? 'border-orange-500 bg-orange-50 text-orange-700 shadow-md'
-                        : 'border-gray-200 bg-white text-gray-700 hover:border-orange-300 hover:bg-orange-50'
-                    }`}
-                  >
-                    <span className="text-xs font-medium bg-gray-100 px-2 py-1 rounded-full min-w-[20px] h-5 flex items-center justify-center">
-                      {index + 1}
-                    </span>
-                    <IconComponent size={14} />
-                    <span className="font-medium text-sm flex-1 text-left">{component.title}</span>
-                    {currentMTSPageIndex === index && (
-                      <div className="w-2 h-2 bg-orange-500 rounded-full"></div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Generate Button in Sidebar */}
-            <div className="p-3 border-t border-gray-200">
-              <button
-                onClick={() => setShowConfirmDialog(true)}
-                className="w-full bg-gradient-to-r from-orange-600 to-orange-600 text-white py-2.5 px-4 rounded-lg hover:from-orange-700 hover:to-orange-700 transition-all duration-300 flex items-center justify-center text-sm shadow-md hover:shadow-lg"
-                disabled={loading || selectedMTSComponentsList.length === 0}
-              >
-                <Download className="mr-2" size={16} />
-                <span className="font-semibold">Generate PDF</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Right Content Area */}
-          <div className="flex-1">
-            <div className={`bg-gradient-to-r from-${currentMTSComponent?.color}-50 to-${currentMTSComponent?.color}-100 rounded-xl border border-${currentMTSComponent?.color}-200 overflow-hidden shadow-lg`}>
-              <div className={`bg-white border-b border-${currentMTSComponent?.color}-200 p-4`}>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
-                    <div className={`p-2 rounded-lg bg-${currentMTSComponent?.color}-500 text-white`}>
-                      <Eye size={18} />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-gray-800">{currentMTSComponent?.title}</h3>
-                      <p className="text-sm text-gray-500">Page {currentMTSPageIndex + 1} of {selectedMTSComponentsList.length}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    {selectedMTSComponentsList.length > 1 && (
-                      <>
-                        <button
-                          onClick={() => setCurrentMTSPageIndex(Math.max(0, currentMTSPageIndex - 1))}
-                          disabled={currentMTSPageIndex === 0}
-                          className={`p-2 rounded-lg transition-all duration-300 ${
-                            currentMTSPageIndex === 0
-                              ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                              : 'bg-orange-500 text-white hover:bg-orange-600 shadow-sm'
-                          }`}
-                        >
-                          <ChevronLeft size={16} />
-                        </button>
-                        <button
-                          onClick={() => setCurrentMTSPageIndex(Math.min(selectedMTSComponentsList.length - 1, currentMTSPageIndex + 1))}
-                          disabled={currentMTSPageIndex === selectedMTSComponentsList.length - 1}
-                          className={`p-2 rounded-lg transition-all duration-300 ${
-                            currentMTSPageIndex === selectedMTSComponentsList.length - 1
-                              ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                              : 'bg-orange-500 text-white hover:bg-orange-600 shadow-sm'
-                          }`}
-                        >
-                          <ChevronRight size={16} />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
+      {/* Preview Sections */}
+      <div className="space-y-6">
+        {selectedMTSComponents.mtsSheet && (
+          <div className="bg-gradient-to-r from-indigo-50 to-blue-50 rounded-xl border border-indigo-200 overflow-hidden">
+            <div className="bg-white border-b border-indigo-200 p-4">
+              <div className="flex items-center space-x-2">
+                <Eye className="text-orange-600" size={20} />
+                <h3 className="font-semibold text-gray-800">MTS Sheet Preview</h3>
               </div>
-              <div className="p-6">
-                {currentMTSComponent?.component}
+            </div>
+            <div className="p-6">
+              <div className="h-[600px] rounded-lg overflow-hidden border border-gray-300 bg-white shadow-inner">
+                <PDFViewer 
+                  width="100%" 
+                  height="100%" 
+                  style={{ 
+                    border: 'none', 
+                    borderRadius: '8px',
+                    backgroundColor: '#ffffff'
+                  }}
+                  showToolbar={false}
+                >
+                  <Document>
+                    <MeasurementPDF 
+                      workOrderId={workInfo.workOrderId} 
+                      nameOfWork={workInfo.nameOfWork} 
+                      items={items} 
+                      signatures={signatures}
+                      showWatermark={true}
+                    />
+                  </Document>
+                </PDFViewer>
               </div>
             </div>
           </div>
-        </div>
-      ) : (
-        <div className="text-center py-12 bg-gray-50 rounded-xl border-2 border-dashed border-gray-300">
-          <FileX className="mx-auto text-gray-400 mb-4" size={48} />
-          <h3 className="text-lg font-semibold text-gray-600 mb-2">No Components Selected</h3>
-          <p className="text-gray-500">Please select at least one component above to see the preview.</p>
-        </div>
-      )}
+        )}
+
+        {selectedMTSComponents.componentPage && (
+          <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-xl border border-green-200 overflow-hidden">
+            <div className="bg-white border-b border-green-200 p-4">
+              <div className="flex items-center space-x-2">
+                <Eye className="text-orange-600" size={20} />
+                <h3 className="font-semibold text-gray-800">Material Component Preview</h3>
+              </div>
+            </div>
+            <div className="p-6">
+              <MeasurementComponent />
+            </div>
+          </div>
+        )}
+
+        {selectedMTSComponents.materialPage && (
+          <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-xl border border-purple-200 overflow-hidden">
+            <div className="bg-white border-b border-purple-200 p-4">
+              <div className="flex items-center space-x-2">
+                <Eye className="text-orange-600" size={20} />
+                <h3 className="font-semibold text-gray-800">Material Summary Preview</h3>
+              </div>
+            </div>
+            <div className="p-6">
+              <MaterialSummaryComponent />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Action Button */}
+      <div className="flex justify-center pt-6">
+        <button
+          onClick={() => setShowConfirmDialog(true)}
+          className="group relative bg-gradient-to-r from-orange-600 to-orange-600 text-white py-4 px-8 rounded-xl hover:from-orange-700 hover:to-orange-700 transition-all duration-300 flex items-center justify-center text-base shadow-lg hover:shadow-xl transform hover:-translate-y-1"
+          disabled={loading || (!selectedMTSComponents.mtsSheet && !selectedMTSComponents.componentPage && !selectedMTSComponents.materialPage)}
+        >
+          <Download className="mr-3 group-hover:animate-bounce" size={20} />
+          <span className="font-semibold">Generate MTS PDF</span>
+          <div className="absolute inset-0 rounded-xl bg-white opacity-0 group-hover:opacity-10 transition-opacity"></div>
+        </button>
+      </div>
 
       {/* MTS Confirmation Dialog */}
       {showConfirmDialog && (
@@ -5171,13 +5036,14 @@ const renderMTSContent = () => {
     </div>
   );
 };
-
 return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
       <div className="container mx-auto px-4 py-8">
         {/* Header */}
         <div className="mb-8">
-          <div className="mb-4">
+          
+       
+           <div className="mb-4">
             <StepperPage 
               currentStep={currentStep} 
               onStepClick={handleStepperClick}
@@ -5215,6 +5081,8 @@ return (
         <div className="bg-white rounded-xl shadow-lg p-8">
           {selectedDocument === 'bankEstimate' ? renderBankEstimateContent() : renderMTSContent()}
         </div>
+
+        
       </div>
     </div>
   );
