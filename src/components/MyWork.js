@@ -1549,7 +1549,7 @@ useEffect(() => {
 
                   if (!createLeadChargeResponse.ok) {
                     if (createLeadChargeResponse.status === 401) {
-                      toast.dismiss(leadToast);
+                      // toast.dismiss(leadToast);
                       toast.error("Session expired. Please login again.");
                       localStorage.clear();
                       navigate("/signin");
@@ -1578,7 +1578,7 @@ useEffect(() => {
                 }
               }
             } else if (leadChargesResponse.status === 401) {
-              toast.dismiss(leadToast);
+              // toast.dismiss(leadToast);
               toast.error("Session expired. Please login again.");
               localStorage.clear();
               navigate("/signin");
@@ -1679,7 +1679,7 @@ useEffect(() => {
             JSON.stringify(duplicationSummary)
           );
 
-          toast.dismiss(leadToast);
+          // toast.dismiss(leadToast);
           
           // Updated success message to include lead charges
           if (failedLeadCharges > 0) {
@@ -2863,7 +2863,7 @@ try {
 
         if (!createLeadChargeResponse.ok) {
           if (createLeadChargeResponse.status === 401) {
-            toast.dismiss(leadToast);
+            // toast.dismiss(leadToast);
             toast.error("Session expired. Please login again.");
             localStorage.clear();
             navigate("/signin");
@@ -2892,7 +2892,7 @@ try {
       }
     }
   } else if (leadChargesResponse.status === 401) {
-    toast.dismiss(leadToast);
+    // toast.dismiss(leadToast);
     toast.error("Session expired. Please login again.");
     localStorage.clear();
     navigate("/signin");
