@@ -1485,7 +1485,7 @@ useEffect(() => {
               continue;
             }
           }  toast.dismiss(measurementsToast);
-          const leadToast = toast.loading("Duplicating lead charges data...");
+          // const leadToast = toast.loading("Duplicating lead charges data...");
 
           let successfulLeadCharges = 0;
           let failedLeadCharges = 0;
