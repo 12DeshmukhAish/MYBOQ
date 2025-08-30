@@ -32,24 +32,24 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
       id: 3, 
       name: 'LEAD', 
       path: '/lead', 
-      icon: <BsArrowRightShort className="w-5 h-5" />, 
-      activeIcon: <BsArrowRightShort className="w-5 h-5 animate-pulse" />, 
+      icon: <BsArrowRightShort className="w-5 h-5 text-gray-400" />, 
+      activeIcon: <BsArrowRightShort className="w-5 h-5 text-gray-400" />, 
       disabled: false
     },
     { 
       id: 4, 
       name: 'ROYALTY', 
       path: '/royalty', 
-      icon: <BsGraphUp className="w-5 h-5" />, 
-      activeIcon: <BsGraphUp className="w-5 h-5 animate-pulse" />, 
+      icon: <BsGraphUp className="w-5 h-5 text-gray-400" />, 
+      activeIcon: <BsGraphUp className="w-5 h-5 text-gray-400" />, 
       disabled: false // CHANGED: Made ROYALTY active
     },
     { 
       id: 5, 
       name: 'MAT', 
       path: '/mat', 
-      icon: <FaStar className="w-5 h-5 " />, 
-      activeIcon: <BsStars className="w-5 h-5 animate-pulse" />, 
+      icon: <FaStar className="w-5 h-5 text-gray-400 " />, 
+      activeIcon: <BsStars className="w-5 h-5 text-gray-400" />, 
       disabled: true 
     },
     { 

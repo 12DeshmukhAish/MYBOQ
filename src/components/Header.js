@@ -421,8 +421,6 @@ const fetchCurrentPlan = async () => {
       return 'started';
     }
   };
-
-  // Get estimate ID for work order
  // Get estimate ID for work order (estimateId = workorderId)
 const getEstimateId = async (workorderId, token) => {
   // Since estimateId is the same as workorderId, just return the workorderId
@@ -468,8 +466,6 @@ const getEstimateId = async (workorderId, token) => {
       const sorted = data
         .filter(item => item.deletedFlag === 0)
         .sort((a, b) => new Date(b.createdDate) - new Date(a.createdDate));
-
-      // Get status and estimate ID for work orders and create notifications
      // Get status and estimate ID for work orders and create notifications
 const notificationPromises = sorted.slice(0, 5).map(async (record) => {
   const [status, estimateId] = await Promise.all([
@@ -986,12 +982,13 @@ const getNotificationMessage = (status, title, estimateId) => {
                   >
                     Settings
                   </button>
-                  <button 
-                    onClick={navigateToCredits}
-                    className="w-full text-left block px-4 py-2 text-gray-700 hover:bg-gray-100"
-                  >
-                    Credits
-                  </button>
+                 <button
+  onClick={navigateToCredits}
+  disabled={true} // or just `disabled`
+  className="w-full text-left block px-4 py-2 text-gray-700 hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
+>
+  Credits
+</button>
                   <button 
                     onClick={navigateToAbout}
                     className="w-full text-left block px-4 py-2 text-gray-700 hover:bg-gray-100"

@@ -496,6 +496,34 @@ const updateWorkOrderStatus = async () => {
   const ssrItem = ssrOptions.find(item => item.ssrId.toString() === ssrId.toString());
   return ssrItem ? ssrItem.ssrName : ssrId; // Return name if found, otherwise return ID
 };
+// Separate useEffect for SSR options - runs only when ssrOptions changes
+useEffect(() => {
+  const fetchSSROptions = async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/ssr`, {
+        method: 'GET',
+        headers: {
+          'Accept': '*/*',
+          'Authorization': `Bearer ${jwtToken}`
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      setSSROptions(data);
+    } catch (err) {
+      console.error('Error fetching SSR options:', err);
+    }
+  };
+
+  if (jwtToken) {
+    fetchSSROptions();
+  }
+}, [jwtToken]); 
+ 
   
 useEffect(() => {
   const duplicateFromRevisionId = localStorage.getItem("duplicateFromRevisionId");
@@ -1596,28 +1624,6 @@ const saveItemProperties = async (itemId, consumptionMaterials) => {
     throw error;
   }
 };
-
-//   const fetchMeasurementsForItem = async (itemId) => {
-//   try {
-//     const response = await fetch(`${API_BASE_URL}/measurements/item/${itemId}`, {
-//       headers: {
-//         "Authorization": `Bearer ${jwtToken}`,
-//         "Accept": "*/*"
-//       }
-//     });
-
-//     if (response.ok) {
-//       const measurements = await response.json();
-//       console.log(`Loaded ${measurements.length} measurements for item ${itemId}`);
-      
-//       // You can store measurements in state or cache if needed
-//       // setMeasurements(prev => ({ ...prev, [itemId]: measurements }));
-//     }
-//   } catch (error) {
-//     console.error(`Error fetching measurements for item ${itemId}:`, error);
-//   }
-// };
-// Enhanced function to fetch items with their measurements
 const fetchItemsWithMeasurements = async (subworkId) => {
   try {
     console.log(`Fetching items and measurements for subwork: ${subworkId}`);
@@ -4179,7 +4185,7 @@ const loadRevisionDataForEdit = () => {
     setIsEditMode(true);
     setEditingRevision(true);
     
-    toast.success(`Loaded revision data for editing: ${totalSubworks} subworks, ${totalItems} items, ${totalMeasurements} measurements`);
+    // toast.success(`Loaded revision data for editing: ${totalSubworks} subworks, ${totalItems} items, ${totalMeasurements} measurements`);
     
   } catch (error) {
     console.error('Error loading revision data for edit:', error);
@@ -5585,9 +5591,7 @@ const calculateAllSubworksTotal = () => {
 };
 
 
-  // Debug logging to check current state
-  console.log("Current workOrderInfo.reviseno:", workOrderInfo.reviseno);
-  console.log("Full workOrderInfo state:", workOrderInfo);
+  
   
   return (
     <motion.div 
