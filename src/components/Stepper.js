@@ -34,7 +34,7 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
       path: '/lead', 
       icon: <BsArrowRightShort className="w-5 h-5 text-gray-400" />, 
       activeIcon: <BsArrowRightShort className="w-5 h-5 text-gray-400" />, 
-      disabled: false
+      disabled: true // CHANGED: Made LEAD disabled
     },
     { 
       id: 4, 
@@ -42,7 +42,7 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
       path: '/royalty', 
       icon: <BsGraphUp className="w-5 h-5 text-gray-400" />, 
       activeIcon: <BsGraphUp className="w-5 h-5 text-gray-400" />, 
-      disabled: false // CHANGED: Made ROYALTY active
+      disabled: true // CHANGED: Made ROYALTY disabled
     },
     { 
       id: 5, 
@@ -74,7 +74,8 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
     const isOnEstimatePage = window.location.pathname === '/estimate';
     const isOnSubestimatePage = window.location.pathname === '/subestimate';
     const isOnLeadPage = window.location.pathname === '/lead';
-    const isOnRoyaltyPage = window.location.pathname === '/royalty'; // ADDED: Check for royalty page
+    const isOnRoyaltyPage = window.location.pathname === '/royalty';
+    const isOnReviewPage = window.location.pathname === '/pdf-preview'; // ADDED: Check for review page
     
     if (isOnEstimatePage) {
       // When on estimate page, only show estimate step as current (in progress)
@@ -91,12 +92,18 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
       if (stepId === 3) return 'current';
       return 'pending';
     } else if (isOnRoyaltyPage) {
-      // ADDED: When on royalty page, show previous steps as completed and royalty as current
+      // When on royalty page, show previous steps as completed and royalty as current
       if (stepId === 1 || stepId === 2 || stepId === 3) return 'completed';
       if (stepId === 4) return 'current';
       return 'pending';
+    } else if (isOnReviewPage) {
+      // ADDED: When on review page, only show ESTIMATE and SUB-ESTIMATE as completed
+      // Keep LEAD, ROYALTY, MAT, CMT/QTY as pending (gray)
+      if (stepId === 1 || stepId === 2) return 'completed';
+      if (stepId === 7) return 'current'; // REVIEW step is current
+      return 'pending'; // All other steps remain gray
     } else {
-      // For other pages (like review), use the original logic
+      // For other pages, use the original logic
       if (stepId < currentStep) return 'completed';
       if (stepId === currentStep) return 'current';
       return 'pending';
@@ -144,7 +151,7 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
       const isOnEstimatePage = window.location.pathname === '/estimate';
       const isOnSubestimatePage = window.location.pathname === '/subestimate';
       const isOnLeadPage = window.location.pathname === '/lead';
-      const isOnRoyaltyPage = window.location.pathname === '/royalty'; // ADDED: Check for royalty page
+      const isOnRoyaltyPage = window.location.pathname === '/royalty';
       
       if (step.id === 1 && !isOnEstimatePage) {
         // Allow going back to estimate from other pages
@@ -161,16 +168,11 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
           console.warn("Please complete the estimate first");
           alert("Please complete the estimate first");
         }
-      } else if (step.id === 3) {
-        // Allow navigation to lead page - anyone can click and go there
-        navigate(step.path);
-      } else if (step.id === 4) {
-        // ADDED: Allow navigation to royalty page
-        navigate(step.path);
       } else if (step.id === 7) {
         // Allow navigation to review/pdf-preview
         navigate(step.path);
       }
+      // REMOVED: Navigation logic for LEAD (step 3) and ROYALTY (step 4) since they are now disabled
     }
   };
 
