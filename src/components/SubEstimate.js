@@ -6020,12 +6020,12 @@ const calculateAllSubworksTotal = () => {
     return previousItems;
   })()}
   completedRate={item.completedRate || 0}
-  onQuantityUpdate={(totalQuantity) => {
-    setItemTotalQuantities(prev => ({
-      ...prev,
-      [item.id]: totalQuantity
-    }));
-  }}
+  // onQuantityUpdate={(totalQuantity) => {
+  //   setItemTotalQuantities(prev => ({
+  //     ...prev,
+  //     [item.id]: totalQuantity
+  //   }));
+  // }}
   onCollapseChange={(isCollapsed) => handleMeasurementCollapseChange(item.id, isCollapsed)}
   onMeasurementAdded={(itemId) => {
     console.log('Measurement added for item:', itemId, '- Auto-collapsing...');

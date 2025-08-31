@@ -65,7 +65,7 @@ const styles = StyleSheet.create({
   tableHeader: {
     backgroundColor: '#f0f0f0',
     fontWeight: 'bold',
-    minHeight: 35,
+    minHeight: 40, // Increased height for better text visibility
   },
   tableCell: {
     padding: 6,
@@ -77,6 +77,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 25,
+    overflow: 'visible', // Changed from hidden to visible
   },
   tableCellLeft: {
     padding: 6,
@@ -88,28 +89,94 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'center',
     minHeight: 25,
+    overflow: 'visible', // Changed from hidden to visible
   },
-  // Column widths
-  srNoCell: { width: '8%' },
-  materialCell: { width: '35%' },
-  totalQuantityCell: { width: '20%' },
-  royaltyQuantityCell: { width: '22%' },
-  remarksCell: { width: '15%' },
+  // Adjusted column widths for better fit
+  srNoCell: { 
+    width: '10%', // Increased from 8% to 10%
+    textAlign: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  materialCell: { 
+    width: '32%', // Reduced from 35% to 32%
+    textAlign: 'left',
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  totalQuantityCell: { 
+    width: '20%',
+    textAlign: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  royaltyQuantityCell: { 
+    width: '23%', // Increased from 22% to 23%
+    textAlign: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  remarksCell: { 
+    width: '15%',
+    textAlign: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   
   headerCell: {
-    fontSize: FONT_SIZE + 1,
+    fontSize: FONT_SIZE,
     fontWeight: 'bold',
     padding: 8,
+    textAlign: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+    lineHeight: 1.2,
+    overflow: 'visible',
+    wordWrap: 'break-word',
+  },
+  // Special styling for SR.NO. header
+  srNoHeaderCell: {
+    fontSize: FONT_SIZE - 1, // Slightly smaller font
+    fontWeight: 'bold',
+    padding: 6,
+    textAlign: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+    lineHeight: 1.1,
+    overflow: 'visible',
+  },
+  // Multi-line text containers for long headers
+  headerTextContainer: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    textAlign: 'center',
+  },
+  headerText: {
+    fontSize: FONT_SIZE,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    lineHeight: 1.2,
+    overflow: 'visible',
+  },
+  headerTextSmall: {
+    fontSize: FONT_SIZE - 1,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    lineHeight: 1.1,
+    overflow: 'visible',
   },
   materialNameText: {
     fontSize: FONT_SIZE,
     fontWeight: 'bold',
     textTransform: 'uppercase',
     lineHeight: 1.2,
+    textAlign: 'left',
   },
   quantityText: {
     fontSize: FONT_SIZE,
     textAlign: 'center',
+    lineHeight: 1.2,
   },
   signaturesSection: {
     flexDirection: 'row',
@@ -216,20 +283,49 @@ export const MaterialSummaryPDF = ({
         <View style={styles.table}>
           {/* Table Header - Show on all pages */}
           <View style={[styles.tableRow, styles.tableHeader]}>
-            <View style={[styles.tableCell, styles.headerCell, styles.srNoCell]}>
-              <Text>SR.NO.</Text>
+            {/* SR.NO. Column - Special handling */}
+            <View style={[styles.tableCell, styles.srNoCell]}>
+              <View style={styles.headerTextContainer}>
+                <Text style={styles.srNoHeaderCell}>
+                  SR.NO.
+                </Text>
+              </View>
             </View>
-            <View style={[styles.tableCell, styles.headerCell, styles.materialCell]}>
-              <Text>MATERIAL</Text>
+            
+            {/* Material Column */}
+            <View style={[styles.tableCellLeft, styles.materialCell]}>
+              <View style={styles.headerTextContainer}>
+                <Text style={styles.headerText}>
+                  MATERIAL
+                </Text>
+              </View>
             </View>
-            <View style={[styles.tableCell, styles.headerCell, styles.totalQuantityCell]}>
-              <Text>TOTAL QUANTITY</Text>
+            
+            {/* Total Quantity Column - Multi-line header */}
+            <View style={[styles.tableCell, styles.totalQuantityCell]}>
+              <View style={styles.headerTextContainer}>
+                <Text style={styles.headerTextSmall}>
+                  TOTAL{'\n'}QUANTITY
+                </Text>
+              </View>
             </View>
-            <View style={[styles.tableCell, styles.headerCell, styles.royaltyQuantityCell]}>
-              <Text>QUANTITY OF ROYALTY</Text>
+            
+            {/* Royalty Quantity Column - Multi-line header */}
+            <View style={[styles.tableCell, styles.royaltyQuantityCell]}>
+              <View style={styles.headerTextContainer}>
+                <Text style={styles.headerTextSmall}>
+                  QUANTITY OF{'\n'}ROYALTY
+                </Text>
+              </View>
             </View>
-            <View style={[styles.tableCell, styles.headerCell, styles.remarksCell, { borderRightWidth: 0 }]}>
-              <Text>REMARKS</Text>
+            
+            {/* Remarks Column */}
+            <View style={[styles.tableCell, styles.remarksCell, { borderRightWidth: 0 }]}>
+              <View style={styles.headerTextContainer}>
+                <Text style={styles.headerText}>
+                  REMARKS
+                </Text>
+              </View>
             </View>
           </View>
 
@@ -238,7 +334,7 @@ export const MaterialSummaryPDF = ({
             currentMaterials.map((material, index) => (
               <View key={material.srNo || `material-${startIndex + index}`} style={styles.tableRow}>
                 <View style={[styles.tableCell, styles.srNoCell]}>
-                  <Text>{material.srNo}</Text>
+                  <Text style={styles.quantityText}>{material.srNo}</Text>
                 </View>
                 <View style={[styles.tableCellLeft, styles.materialCell]}>
                   <Text style={styles.materialNameText}>
@@ -260,7 +356,7 @@ export const MaterialSummaryPDF = ({
                   </Text>
                 </View>
                 <View style={[styles.tableCell, styles.remarksCell, { borderRightWidth: 0 }]}>
-                  <Text>{material.remarks || '-'}</Text>
+                  <Text style={styles.quantityText}>{material.remarks || '-'}</Text>
                 </View>
               </View>
             ))
@@ -300,7 +396,6 @@ export const MaterialSummaryPDF = ({
             </View>
           </View>
         )}
-
       </Page>
     );
   };

@@ -2356,7 +2356,8 @@ const fetchSubworkNamesForPDF = async (subworkIds) => {
     console.error('Error fetching subwork names for PDF:', error);
     return {};
   }
-};const generateAbstractPDFBlob = async () => {
+};
+const generateAbstractPDFBlob = async () => {
   try {
     // Load auxiliary works and GST from localStorage
     const auxiliaryWorks = loadAuxiliaryWorks();
@@ -2551,7 +2552,11 @@ const fetchSubworkNamesForPDF = async (subworkIds) => {
           {/* Table Body Items */}
           {pdfItems.map((item, index) => {
             if (item.isSubworkHeader) {
-              // Subwork Header Row
+              // Find the next few items to see if we have at least one item following this header
+              const nextItems = pdfItems.slice(index + 1, index + 3); // Check next 2 items
+              const hasFollowingItems = nextItems.some(nextItem => !nextItem.isSubworkHeader);
+              
+              // Subwork Header Row with page break control
               return (
                 <View key={`subwork-${index}`} style={{ 
                   flexDirection: 'row', 
@@ -2559,7 +2564,10 @@ const fetchSubworkNamesForPDF = async (subworkIds) => {
                   borderLeft: '1pt solid #000',
                   borderRight: '1pt solid #000',
                   borderBottom: '1pt solid #000',
-                  wrap: false
+                  // Prevent orphaned subwork headers - keep with at least one following item
+                  breakInside: 'avoid',
+                  orphans: 2,
+                  minPresenceAhead: hasFollowingItems ? 50 : 0 // Ensure space for at least one item
                 }}>
                   <Text style={{ 
                     width: '100%', 
@@ -2573,6 +2581,10 @@ const fetchSubworkNamesForPDF = async (subworkIds) => {
                 </View>
               );
             } else {
+              // Check if this is the first item after a subwork header
+              const prevItem = pdfItems[index - 1];
+              const isFirstItemAfterHeader = prevItem && prevItem.isSubworkHeader;
+              
               // Regular Item Row
               return (
                 <View key={index} style={{ 
@@ -2580,7 +2592,10 @@ const fetchSubworkNamesForPDF = async (subworkIds) => {
                   borderLeft: '1pt solid #000',
                   borderRight: '1pt solid #000',
                   borderBottom: '1pt solid #000',
-                  wrap: false
+                  // If this is the first item after a header, keep it with the header
+                  breakInside: isFirstItemAfterHeader ? 'avoid' : 'auto',
+                  // Keep first item of each subwork with its header
+                  orphans: isFirstItemAfterHeader ? 1 : 'auto'
                 }}>
                   <Text style={{ 
                     width: '6%', 
@@ -2634,7 +2649,8 @@ const fetchSubworkNamesForPDF = async (subworkIds) => {
             borderLeft: '1pt solid #000',
             borderRight: '1pt solid #000',
             borderBottom: '1pt solid #000',
-            flexShrink: 0
+            flexShrink: 0,
+            breakInside: 'avoid' // Keep totals section together
           }}>
             <Text style={{ 
               width: '75%', 
@@ -2653,7 +2669,7 @@ const fetchSubworkNamesForPDF = async (subworkIds) => {
           
           {/* Auxiliary Works (B) - Only show if there are auxiliary works */}
           {totals.processedAuxWorks.length > 0 && (
-            <>
+            <View style={{ breakInside: 'avoid' }}>
               <View style={{ 
                 flexDirection: 'row', 
                 backgroundColor: '#f0f9ff', 
@@ -2704,80 +2720,83 @@ const fetchSubworkNamesForPDF = async (subworkIds) => {
                   }}>{formatCurrency(aux.amount)}</Text>
                 </View>
               ))}
-            </>
+            </View>
           )}
           
-          {/* Subtotal */}
-          <View style={{ 
-            flexDirection: 'row', 
-            backgroundColor: '#f9fafb', 
-            borderLeft: '1pt solid #000',
-            borderRight: '1pt solid #000',
-            borderBottom: '1pt solid #000',
-            flexShrink: 0 
-          }}>
-            <Text style={{ 
-              width: '75%', 
-              padding: 4,
-              textAlign: 'right',
-              fontWeight: 'bold',  
-              borderRight: '1pt solid #000' 
-            }}>Total(A+B):</Text>
-            <Text style={{ 
-              width: '25%', 
-              padding: 4,
-              textAlign: 'right',
-              fontWeight: 'bold'
-            }}>{formatCurrency(totals.subtotal)}</Text>
-          </View>
-          
-          {/* GST */}
-          <View style={{ 
-            flexDirection: 'row', 
-            backgroundColor: '#f9fafb', 
-            borderLeft: '1pt solid #000',
-            borderRight: '1pt solid #000',
-            borderBottom: '1pt solid #000',
-            flexShrink: 0 
-          }}>
-            <Text style={{ 
-              width: '75%', 
-              padding: 4,
-              textAlign: 'right', 
-              borderRight: '1pt solid #000' 
-            }}>GST ({gstPercentage}%):</Text>
-            <Text style={{ 
-              width: '25%', 
-              padding: 4,
-              textAlign: 'right' 
-            }}>{formatCurrency(totals.gstAmount)}</Text>
-          </View>
-          
-          {/* Grand Total */}
-          <View style={{ 
-            flexDirection: 'row', 
-            backgroundColor: '#e5e7eb',
-            borderLeft: '1pt solid #000',
-            borderRight: '1pt solid #000',
-            borderBottom: '1pt solid #000',
-            flexShrink: 0,
-            marginBottom: 20
-          }}>
-            <Text style={{ 
-              width: '75%', 
-              padding: 6, 
-              textAlign: 'right', 
-              borderRight: '1pt solid #000', 
-              fontWeight: 'bold', 
-              fontSize: 12 
-            }}>Grand Total:</Text>
-            <Text style={{ 
-              width: '25%', 
-              padding: 6, 
-              textAlign: 'right', 
-              fontWeight: 'bold', 
-              fontSize: 12
-            }}>{formatCurrency(totals.grandTotal)}</Text>
+          {/* Final Totals Section - Keep all together */}
+          <View style={{ breakInside: 'avoid' }}>
+            {/* Subtotal */}
+            <View style={{ 
+              flexDirection: 'row', 
+              backgroundColor: '#f9fafb', 
+              borderLeft: '1pt solid #000',
+              borderRight: '1pt solid #000',
+              borderBottom: '1pt solid #000',
+              flexShrink: 0 
+            }}>
+              <Text style={{ 
+                width: '75%', 
+                padding: 4,
+                textAlign: 'right',
+                fontWeight: 'bold',  
+                borderRight: '1pt solid #000' 
+              }}>Total(A+B):</Text>
+              <Text style={{ 
+                width: '25%', 
+                padding: 4,
+                textAlign: 'right',
+                fontWeight: 'bold'
+              }}>{formatCurrency(totals.subtotal)}</Text>
+            </View>
+            
+            {/* GST */}
+            <View style={{ 
+              flexDirection: 'row', 
+              backgroundColor: '#f9fafb', 
+              borderLeft: '1pt solid #000',
+              borderRight: '1pt solid #000',
+              borderBottom: '1pt solid #000',
+              flexShrink: 0 
+            }}>
+              <Text style={{ 
+                width: '75%', 
+                padding: 4,
+                textAlign: 'right', 
+                borderRight: '1pt solid #000' 
+              }}>GST ({gstPercentage}%):</Text>
+              <Text style={{ 
+                width: '25%', 
+                padding: 4,
+                textAlign: 'right' 
+              }}>{formatCurrency(totals.gstAmount)}</Text>
+            </View>
+            
+            {/* Grand Total */}
+            <View style={{ 
+              flexDirection: 'row', 
+              backgroundColor: '#e5e7eb',
+              borderLeft: '1pt solid #000',
+              borderRight: '1pt solid #000',
+              borderBottom: '1pt solid #000',
+              flexShrink: 0,
+              marginBottom: 20
+            }}>
+              <Text style={{ 
+                width: '75%', 
+                padding: 6, 
+                textAlign: 'right', 
+                borderRight: '1pt solid #000', 
+                fontWeight: 'bold', 
+                fontSize: 12 
+              }}>Grand Total:</Text>
+              <Text style={{ 
+                width: '25%', 
+                padding: 6, 
+                textAlign: 'right', 
+                fontWeight: 'bold', 
+                fontSize: 12
+              }}>{formatCurrency(totals.grandTotal)}</Text>
+            </View>
           </View>
           
           {/* Signature section - Moved outside of table and positioned at bottom */}
@@ -2785,7 +2804,8 @@ const fetchSubworkNamesForPDF = async (subworkIds) => {
             flexDirection: 'row', 
             justifyContent: 'space-between', 
             marginTop: 30,
-            paddingHorizontal: 20
+            paddingHorizontal: 20,
+            breakInside: 'avoid' // Keep signature section together
           }}>
             <View style={{ 
               alignItems: 'center',
@@ -2994,10 +3014,28 @@ const mergePDFs = async (pdfBlobs) => {
     
     const mergedPdf = await PDFDocument.create();
     let currentPageNumber = 1;
-    let isCoverPageProcessed = false;
     
     // Track which component each page belongs to
     const pageComponentMap = [];
+    
+    // Determine if we actually have a cover page based on the PDFs we received
+    // If cover page was selected but not generated, it won't be in pdfBlobs
+    let actuallyHasCoverPage = false;
+    let expectedPdfIndex = 0;
+    
+    // Check if first PDF should be cover page based on selected components and actual PDFs received
+    if (selectedComponents.coverPage && pdfBlobs.length > 0) {
+      // We need to check if the first PDF is actually a cover page or if it was skipped
+      // Since cover page returns null when not generated, if we have PDFs but cover was selected,
+      // the first PDF might actually be abstract or other component
+      
+      // Simple heuristic: if cover page was selected and we have the expected number of PDFs,
+      // then first PDF is likely the cover page
+      const expectedPdfCount = Object.values(selectedComponents).filter(Boolean).length;
+      actuallyHasCoverPage = (pdfBlobs.length === expectedPdfCount);
+    }
+    
+    console.log(`Actually has cover page: ${actuallyHasCoverPage}`);
     
     for (let i = 0; i < pdfBlobs.length; i++) {
       const blob = pdfBlobs[i];
@@ -3008,13 +3046,17 @@ const mergePDFs = async (pdfBlobs) => {
         const pdf = await PDFDocument.load(arrayBuffer);
         const copiedPages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
         
-        // Determine component type based on order (assuming order matches selectedComponents)
+        // Determine component type based on actual PDFs received, not selected components
         let componentType = 'other';
-        if (i === 0 && selectedComponents.coverPage) {
+        
+        if (i === 0 && actuallyHasCoverPage) {
           componentType = 'coverPage';
-        } else if (selectedComponents.abstract && 
-                  ((selectedComponents.coverPage && i === 1) || (!selectedComponents.coverPage && i === 0))) {
-          componentType = 'abstract';
+        } else if (selectedComponents.abstract) {
+          // Abstract is either first PDF (if no actual cover page) or second PDF (if cover page exists)
+          const abstractPdfIndex = actuallyHasCoverPage ? 1 : 0;
+          if (i === abstractPdfIndex) {
+            componentType = 'abstract';
+          }
         }
         
         copiedPages.forEach((page, pageIndex) => {
@@ -3039,8 +3081,8 @@ const mergePDFs = async (pdfBlobs) => {
     pages.forEach((page, index) => {
       const pageInfo = pageComponentMap[index];
       
-      // Skip page numbering for cover page
-      if (pageInfo && pageInfo.componentType === 'coverPage') {
+      // Skip page numbering only for actual cover pages
+      if (pageInfo && pageInfo.componentType === 'coverPage' && actuallyHasCoverPage) {
         console.log(`Skipping page number for cover page (page ${index + 1})`);
         return;
       }
@@ -3086,7 +3128,6 @@ const mergePDFs = async (pdfBlobs) => {
   }
 };
 
-// Helper function for single PDF page numbering
 const addPageNumbersToSinglePDF = async (pdfBlob) => {
   try {
     console.log('Adding page numbers to single PDF...');
@@ -3095,13 +3136,18 @@ const addPageNumbersToSinglePDF = async (pdfBlob) => {
     const pdf = await PDFDocument.load(arrayBuffer);
     const pages = pdf.getPages();
     
-    // Check if it's only a cover page
-    const isOnlyCoverPage = selectedComponents.coverPage && 
-                           !selectedComponents.abstract && 
-                           !selectedComponents.componentPage && 
-                           !selectedComponents.materialPage;
+    // Determine if this single PDF is actually a cover page
+    // If cover page was selected and we only have 1 PDF, and other components were also selected,
+    // then this might not be a cover page (cover page was skipped due to no data)
+    const totalSelectedComponents = Object.values(selectedComponents).filter(Boolean).length;
+    const isActuallyCoverPage = selectedComponents.coverPage && 
+                                totalSelectedComponents === 1; // Only cover page selected
     
-    if (isOnlyCoverPage) {
+    // If we have only one PDF but multiple components were selected,
+    // it means cover page was skipped and this is not a cover page
+    const shouldTreatAsCoverPage = isActuallyCoverPage;
+    
+    if (shouldTreatAsCoverPage) {
       console.log('Single PDF is cover page only - no page numbers added');
       return pdfBlob; // Return as-is for cover page only
     }
@@ -3109,12 +3155,7 @@ const addPageNumbersToSinglePDF = async (pdfBlob) => {
     let pageNumber = 1;
     
     pages.forEach((page, index) => {
-      // Skip first page if it's a cover page
-      if (index === 0 && selectedComponents.coverPage) {
-        console.log('Skipping page number for cover page in single PDF');
-        return;
-      }
-      
+      // Don't skip any pages since we've already determined this is not a cover-page-only scenario
       try {
         const { width, height } = page.getSize();
         
@@ -3842,8 +3883,7 @@ const ensureMaterialSummaryData = async (isBankEstimate = false) => {
     console.error('Error ensuring material summary data:', error);
     throw error;
   }
-};// 8. Helper function to generate cover page blob
-// Simple Centered Cover Page Generator (matching the image format)
+};// Simple Centered Cover Page Generator (matching the image format)
 const generateCoverPageBlob = async () => {
   try {
     // Check if cover page data has been properly generated/saved
@@ -3870,25 +3910,10 @@ const generateCoverPageBlob = async () => {
       }
     }
 
-    // If cover page is selected but not generated, return a blank page
+    // If cover page is selected but not generated, return null (don't generate anything)
     if (!hasGeneratedData) {
-      console.log('Cover page selected but not generated - creating blank page');
-      
-      const { Document, Page, pdf } = require('@react-pdf/renderer');
-      const React = require('react');
-      
-      const BlankCoverPageDocument = () => {
-        return React.createElement(Document, null,
-          React.createElement(Page, { 
-            size: "A4", 
-            style: { padding: 40, fontSize: 12, fontFamily: 'Helvetica' } 
-          },
-            React.createElement('div', { style: { height: '100%', width: '100%' } })
-          )
-        );
-      };
-      
-      return await pdf(React.createElement(BlankCoverPageDocument)).toBlob();
+      console.log('Cover page selected but not generated - skipping generation');
+      return null;
     }
 
     // Get the absolute latest grand total at the moment of generation

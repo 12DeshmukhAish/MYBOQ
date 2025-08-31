@@ -1001,25 +1001,22 @@ const resetForm = () => {
       y: e.clientY
     });
   };
- useEffect(() => {
-    if (measurements && measurements.length > 0) {
-      const total = measurements.reduce((sum, measurement) => {
-        // Adjust this calculation based on how your measurements store quantity
-        const quantity = parseFloat(measurement.quantity) || 0;
-        return sum + quantity;
-      }, 0);
-      
-      // Call the callback to update parent component
-      if (onQuantityUpdate && typeof onQuantityUpdate === 'function') {
-        onQuantityUpdate(total);
-      }
-    } else {
-      // If no measurements, set quantity to 0
-      if (onQuantityUpdate && typeof onQuantityUpdate === 'function') {
-        onQuantityUpdate(0);
-      }
+useEffect(() => {
+  if (measurements && measurements.length > 0) {
+    const total = measurements.reduce((sum, measurement) => {
+      const quantity = parseFloat(measurement.quantity) || 0;
+      return sum + quantity;
+    }, 0);
+    
+    if (onQuantityUpdate && typeof onQuantityUpdate === 'function') {
+      onQuantityUpdate(total);
     }
-  }, [measurements, onQuantityUpdate]);
+  } else {
+    if (onQuantityUpdate && typeof onQuantityUpdate === 'function') {
+      onQuantityUpdate(0);
+    }
+  }
+}, [measurements]);
 
   // ENHANCED PASTE FUNCTION - Unit-wise field filtering
   const handlePasteFromClipboard = async () => {
