@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { FileText } from 'lucide-react';
- import { API_BASE_URL} from '../config'; 
+import { API_BASE_URL} from '../config'; 
 import { 
   faChevronRight, 
   faChevronDown, 
@@ -19,13 +20,11 @@ import {
   faRuler,
   faChevronUp,
   faCheck
-  
 } from '@fortawesome/free-solid-svg-icons';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast, { Toaster } from 'react-hot-toast';
 import MeasurementTable from './MeasurementTable';
 import Stepper from '../components/Stepper';
-
 
 const SubEstimateForm = () => {
   // State for work order information
@@ -319,12 +318,12 @@ const closeAllNewItemForms = () => {
 };
  const onMeasurementDrop = (measurementData) => {
     // Handle measurement drop logic here
-    console.log('Measurement dropped:', measurementData);
+  
     // Update your state or perform necessary actions
   };
  const onQuantityUpdate = (itemId, newQuantity) => {
     // Handle quantity update logic here
-    console.log('Quantity updated for item:', itemId, 'New quantity:', newQuantity);
+
     
     // Update the items state or perform necessary actions
     setItems(prevItems => ({
@@ -351,7 +350,7 @@ const updateRevisionStatus = async () => {
     if (response.ok) {
       localStorage.setItem("revisionStage", "Inprogress");
       setWorkOrderInfo(prev => ({ ...prev, revisionStage: "Inprogress" }));
-      console.log("Revision status updated to Inprogress");
+      
     }
   } catch (error) {
     console.error("Error updating revision status:", error);
@@ -374,7 +373,7 @@ const updateWorkOrderStatus = async () => {
     if (response.ok) {
       localStorage.setItem("status", "Progress");
       setWorkOrderInfo(prev => ({ ...prev, status: "Progress" }));
-      console.log("Work order status updated to Progress");
+     
     }
   } catch (error) {
     console.error("Error updating work order status:", error);
@@ -383,9 +382,9 @@ const updateWorkOrderStatus = async () => {
   
   // Also fetch current revision details
   const fetchCurrentRevision = async () => {
-           console.log("Starting fetchCurrentRevision with reviseId:", reviseId, "workOrderId:", workOrderId);
+
       if (!reviseId) {
-        console.log("No revision ID found, trying to fetch latest revision");
+
         
         // If no reviseId, try to get the latest revision for this work order
         if (workOrderId) {
@@ -404,7 +403,7 @@ const updateWorkOrderStatus = async () => {
                 const currentRevision = revisions.find(rev => rev.currentFlag) || revisions[revisions.length - 1];
             
                 if (currentRevision) {
-                       console.log("Selected current revision:", currentRevision);
+                      
                   setWorkOrderInfo(prevInfo => ({
                     ...prevInfo,
                       reviseId: currentRevision.id.toString(),
@@ -416,7 +415,7 @@ const updateWorkOrderStatus = async () => {
                   localStorage.setItem('reviseno', currentRevision.reviseNumber || '');
                   localStorage.setItem('revisionStage', currentRevision.revisionStage || '');
                   
-                  console.log(`Updated revision info: ${currentRevision.reviseNumber}`);
+            
                     fetchSubworks(currentRevision.id.toString(), workOrderId);
                 }
               }
@@ -429,7 +428,7 @@ const updateWorkOrderStatus = async () => {
       }
       
        try {
-        console.log(`Fetching revision details for reviseId: ${reviseId}`);
+ 
         const response = await fetch(`${API_BASE_URL}/api/workorder-revisions/${reviseId}`, {
           headers: {
             "Authorization": `Bearer ${jwtToken}`,
@@ -441,7 +440,7 @@ const updateWorkOrderStatus = async () => {
           throw new Error(`HTTP error! Status: ${response.status}`);
         }
 
-        const data = await response.json();  console.log("Fetched revision data:", data);
+        const data = await response.json();  
 
         // Check if data is an array (some APIs return single object in array) or single object
         const revisionData = Array.isArray(data) ? data[0] : data;
@@ -449,14 +448,13 @@ const updateWorkOrderStatus = async () => {
           const revisionNumber = revisionData.reviseNumber || 'N/A';
           const revisionStage = revisionData.revisionStage || '';
           
-          console.log("Successfully extracted revision number:", revisionNumber);
         setWorkOrderInfo(prevInfo => {
             const updatedInfo = {
               ...prevInfo,
               reviseno: revisionNumber,
               revisionStage: revisionStage
             };
-               console.log("Setting workOrderInfo to:", updatedInfo);
+              
             return updatedInfo;
           });
 
@@ -464,7 +462,7 @@ const updateWorkOrderStatus = async () => {
   localStorage.setItem('reviseno', revisionNumber);
           localStorage.setItem('revisionStage', revisionStage);
           
-          console.log("Updated localStorage with revision number:", revisionNumber);
+
         }
         // Fetch subworks after getting revision details
         fetchSubworks(reviseId, workOrderId);
@@ -831,7 +829,7 @@ const copySubworkWithItems = async (originalSubwork, newWorkOrderId, newRevision
   }
 };const copyItemWithMeasurements = async (originalItem, newSubworkId) => {
   try {
-    console.log(`Copying item: ${originalItem.itemNo}`);
+   
     
     const itemPayload = {
       itemNo: originalItem.itemNo,
@@ -870,7 +868,7 @@ const copySubworkWithItems = async (originalSubwork, newWorkOrderId, newRevision
     }
 
     const newItem = await itemResponse.json();
-    console.log(`✓ Created new item with ID: ${newItem.id}`);
+   
     
     // *** COPY BOTH MEASUREMENTS AND MATERIALS ***
     await Promise.all([
@@ -885,7 +883,7 @@ const copySubworkWithItems = async (originalSubwork, newWorkOrderId, newRevision
 };
 const copyMaterialsForItem = async (originalItem, newItem) => {
   try {
-    console.log(`Copying materials for item: ${originalItem.itemNo}`);
+  
     
     // First, try to fetch existing materials from the original item
     const existingMaterialsResponse = await fetch(`${API_BASE_URL}/api/txn-item-properties/serchByTxnItemId/${originalItem.id}`, {
@@ -901,7 +899,7 @@ const copyMaterialsForItem = async (originalItem, newItem) => {
       const existingMaterials = await existingMaterialsResponse.json();
       
       if (Array.isArray(existingMaterials) && existingMaterials.length > 0) {
-        console.log(`Found ${existingMaterials.length} existing materials to copy`);
+    
         
         // Copy existing materials
         for (const material of existingMaterials) {
@@ -924,13 +922,13 @@ const copyMaterialsForItem = async (originalItem, newItem) => {
         }
         
         materialsCopied = true;
-        console.log(`✓ Successfully copied ${existingMaterials.length} materials`);
+    
       }
     }
 
     // If no existing materials were found or copied, create new ones from consumption materials
     if (!materialsCopied) {
-      console.log(`No existing materials found, creating new materials for item: ${originalItem.itemNo}`);
+      
       
       const materialCreationResult = await createMaterialsForItem(newItem.id, originalItem);
       
@@ -1059,7 +1057,7 @@ const fetchSubworks = async (reviseId, workOrderId) => {
 
   setIsLoading(true);
   try {
-    console.log(`Fetching subworks with reviseId: ${reviseId}, workOrderId: ${workOrderId}`);
+
     const response = await fetch(`${API_BASE_URL}/api/subwork/${reviseId}/${workOrderId}`, {
       headers: {
         "Authorization": `Bearer ${jwtToken}`,
@@ -1073,14 +1071,14 @@ const fetchSubworks = async (reviseId, workOrderId) => {
 
     const data = await response.json();
     if (Array.isArray(data)) {
-      console.log("Subworks loaded:", data);
+     
       setSubworks(data);
       
       // After getting subworks, fetch items and measurements for each subwork
       const itemPromises = data.map(subwork => fetchItemsWithMeasurements(subwork.id));
       await Promise.all(itemPromises);
       
-      console.log("All measurements loaded for total calculation");
+     
     } else {
       console.error("Unexpected response format. Expected an array but got:", data);
       toast.error('Failed to load subworks data');
@@ -1113,7 +1111,7 @@ const validateSubworkForm = () => {
 };
   const fetchItemsForSubwork = async (subworkId) => {
   try {
-    console.log(`Fetching items for subestimate: ${subworkId}`);
+
     
     const response = await fetch(`${API_BASE_URL}/api/txn-items`, {
       headers: {
@@ -1130,7 +1128,7 @@ const validateSubworkForm = () => {
     const subworkItems = allItems.filter(item => item.fkSubworkId === subworkId);
     
     if (Array.isArray(subworkItems)) {
-      console.log(`Found ${subworkItems.length} items for subestimate ${subworkId}`);
+     
       
       // Update the items state
       setItems(prevItems => ({
@@ -1159,7 +1157,7 @@ const fetchSubworksWithData = async (reviseId, workOrderId) => {
   }
 
   try {
-    console.log(`Fetching subworks with reviseId: ${reviseId}, workOrderId: ${workOrderId}`);
+   
     
     const response = await fetch(`${API_BASE_URL}/api/subwork/${reviseId}/${workOrderId}`, {
       headers: {
@@ -1175,7 +1173,7 @@ const fetchSubworksWithData = async (reviseId, workOrderId) => {
     const subworksData = await response.json();
     
     if (Array.isArray(subworksData)) {
-      console.log("Subworks loaded:", subworksData);
+    
       setSubworks(subworksData);
 
       // For each subwork, fetch its items and measurements
@@ -1186,7 +1184,7 @@ const fetchSubworksWithData = async (reviseId, workOrderId) => {
 
       await Promise.all(dataFetchPromises);
       
-      console.log(`Successfully loaded ${subworksData.length} subworks with their items and measurements`);
+
     } else {
       console.error("Unexpected response format. Expected an array but got:", subworksData);
       toast.error('Failed to load subworks data');
@@ -1268,7 +1266,7 @@ const fetchRevisionDetails = async (reviseId) => {
       localStorage.setItem('revisionStage', revisionData.revisionStage || '');
     }
 
-    console.log('Revision details fetched successfully');
+
   } catch (error) {
     console.error("Error fetching revision details:", error);
     throw error;
@@ -1381,7 +1379,7 @@ const fetchWorkOrderDetails = async () => {
     try {
       const cacheKey = `subwork_items_${subworkId}`;
       localStorage.setItem(cacheKey, JSON.stringify(itemsData));
-      console.log(`Cached items for subwork ${subworkId}:`, itemsData);
+   
     } catch (error) {
       console.error('Error caching subwork items:', error);
     }
@@ -1418,7 +1416,7 @@ const fetchWorkOrderDetails = async () => {
     const pageNumbers = JSON.parse(localStorage.getItem('itemPageNumbers')) || {};
     pageNumbers[itemNo] = pageNo;
     localStorage.setItem('itemPageNumbers', JSON.stringify(pageNumbers));
-    console.log(`Stored page number ${pageNo} for item ${itemNo}`);
+   
   } catch (error) {
     console.warn("Error storing page number:", error);
   }
@@ -1626,7 +1624,7 @@ const saveItemProperties = async (itemId, consumptionMaterials) => {
 };
 const fetchItemsWithMeasurements = async (subworkId) => {
   try {
-    console.log(`Fetching items and measurements for subwork: ${subworkId}`);
+    
 
     // Fetch all items for this subwork
     const itemsResponse = await fetch(`${API_BASE_URL}/api/txn-items`, {
@@ -1644,7 +1642,7 @@ const fetchItemsWithMeasurements = async (subworkId) => {
     const subworkItems = allItems.filter(item => item.fkSubworkId === subworkId);
 
     if (Array.isArray(subworkItems)) {
-      console.log(`Found ${subworkItems.length} items for subwork ${subworkId}`);
+
 
       // Update the items state
       setItems(prevItems => ({
@@ -1683,7 +1681,7 @@ const fetchItemsWithMeasurements = async (subworkId) => {
               [item.id]: totalQuantity
             }));
 
-            console.log(`Item ${item.id} total quantity: ${totalQuantity}`);
+    
             return measurements;
           }
 
@@ -1695,7 +1693,7 @@ const fetchItemsWithMeasurements = async (subworkId) => {
       });
 
       await Promise.all(measurementPromises);
-      console.log(`Measurements loaded for all items in subwork ${subworkId}`);
+  
     }
   } catch (error) {
     console.error(`Error fetching items for subwork ${subworkId}:`, error);
@@ -1732,7 +1730,7 @@ const viewItemDetails = async (item) => {
       const detailedItem = itemOptions.find(opt => opt.ssrItemId === item.itemNo);
       
       if (detailedItem) {
-        console.log("Found detailed master item:", detailedItem);
+        
         detailedItemId = detailedItem.detailedItemId;
         
         // Store page number in localStorage when found
@@ -1762,7 +1760,7 @@ const viewItemDetails = async (item) => {
         
         // Add consumption materials API call with correct URL format
          if (!cachedConsumptionMaterials && detailedItemId) {
-          console.log("Fetching fresh consumption materials from API");
+    
           apiCalls.push(
             fetch(`${API_BASE_URL}/api/master/consumptionMaterialAndRoad/getDetailedItemId?detailedItemId=${detailedItemId}`, {
               headers: {
@@ -1772,7 +1770,7 @@ const viewItemDetails = async (item) => {
             }).then(response => ({ type: 'materials', response }))
           );
         }} else if (cachedConsumptionMaterials) {
-          console.log("Using cached consumption materials:", cachedConsumptionMaterials.length);
+     
         
       } else {
         console.warn(`No detailed item found for itemNo: ${item.itemNo}`);
@@ -1810,12 +1808,12 @@ const viewItemDetails = async (item) => {
             
             switch (type) {
               case 'item':
-                console.log("Transaction item data:", data);
+                
                 combinedDetails = { ...combinedDetails, ...data };
                 break;
                 
               case 'materials':
-                console.log("Fresh consumption materials data:", data);
+               
                 const freshMaterials = Array.isArray(data) ? data : [];
                 const validMaterials = freshMaterials.filter(mat => 
                   mat.materialName && mat.fkMaterialId && mat.fkMaterialId > 0
@@ -1978,7 +1976,7 @@ const viewItemDetails = async (item) => {
             combinedDetails.itemProperties = refreshedProperties;
             combinedDetails.propertiesStatus = 'created';
             
-            console.log(`Successfully created and refreshed ${refreshedProperties.length} item properties`);
+          
             
             if (failedProperties.length > 0) {
               console.warn("Failed properties:", failedProperties);
@@ -2022,7 +2020,7 @@ const viewItemDetails = async (item) => {
       // No existing properties and no consumption materials
       combinedDetails.itemProperties = [];
       combinedDetails.propertiesStatus = 'none';
-      console.log("No consumption materials found, no properties to create");
+      
     }
     
     // Update the item details with all collected information
@@ -2037,12 +2035,12 @@ const viewItemDetails = async (item) => {
 };
 const preloadConsumptionMaterials = async () => {
   try {
-    console.log("Preloading consumption materials for better performance...");
+
+    
     
     if (typeof itemOptions !== 'undefined' && Array.isArray(itemOptions)) {
       const itemsToPreload = itemOptions.filter(item => item.detailedItemId && !getConsumptionMaterialsFromCache(item.ssrItemId));
-      
-      console.log(`Preloading ${itemsToPreload.length} items`);
+   
       
       // Process in batches to avoid overwhelming the server
       const batchSize = 10;
@@ -2076,8 +2074,7 @@ const preloadConsumptionMaterials = async () => {
           await new Promise(resolve => setTimeout(resolve, 100));
         }
       }
-      
-      console.log("✓ Consumption materials preloading completed");
+ 
       getConsumptionMaterialsCacheStats();
     }
   } catch (error) {
@@ -2089,7 +2086,7 @@ const preloadConsumptionMaterials = async () => {
 // Function to handle measurement drop
 const onMeasurementDrop = useCallback((measurementData) => {
   // Handle the measurement drop logic here
-  console.log('Measurement dropped:', measurementData);
+
   
   // You can add your specific logic here based on what you need to do when measurements are dropped
   // For example, updating state, making API calls, etc.
@@ -2113,7 +2110,7 @@ const onMeasurementDrop = useCallback((measurementData) => {
 // Function to handle quantity updates
 const onQuantityUpdate = useCallback((itemId, newQuantity) => {
   // Handle quantity update logic here
-  console.log('Quantity updated for item:', itemId, 'New quantity:', newQuantity);
+
   
   // Basic implementation - you can modify this based on your requirements
   try {
@@ -2139,7 +2136,7 @@ const onQuantityUpdate = useCallback((itemId, newQuantity) => {
     
     const newTimeout = setTimeout(() => {
       // Add your auto-save logic here
-      console.log('Auto-saving quantity changes...');
+      
     }, 1000); // Save after 1 second of inactivity
     
     setAutoSaveTimeout(newTimeout);
@@ -2163,7 +2160,7 @@ const refreshItemProperties = async (txnItemId, retryCount = 0) => {
   const maxRetries = 3;
   
   try {
-    console.log(`Refreshing properties for transaction item: ${txnItemId} (attempt ${retryCount + 1})`);
+
     
     // FIXED: Use the correct API endpoint as shown in your curl example
     const response = await fetch(`${API_BASE_URL}/api/txn-item-properties/serchByTxnItemId/${txnItemId}`, {
@@ -2177,7 +2174,7 @@ const refreshItemProperties = async (txnItemId, retryCount = 0) => {
       const properties = await response.json();
       const propertiesArray = Array.isArray(properties) ? properties : [];
       
-      console.log(`Successfully fetched ${propertiesArray.length} properties`);
+      
       
       // Only update state if properties are found or if we've tried multiple times
       if (propertiesArray.length > 0 || retryCount >= maxRetries - 1) {
@@ -2190,8 +2187,7 @@ const refreshItemProperties = async (txnItemId, retryCount = 0) => {
         
         return propertiesArray;
       } else if (retryCount < maxRetries - 1) {
-        // If no properties found and we haven't exhausted retries, wait and retry
-        console.log(`No properties found, retrying in 1 second... (${retryCount + 1}/${maxRetries})`);
+       
         await new Promise(resolve => setTimeout(resolve, 1000));
         return refreshItemProperties(txnItemId, retryCount + 1);
       }
@@ -2217,7 +2213,7 @@ const refreshItemProperties = async (txnItemId, retryCount = 0) => {
     
     // Retry on network errors
     if (retryCount < maxRetries - 1 && (error.name === 'TypeError' || error.message.includes('fetch'))) {
-      console.log(`Network error, retrying in 1 second... (${retryCount + 1}/${maxRetries})`);
+      
       await new Promise(resolve => setTimeout(resolve, 1000));
       return refreshItemProperties(txnItemId, retryCount + 1);
     }
@@ -2261,7 +2257,7 @@ const syncConsumptionMaterialsToProperties = async (itemId, consumptionMaterials
   }
   
   try {
-    console.log("Manually syncing consumption materials to properties...");
+   
     
     const syncPromises = consumptionMaterials.map(async (material, index) => {
       const propertyData = {
@@ -2294,8 +2290,7 @@ const syncConsumptionMaterialsToProperties = async (itemId, consumptionMaterials
     const successful = results
       .filter(result => result.status === 'fulfilled' && result.value !== null)
       .map(result => result.value);
-    
-    console.log(`Synced ${successful.length} out of ${consumptionMaterials.length} materials`);
+ 
     
     if (successful.length > 0) {
       toast.success(`Successfully synced ${successful.length} materials to properties`);
@@ -2327,7 +2322,7 @@ const showMeasurementTable = (itemId) => {
     [itemId]: true
   }));
   
-  console.log(`Showing measurement table for item ID: ${itemId}`);
+ 
 };
 
 /**
@@ -2345,7 +2340,7 @@ const hideMeasurementTable = (itemId) => {
     [itemId]: false
   }));
   
-  console.log(`Hiding measurement table for item ID: ${itemId}`);
+  
 };
 
 /**
@@ -2363,7 +2358,7 @@ const toggleMeasurementTable = (itemId) => {
     [itemId]: !prev[itemId]
   }));
   
-  console.log(`Toggling measurement table for item ID: ${itemId}`);
+ 
 };
 
 
@@ -2409,7 +2404,6 @@ const toggleMeasurementTable = (itemId) => {
       updatedBy: parseInt(userId, 10) // Ensure it's an integer
     };
     
-    console.log("Sending subestimate payload:", subworkPayload); // Debug log
     
     const response = await fetch(`${API_BASE_URL}/api/subwork`, {
       method: "POST",
@@ -2427,7 +2421,7 @@ const toggleMeasurementTable = (itemId) => {
     }
     
     const responseData = await response.json();
-    console.log("SubEstimate Created Successfully:", responseData);
+
     
     // Update work order status if needed
     if (workOrderInfo.status === "started") {
@@ -2747,7 +2741,7 @@ const handleSubworkExpand = async (subworkId) => {
     // Set current subwork for form context
     setCurrentSubworkId(subworkId);
     
-    console.log(`Expanded subwork ${subworkId} with ${items[subworkId]?.length || 0} items`);
+    
   } catch (error) {
     console.error(`Error expanding subwork ${subworkId}:`, error);
     toast.error('Failed to load subwork data');
@@ -2769,7 +2763,7 @@ const calculateSubworkTotals = (subworkId, items) => {
       [subworkId]: totals
     }));
 
-    console.log(`Calculated totals for subwork ${subworkId}:`, totals);
+ 
   } catch (error) {
     console.error(`Error calculating totals for subwork ${subworkId}:`, error);
   }
@@ -2786,7 +2780,7 @@ const fetchItemProperties = async (itemId) => {
 
     if (response.ok) {
       const properties = await response.json();
-      console.log(`Loaded ${properties.length} properties for item ${itemId}`);
+      
       return properties;
     } else {
       console.warn(`No properties found for item ${itemId}`);
@@ -2809,7 +2803,7 @@ const fetchMeasurementsForItem = async (itemId) => {
 
     if (response.ok) {
       const measurements = await response.json();
-      console.log(`Loaded ${measurements.length} measurements for item ${itemId}`);
+  
       
       // Store measurements in state if you have a measurements state
       // setMeasurements(prev => ({ ...prev, [itemId]: measurements }));
@@ -2828,7 +2822,7 @@ const fetchMeasurementsForItem = async (itemId) => {
 const saveItem = async (isManualSave = false) => {
   // Prevent multiple saves from running simultaneously
   if (isItemLoading) {
-    console.log('Save already in progress, skipping...');
+    
     return false;
   }
 
@@ -2921,7 +2915,7 @@ const saveItem = async (isManualSave = false) => {
       itemData.detailedItemId = parseInt(itemForm.detailedItemId);
     }
 
-    console.log('Sending item data:', itemData);
+    
 
     const response = await fetch(url, {
       method,
@@ -2933,7 +2927,7 @@ const saveItem = async (isManualSave = false) => {
     });
 
     const responseText = await response.text();
-    console.log('Server response:', response.status, responseText);
+    
 
     if (!response.ok) {
       let errorMessage = `HTTP error! Status: ${response.status}`;
@@ -2951,7 +2945,7 @@ const saveItem = async (isManualSave = false) => {
     let responseData;
     try {
       responseData = JSON.parse(responseText);
-      console.log('Parsed response:', responseData);
+
     } catch (e) {
       responseData = responseText;
     }
@@ -2981,7 +2975,7 @@ const saveItem = async (isManualSave = false) => {
           );
           
           if (itemExists) {
-            console.log('Item already exists in state, skipping add');
+       
             return prevItems;
           }
           
@@ -3000,8 +2994,7 @@ const saveItem = async (isManualSave = false) => {
 
     // *** AUTOMATIC MATERIAL CREATION FOR NEW ITEMS ***
     if (savedItemId && isNewItem) {
-      console.log('\n=== AUTOMATIC MATERIAL CREATION FOR NEW ITEM ===');
-      console.log(`Item ID: ${savedItemId}, Item No: ${savedItem.itemNo}`);
+     
       
       // Update loading toast to show material creation progress
       if (loadingToast) {
@@ -3239,7 +3232,7 @@ const updateMaterialIdMappingCache = (consumptionMaterials) => {
     });
     
     localStorage.setItem(mappingCacheKey, JSON.stringify(mappingCache));
-    console.log(`✓ Updated material ID mapping cache with ${consumptionMaterials.length} materials`);
+
     
   } catch (error) {
     console.error('Error updating material ID mapping cache:', error);
@@ -3273,7 +3266,7 @@ const getConsumptionMaterialsCacheStats = () => {
       stats.mappingCacheSize = mappingCache.length;
     }
     
-    console.log('Cache statistics:', stats);
+   
     return stats;
     
   } catch (error) {
@@ -3319,26 +3312,26 @@ const storeConsumptionMaterialsInCache = (itemNo, detailedItemId, consumptionMat
 // *** NEW HELPER FUNCTION: Create materials for an item ***
 const createMaterialsForItem = async (itemId, itemData) => {
   try {
-    console.log('Starting material creation for item:', itemId);
+   
 
     let detailedItemId = null;
     let consumptionMaterials = [];
 
     // First, try to get from cache
-    console.log(`Checking cache for consumption materials for item: ${itemData.itemNo}`);
+  
     const cachedMaterials = getConsumptionMaterialsFromCache(itemData.itemNo);
     
     if (cachedMaterials && cachedMaterials.length > 0) {
-      console.log(`✓ Found ${cachedMaterials.length} cached consumption materials for ${itemData.itemNo}`);
+
       consumptionMaterials = cachedMaterials;
     } else {
-      console.log(`No cached materials found for ${itemData.itemNo}, fetching from API...`);
+     
       
       try {
         const detailedItem = itemOptions.find(opt => opt.ssrItemId === itemData.itemNo);
         
         if (detailedItem) {
-          console.log("Found detailed master item:", detailedItem);
+         
           detailedItemId = detailedItem.detailedItemId;
           
           // Store page number in localStorage when found
@@ -3348,7 +3341,7 @@ const createMaterialsForItem = async (itemId, itemData) => {
           
           // Fetch consumption materials if we have detailedItemId
           if (detailedItemId) {
-            console.log(`Fetching consumption materials from API for detailedItemId: ${detailedItemId}`);
+ 
             const materialsResponse = await fetch(
               `${API_BASE_URL}/api/master/consumptionMaterialAndRoad/getDetailedItemId?detailedItemId=${detailedItemId}`, 
               {
@@ -3666,7 +3659,8 @@ useEffect(() => {
 
   // Edit item
 const editItem = async (item) => {
-  console.log('Editing item:', item);
+ 
+  
   
   // Close all open measurement sections when starting to edit
   setVisibleMeasurements({});
@@ -3699,11 +3693,11 @@ const editItem = async (item) => {
     setSelectedItem(selectedItem);
   }
 
-  console.log('Edit mode activated for item:', item.id);
+ 
   
   // *** CHECK AND CREATE MATERIALS IF MISSING ***
   try {
-    console.log('Checking if materials exist for item:', item.id);
+ 
     
     const existingMaterialsResponse = await fetch(`${API_BASE_URL}/api/txn-item-properties/serchByTxnItemId/${item.id}`, {
       headers: {
@@ -3719,24 +3713,24 @@ const editItem = async (item) => {
       hasExistingMaterials = Array.isArray(existingMaterials) && existingMaterials.length > 0;
       
       if (hasExistingMaterials) {
-        console.log(`✓ Item ${item.itemNo} already has ${existingMaterials.length} materials`);
+        
       }
     }
 
     // If no materials exist, create them automatically
     if (!hasExistingMaterials) {
-      console.log(`No materials found for item ${item.itemNo}, creating them automatically...`);
+     
       
       const materialCreationResult = await createMaterialsForItem(item.id, item);
       
       if (materialCreationResult.success) {
-        console.log(`✓ Created ${materialCreationResult.successfulCreations} materials for item during edit`);
+        
         toast.success(`Created ${materialCreationResult.successfulCreations} materials for this item`, {
           duration: 3000
         });
       } else {
         const reason = materialCreationResult.reason || 'Unknown error';
-        console.log(`⚠️ Could not create materials for item: ${reason}`);
+        
         
         if (reason !== 'No consumption materials available') {
           toast.info('No materials found for this item', {
@@ -3788,7 +3782,7 @@ const autoSaveItem = async (subworkId) => {
 
   // Don't auto-save if we're currently editing an item manually or if save is in progress
   if (editingItemId || isItemLoading) {
-    console.log('Skipping auto-save: editingItemId =', editingItemId, 'isItemLoading =', isItemLoading);
+   
     return;
   }
 
@@ -3799,11 +3793,11 @@ const autoSaveItem = async (subworkId) => {
   );
   
   if (existingItem) {
-    console.log('Item already exists, skipping auto-save');
+   
     return;
   }
 
-  console.log('Auto-saving item...');
+
   const success = await saveItem(false); // Pass false to indicate this is not a manual save
   
   if (success) {
@@ -3821,7 +3815,7 @@ const handleDuplicationOnLoad = async () => {
   const isDuplicating = localStorage.getItem('isDuplicating');
   
   if (shouldDuplicate === 'true' && isDuplicating === 'true') {
-    console.log('Processing duplication on subestimate page load...');
+    
     
     try {
       // Show loading toast
@@ -3876,7 +3870,7 @@ const handleDuplicationOnLoad = async () => {
           createdSubworks.push(newSubwork);
           subworkIdMapping[subwork.subworkId || subwork.id] = newSubwork.id;
           
-          console.log(`Created subwork: ${newSubwork.subworkName} (ID: ${newSubwork.id})`);
+          
           
         } catch (error) {
           console.error('Error creating subwork:', error);
@@ -3927,7 +3921,7 @@ const handleDuplicationOnLoad = async () => {
           createdItems.push(newItem);
           itemIdMapping[item.originalItemId || item.itemId] = newItem.id;
           
-          console.log(`Created item: ${newItem.itemNo} (ID: ${newItem.id})`);
+          
           
         } catch (error) {
           console.error('Error creating item:', error);
@@ -3975,8 +3969,7 @@ const handleDuplicationOnLoad = async () => {
           
           const newMeasurement = await response.json();
           createdMeasurements.push(newMeasurement);
-          
-          console.log(`Created measurement for item ${newItemId}`);
+    
           
         } catch (error) {
           console.error('Error creating measurement:', error);
@@ -4140,13 +4133,12 @@ const loadRevisionDataForEdit = () => {
     const revisionId = localStorage.getItem('reviseId');
     const revisionNumber = localStorage.getItem('revisionNumber');
     
-    console.log('Loading revision for edit:', { workorderId, revisionId, revisionNumber });
     
     // Get subwork data
     const subworkDataStr = localStorage.getItem('subworkData');
     if (subworkDataStr) {
       const subworkData = JSON.parse(subworkDataStr);
-      console.log('Loaded subwork data:', subworkData);
+     
       setSubworkData(subworkData);
     }
     
@@ -4154,7 +4146,7 @@ const loadRevisionDataForEdit = () => {
     const itemsDataStr = localStorage.getItem('revisionItems');
     if (itemsDataStr) {
       const itemsData = JSON.parse(itemsDataStr);
-      console.log('Loaded items data:', itemsData);
+  
       setItemsData(itemsData);
     }
     
@@ -4162,7 +4154,7 @@ const loadRevisionDataForEdit = () => {
     const measurementsDataStr = localStorage.getItem('revisionMeasurements');
     if (measurementsDataStr) {
       const measurementsData = JSON.parse(measurementsDataStr);
-      console.log('Loaded measurements data:', measurementsData);
+     
       setMeasurementsData(measurementsData);
     }
     
@@ -4170,7 +4162,7 @@ const loadRevisionDataForEdit = () => {
     const dataBySubworkStr = localStorage.getItem('revisionDataBySubwork');
     if (dataBySubworkStr) {
       const dataBySubwork = JSON.parse(dataBySubworkStr);
-      console.log('Loaded organized data by subwork:', dataBySubwork);
+     
       setDataBySubwork(dataBySubwork);
     }
     
@@ -4179,7 +4171,7 @@ const loadRevisionDataForEdit = () => {
     const totalItems = localStorage.getItem('totalItems');
     const totalMeasurements = localStorage.getItem('totalMeasurements');
     
-    console.log('Data summary:', { totalSubworks, totalItems, totalMeasurements });
+   
     
     // Update UI state
     setIsEditMode(true);
@@ -4203,11 +4195,7 @@ const loadAndDuplicateRevisionData = async () => {
     const sourceRevisionId = localStorage.getItem('sourceRevisionId');
     const newRevisionNumber = localStorage.getItem('revisionNumber');
     
-    console.log('Duplicating revision data:', { 
-      sourceRevisionId, 
-      newRevisionId, 
-      newRevisionNumber 
-    });
+   
     
     // Get authentication
     const currentToken = localStorage.getItem('token') || localStorage.getItem('jwt');
@@ -4236,11 +4224,7 @@ const loadAndDuplicateRevisionData = async () => {
     const sourceItemsData = JSON.parse(sourceItemsDataStr);
     const sourceMeasurementsData = JSON.parse(sourceMeasurementsDataStr);
     
-    console.log('Source data loaded:', {
-      subworks: sourceSubworkData.length,
-      items: sourceItemsData.length,
-      measurements: sourceMeasurementsData.length
-    });
+    
     
     // STEP 1: Duplicate subworks
     const newSubworks = [];
@@ -4281,7 +4265,7 @@ const loadAndDuplicateRevisionData = async () => {
         newSubworks.push(newSubwork);
         subworkIdMapping[sourceSubwork.originalId] = newSubwork.id;
         
-        console.log(`Created subwork: ${sourceSubwork.subworkName} (${sourceSubwork.originalId} -> ${newSubwork.id})`);
+  
         
       } catch (error) {
         console.error(`Error creating subwork ${sourceSubwork.subworkName}:`, error);
@@ -4339,7 +4323,7 @@ const loadAndDuplicateRevisionData = async () => {
         });
         itemIdMapping[sourceItem.originalId] = newItem.id;
         
-        console.log(`Created item: ${sourceItem.itemNo} (${sourceItem.originalId} -> ${newItem.id})`);
+    
         
       } catch (error) {
         console.error(`Error creating item ${sourceItem.itemNo}:`, error);
@@ -4398,7 +4382,7 @@ const loadAndDuplicateRevisionData = async () => {
           subworkName: sourceMeasurement.subworkName
         });
         
-        console.log(`Created measurement for item ${sourceMeasurement.itemNo}`);
+       
         
       } catch (error) {
         console.error(`Error creating measurement:`, error);
@@ -4576,7 +4560,7 @@ const confirmDeleteItem = async (itemId) => {
       });
       
       if (measurementsResponse.ok) {
-        console.log('Associated measurements deleted successfully');
+       
       }
     } catch (measurementError) {
       console.warn('Error deleting measurements:', measurementError);
@@ -4593,7 +4577,7 @@ const confirmDeleteItem = async (itemId) => {
       });
       
       if (materialsResponse.ok) {
-        console.log('Associated materials deleted successfully');
+       
       }
     } catch (materialError) {
       console.warn('Error deleting materials:', materialError);
@@ -4620,7 +4604,7 @@ const confirmDeleteItem = async (itemId) => {
     
     if (subworkId) {
       await loadSubworkItems(parseInt(subworkId, 10));
-      console.log(`Reloaded items for subwork ${subworkId}`);
+    
     }
     
     // Clear any editing states if this item was being edited
@@ -4654,8 +4638,7 @@ const confirmDeleteItem = async (itemId) => {
 };
   // Update work order status
   const updateWorkOrderStatus = () => {
-    console.log("Updating work order status...");
-    // This would be an API call to update the work order status
+ 
   };
 
 // Update the ItemDropdown component to use the correct field for display
@@ -4824,7 +4807,7 @@ const SearchableDropdown = ({
   }, [disabled, onFocus, zIndex]);
 
   const handleOptionClick = useCallback((option) => {
-    console.log('Option selected:', option);
+   
     onChange(option[displayKey], option);
     handleClose();
   }, [onChange, displayKey, handleClose]);
@@ -4983,7 +4966,7 @@ const SearchableDropdown = ({
 };
 // Improved fetchItemOptions function with caching and error handling
 const handleItemFieldChange = (field, value, subworkId, selectedOption = null) => {
-  console.log('handleItemFieldChange called:', { field, value, subworkId, selectedOption });
+ 
   
   // Set the current subwork ID when field changes
   if (subworkId) {
@@ -4994,7 +4977,7 @@ const handleItemFieldChange = (field, value, subworkId, selectedOption = null) =
   if (autoSaveTimeout) {
     clearTimeout(autoSaveTimeout);
     setAutoSaveTimeout(null);
-    console.log('Cleared existing auto-save timeout');
+   
   }
 
   // Find the selected item from options if not provided
@@ -5009,7 +4992,7 @@ const handleItemFieldChange = (field, value, subworkId, selectedOption = null) =
       return false;
     });
     
-    console.log('Found selected item:', selectedItem);
+  
   }
 
   if (selectedItem) {
@@ -5038,7 +5021,7 @@ const handleItemFieldChange = (field, value, subworkId, selectedOption = null) =
           fkSubworkId: subworkId || currentSubworkId || currentSubworkForForm?.id
         }));
         
-        console.log('Duplicate item detected, not updating form');
+
         return; // Exit early to prevent form population
       }
     }
@@ -5098,17 +5081,17 @@ const handleItemFieldChange = (field, value, subworkId, selectedOption = null) =
         updatedForm.category?.trim() && 
         updatedForm.descriptionOfItem?.trim()) {
       
-      console.log('Setting up auto-save timer...');
+      
       
       // Create new timeout for auto-save
       const timeoutId = setTimeout(() => {
-        console.log('Auto-save timer triggered');
+       
         autoSaveItem(subworkId);
         setAutoSaveTimeout(null); // Clear the timeout reference
       }, 2000); // Increased to 2 seconds to give user more time
       
       setAutoSaveTimeout(timeoutId);
-      console.log('Auto-save timer set with ID:', timeoutId);
+   
     }
   } else {
     // Just update the specific field
@@ -5124,9 +5107,7 @@ const handleItemFieldChange = (field, value, subworkId, selectedOption = null) =
       delete newErrors[field];
       return newErrors;
     });
-    
-    // If we don't have a complete item but user is still typing, don't set auto-save
-    console.log('Incomplete item data, no auto-save scheduled');
+
   }
 };
 
@@ -5195,11 +5176,11 @@ const resetItemForm = () => {
     setAutoSaveTimeout(null);
   }
   
-  console.log('Form reset to:', newForm);
+ 
 };
   // Update revision status
   const updateRevisionStatus = () => {
-    console.log("Updating revision status...");
+   
     // This would be an API call to update the revision status
   };
   const handleEscapeKey = (e) => {
@@ -5222,81 +5203,11 @@ const resetItemForm = () => {
     document.removeEventListener('keydown', handleEscapeKey);
   };
 }, [editingItemId]);
-  const navigateToAbstract = async () => {
-    const loadingToast = toast.loading('Preparing abstract...');
-    
-    try {
-      // Get all subworks with their items
-      const allSubworkIds = Object.keys(items);
-      
-      if (allSubworkIds.length === 0) {
-        toast.error("No subworks or items found to generate abstract");
-        toast.dismiss(loadingToast);
-        return;
-      }
-      
-      // Collect all items with their measurements
-      const allItemsWithMeasurements = await Promise.all(
-        allSubworkIds.flatMap(subworkId =>
-          (items[subworkId] || []).map(async (item) => {
-            try {
-              const response = await fetch(`${API_BASE_URL}/api/txn-items-mts/ByItemId/${item.id}`, {
-                headers: {
-                  Authorization: `Bearer ${jwtToken}`,
-                  "Content-Type": "application/json",
-                },
-              });
-              
-              if (!response.ok) {
-                console.warn(`Could not fetch measurements for item ${item.id}`);
-                return { ...item, measurements: [] };
-              }
-              
-              const measurements = await response.json();
-              const quantity = Array.isArray(measurements) 
-                ? measurements.reduce((sum, m) => sum + parseFloat(m.quantity || 0), 0) 
-                : 0;
-                
-              return { 
-                ...item, 
-                measurements: Array.isArray(measurements) ? measurements : [],
-                quantity: quantity,
-                amount: quantity * item.labourRate
-              };
-            } catch (err) {
-              console.error("Error fetching measurements for item", item.id, err);
-              return { ...item, measurements: [] };
-            }
-          })
-        )
-      );  // Store data in localStorage for the abstract page to use
-      localStorage.setItem("abstractItems", JSON.stringify(allItemsWithMeasurements));
-      localStorage.setItem("abstractWorkName", workOrderInfo.nameOfWork);
-      localStorage.setItem("abstractWorkOrderId", workOrderInfo.autogenerated);
-      localStorage.setItem("abstractArea", workOrderInfo.area || "900");
-     
-      toast.dismiss(loadingToast);
-      toast.success("Abstract data prepared successfully!");
-      
-      // Navigate to the abstract page
-      navigate("/abstract");
-    } catch (error) {
-      console.error("Error preparing abstract data:", error);
-      toast.dismiss(loadingToast);
-      toast.error(`Failed to prepare abstract: ${error.message}`);
-    }
-  };
-  const debugItemOptions = () => {
-  console.log('=== Item Options Debug ===');
-  console.log('Total options:', itemOptions?.length);
-  console.log('Sample options:', itemOptions?.slice(0, 3));
-  console.log('Unique descriptions:', [...new Set(itemOptions?.map(item => item.description))].slice(0, 5)); // Fixed: use 'description'
-  console.log('Unique categories:', [...new Set(itemOptions?.map(item => item.category))].slice(0, 5));
-  console.log('Unique item numbers:', [...new Set(itemOptions?.map(item => item.ssrItemId))].slice(0, 5));
-};
+  
+  
 useEffect(() => {
   if (itemOptions?.length > 0) {
-    debugItemOptions();
+   
   }
 }, [itemOptions]);
   const navigateToCoverPage = async () => {
@@ -5443,7 +5354,7 @@ const renderMeasurementTable = (item) => {
 };
 useEffect(() => {
   if (itemOptions?.length > 0) {
-    debugItemOptions();
+  
   }
 }, [itemOptions]);
 const handleAutoSave = () => {
@@ -6020,15 +5931,15 @@ const calculateAllSubworksTotal = () => {
     return previousItems;
   })()}
   completedRate={item.completedRate || 0}
-  // onQuantityUpdate={(totalQuantity) => {
-  //   setItemTotalQuantities(prev => ({
-  //     ...prev,
-  //     [item.id]: totalQuantity
-  //   }));
-  // }}
+  onQuantityUpdate={(totalQuantity) => {
+    setItemTotalQuantities(prev => ({
+      ...prev,
+      [item.id]: totalQuantity
+    }));
+  }}
   onCollapseChange={(isCollapsed) => handleMeasurementCollapseChange(item.id, isCollapsed)}
   onMeasurementAdded={(itemId) => {
-    console.log('Measurement added for item:', itemId, '- Auto-collapsing...');
+
     setVisibleMeasurements(prev => ({
       ...prev,
       [itemId]: false
@@ -6048,7 +5959,7 @@ const calculateAllSubworksTotal = () => {
       }));
   })()}
   onSameAsAboveSubmit={(selectedItem, percentage, calculatedQuantity) => {
-    console.log(`Same as above created: ${percentage}% of ${selectedItem.itemNo} = ${calculatedQuantity}`);
+   
     // Optionally refresh data or show additional notifications
   }}
   showNotification={toast ? (message, type) => {

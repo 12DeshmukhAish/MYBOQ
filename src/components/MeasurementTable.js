@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef ,useMemo} from 'react';
 import { Copy } from 'lucide-react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { 
@@ -80,7 +80,8 @@ const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: fal
   const contextMenuRef = useRef(null);
   const tableRef = useRef(null);
   const notificationTimeoutRef = useRef(null);
-  const pasteGuideRef = useRef(null);
+const pasteGuideRef = useRef(null);
+  const prevTotalRef = useRef(0);
     const [showSameAsAboveForm, setShowSameAsAboveForm] = useState(false);
   const [sameAsAboveForm, setSameAsAboveForm] = useState({
     selectedItemId: '',
@@ -102,7 +103,31 @@ const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: fal
 
   // Enhanced clipboard management
   const CLIPBOARD_KEY = 'measurementClipboard_v4';
-  
+ const totalQuantity = useMemo(() => {
+    return measurements.reduce((sum, measurement) => {
+      const quantity = parseFloat(measurement.quantity) || 0;
+      return sum + quantity;
+    }, 0);
+  }, [measurements]);
+
+  // Enhanced RA calculation with proper formatting
+  const currentCompletedRate = parseFloat(completedRate) ;
+  const totalRA = totalQuantity * currentCompletedRate;
+   
+// Store the callback in a ref so it doesn't cause dependency changes
+const onQuantityUpdateRef = useRef(onQuantityUpdate);
+onQuantityUpdateRef.current = onQuantityUpdate;
+
+useEffect(() => {
+  if (prevTotalRef.current !== totalQuantity) {
+    prevTotalRef.current = totalQuantity;
+    if (onQuantityUpdateRef.current) {
+      onQuantityUpdateRef.current(totalQuantity);
+    }
+  }
+}, [totalQuantity]); // Only depends on totalQuantity, not the callback
+
+
   // Show notification helper - only show one at a time
   const showNotification = (message, type = 'success') => {
     if (notificationTimeoutRef.current) {
@@ -1001,23 +1026,7 @@ const resetForm = () => {
       y: e.clientY
     });
   };
-useEffect(() => {
-  if (measurements && measurements.length > 0) {
-    const total = measurements.reduce((sum, measurement) => {
-      const quantity = parseFloat(measurement.quantity) || 0;
-      return sum + quantity;
-    }, 0);
-    
-    if (onQuantityUpdate && typeof onQuantityUpdate === 'function') {
-      onQuantityUpdate(total);
-    }
-  } else {
-    if (onQuantityUpdate && typeof onQuantityUpdate === 'function') {
-      onQuantityUpdate(0);
-    }
-  }
-}, [measurements]);
-
+ 
   // ENHANCED PASTE FUNCTION - Unit-wise field filtering
   const handlePasteFromClipboard = async () => {
     try {
@@ -1170,15 +1179,7 @@ useEffect(() => {
   };
 
   // Enhanced calculations with proper error handling
-  const totalQuantity = measurements.reduce((sum, m) => {
-    const quantity = parseFloat(m.quantity) ;
-    return sum + quantity;
-  }, 0);
-
-  // Enhanced RA calculation with proper formatting
-  const currentCompletedRate = parseFloat(completedRate) ;
-  const totalRA = totalQuantity * currentCompletedRate;
-
+ 
   // Helper function to format currency
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-IN', {
