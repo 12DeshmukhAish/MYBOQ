@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import Stepper from '../components/Stepper';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
-import { FileText, Check, Download, ChevronDown, X, Eye, FileCheck } from 'lucide-react';
+import { FileText, Check, Download, ChevronDown, X, Eye, FileCheck,Bookmark,ChevronLeft,ChevronRight } from 'lucide-react';
 import { PDFDocument, rgb } from 'pdf-lib';
 import { 
   Document, 
@@ -27,7 +27,7 @@ import { API_BASE_URL} from '../config';
 import MeasurementComponent from './MeasurementComponent';
 import { MeasurementComponentPDF } from './ComponentPDF';
 import MaterialSummaryComponent from './MaterialSummary';
-// const API_BASE_URL = 'https://24.101.103.87:8082/api';
+import MTSCoverPageGenerator from './MTSCover';
 import { MaterialSummaryPDF } from './SummaryPDF';
 const BackEstimate = () => {
   const navigate = useNavigate();
@@ -35,6 +35,11 @@ const BackEstimate = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedDocument, setSelectedDocument] = useState('bankEstimate');
+    // Add state for active component view
+    const [activeComponent, setActiveComponent] = useState(null);
+
+    // Get the first selected component as default active (this works with your existing useEffect)
+   
   // Updated selectedComponents state to include componentPage
 const [selectedComponents, setSelectedComponents] = useState({
   abstract: true,
@@ -43,6 +48,7 @@ const [selectedComponents, setSelectedComponents] = useState({
   materialPage :true
 });
 const [selectedMTSComponents, setSelectedMTSComponents] = useState({
+mtscoverPage:true,
  mtsSheet:true,
   componentPage: true,
   materialPage :true
@@ -87,6 +93,13 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
   { value: 'mts', label: 'Measurement Sheet (MTS)', icon: FileText },
 
 ];
+useEffect(() => {
+        const selectedKeys = Object.keys(selectedComponents).filter(key => selectedComponents[key]);
+        if (selectedKeys.length > 0 && !activeComponent) {
+            setActiveComponent(selectedKeys[0]);
+        }
+    }, [selectedComponents, activeComponent]);
+
   useEffect(() => {
   const loadWorkInfo = () => {
     const nameOfWork = localStorage.getItem('pdfWorkName') || localStorage.getItem('nameOfWork') || 'Measurement Sheet';
@@ -125,6 +138,7 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
       console.error('Error loading abstract items:', err);
     }
   };
+   
    const loadMaterialSummaryData = async () => {
   try {
     console.log('Loading material summary data...');
@@ -2459,245 +2473,349 @@ const generateAbstractPDFBlob = async () => {
     
     const totals = calculateTotals();
     const { nameOfWork, workOrderId, revisionNumber } = workInfo;
+
+    // Function to chunk items for better page management
+    const chunkItemsForPages = (items, maxItemsPerPage = 25) => {
+      const chunks = [];
+      let currentChunk = [];
+      let currentCount = 0;
+      
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        
+        // If this is a subwork header, check if we can fit it with at least 2 items
+        if (item.isSubworkHeader) {
+          const remainingItems = items.slice(i + 1);
+          const nextTwoItems = remainingItems.slice(0, 2).filter(item => !item.isSubworkHeader);
+          
+          // If adding header + 2 items would exceed limit, start new chunk
+          if (currentCount > 0 && currentCount + 1 + nextTwoItems.length > maxItemsPerPage) {
+            chunks.push([...currentChunk]);
+            currentChunk = [];
+            currentCount = 0;
+          }
+        }
+        // If this is a regular item and would exceed limit, start new chunk
+        else if (currentCount >= maxItemsPerPage) {
+          chunks.push([...currentChunk]);
+          currentChunk = [];
+          currentCount = 0;
+        }
+        
+        currentChunk.push(item);
+        currentCount++;
+      }
+      
+      if (currentChunk.length > 0) {
+        chunks.push(currentChunk);
+      }
+      
+      return chunks;
+    };
+
+    // Chunk items for better page management
+    const itemChunks = chunkItemsForPages(pdfItems);
     
     // Create Abstract PDF using react-pdf
     const AbstractDocument = () => (
       <Document>
-        <Page size="A4" style={{ 
-          padding: 30, 
-          fontSize: 10, 
-          fontFamily: 'Helvetica',
-          flexDirection: 'column'  // Ensure proper layout flow
-        }}>
-          {/* Header */}
-          <View style={{ 
-            textAlign: 'center', 
-            marginBottom: 20,
-            flexShrink: 0  // Prevent header from shrinking
+        {itemChunks.map((chunk, pageIndex) => (
+          <Page key={pageIndex} size="A4" style={{ 
+            padding: 30, 
+            fontSize: 10, 
+            fontFamily: 'Helvetica',
+            flexDirection: 'column'
           }}>
-            <Text style={{ fontSize: 18, fontWeight: 'bold' }}>ABSTRACT </Text>
-            {nameOfWork && (
-              <Text style={{ 
-                fontSize: 14, 
-                marginTop: 10,
-                textTransform: 'uppercase' 
-              }}>
-                Work: {nameOfWork}
-              </Text>
-            )}
-          </View>
-          
-          <View style={{ 
-            flexDirection: 'row', 
-            justifyContent: 'space-between', 
-            marginBottom: 15,
-            flexShrink: 0  // Prevent date section from shrinking
-          }}>
-            <Text>Date: {new Date().toLocaleDateString('en-IN')}</Text>
-          </View>
-          
-          {/* Table Header */}
-          <View style={{ 
-            flexDirection: 'row', 
-            backgroundColor: '#f5f5f5', 
-            borderTop: '1pt solid #000',
-            borderLeft: '1pt solid #000',
-            borderRight: '1pt solid #000',
-            borderBottom: '1pt solid #000',
-            flexShrink: 0  // Keep header fixed
-          }}>
-            <Text style={{ 
-              width: '6%', 
-              padding: 4,
-              textAlign: 'center', 
-              borderRight: '1pt solid #000' 
-            }}>Sr. No.</Text>
-            <Text style={{ 
-              width: '32%', 
-              padding: 4,
-              textAlign: 'center', 
-              borderRight: '1pt solid #000' 
-            }}>Item of work</Text>
-            <Text style={{ 
-              width: '10%', 
-              padding: 4,
-              textAlign: 'center', 
-              borderRight: '1pt solid #000' 
-            }}>SSR Item No.</Text>
-            <Text style={{ 
-              width: '9%', 
-              padding: 4,
-              textAlign: 'center', 
-              borderRight: '1pt solid #000' 
-            }}>Qty</Text>
-            <Text style={{ 
-              width: '11%', 
-              padding: 4,
-              textAlign: 'center', 
-              borderRight: '1pt solid #000' 
-            }}>Rate</Text>
-            <Text style={{ 
-              width: '7%', 
-              padding: 4,
-              textAlign: 'center', 
-              borderRight: '1pt solid #000' 
-            }}>Unit</Text>
-            <Text style={{ 
-              width: '25%', 
-              padding: 4,
-              textAlign: 'center' 
-            }}>Amount</Text>
-          </View>
-          
-          {/* Table Body Items */}
-          {pdfItems.map((item, index) => {
-            if (item.isSubworkHeader) {
-              // Find the next few items to see if we have at least one item following this header
-              const nextItems = pdfItems.slice(index + 1, index + 3); // Check next 2 items
-              const hasFollowingItems = nextItems.some(nextItem => !nextItem.isSubworkHeader);
-              
-              // Subwork Header Row with page break control
-              return (
-                <View key={`subwork-${index}`} style={{ 
-                  flexDirection: 'row', 
-                  backgroundColor: '#e5e7eb',
-                  borderLeft: '1pt solid #000',
-                  borderRight: '1pt solid #000',
-                  borderBottom: '1pt solid #000',
-                  // Prevent orphaned subwork headers - keep with at least one following item
-                  breakInside: 'avoid',
-                  orphans: 2,
-                  minPresenceAhead: hasFollowingItems ? 50 : 0 // Ensure space for at least one item
+            {/* Header - Only on first page */}
+            {pageIndex === 0 && (
+              <>
+                <View style={{ 
+                  textAlign: 'center', 
+                  marginBottom: 20,
+                  flexShrink: 0
                 }}>
-                  <Text style={{ 
-                    width: '100%', 
-                    padding: 6,
-                    textAlign: 'left',
-                    fontWeight: 'bold',
-                    fontSize: 11
-                  }}>
-                    SubEstimate: {item.subworkName} 
-                  </Text>
+                  <Text style={{ fontSize: 18, fontWeight: 'bold' }}>ABSTRACT </Text>
+                  {nameOfWork && (
+                    <Text style={{ 
+                      fontSize: 14, 
+                      marginTop: 10,
+                      textTransform: 'uppercase' 
+                    }}>
+                      Work: {nameOfWork}
+                    </Text>
+                  )}
                 </View>
-              );
-            } else {
-              // Check if this is the first item after a subwork header
-              const prevItem = pdfItems[index - 1];
-              const isFirstItemAfterHeader = prevItem && prevItem.isSubworkHeader;
-              
-              // Regular Item Row
-              return (
-                <View key={index} style={{ 
+                
+                <View style={{ 
                   flexDirection: 'row', 
+                  justifyContent: 'space-between', 
+                  marginBottom: 15,
+                  flexShrink: 0
+                }}>
+                  <Text>Date: {new Date().toLocaleDateString('en-IN')}</Text>
+                </View>
+              </>
+            )}
+            
+            {/* Page continuation header for subsequent pages */}
+            {pageIndex > 0 && (
+              <View style={{ 
+                textAlign: 'center', 
+                marginBottom: 20,
+                flexShrink: 0
+              }}>
+                <Text style={{ fontSize: 14, fontWeight: 'bold' }}>ABSTRACT (Continued...)</Text>
+                {nameOfWork && (
+                  <Text style={{ fontSize: 12, marginTop: 5 }}>
+                    Work: {nameOfWork}
+                  </Text>
+                )}
+              </View>
+            )}
+            
+            {/* Table Header */}
+            <View style={{ 
+              flexDirection: 'row', 
+              backgroundColor: '#f5f5f5', 
+              borderTop: '1pt solid #000',
+              borderLeft: '1pt solid #000',
+              borderRight: '1pt solid #000',
+              borderBottom: '1pt solid #000',
+              flexShrink: 0
+            }}>
+              <Text style={{ 
+                width: '6%', 
+                padding: 4,
+                textAlign: 'center', 
+                borderRight: '1pt solid #000' 
+              }}>Sr. No.</Text>
+              <Text style={{ 
+                width: '32%', 
+                padding: 4,
+                textAlign: 'center', 
+                borderRight: '1pt solid #000' 
+              }}>Item of work</Text>
+              <Text style={{ 
+                width: '10%', 
+                padding: 4,
+                textAlign: 'center', 
+                borderRight: '1pt solid #000' 
+              }}>SSR Item No.</Text>
+              <Text style={{ 
+                width: '9%', 
+                padding: 4,
+                textAlign: 'center', 
+                borderRight: '1pt solid #000' 
+              }}>Qty</Text>
+              <Text style={{ 
+                width: '11%', 
+                padding: 4,
+                textAlign: 'center', 
+                borderRight: '1pt solid #000' 
+              }}>Rate</Text>
+              <Text style={{ 
+                width: '7%', 
+                padding: 4,
+                textAlign: 'center', 
+                borderRight: '1pt solid #000' 
+              }}>Unit</Text>
+              <Text style={{ 
+                width: '25%', 
+                padding: 4,
+                textAlign: 'center' 
+              }}>Amount</Text>
+            </View>
+            
+            {/* Table Body Items for this chunk */}
+            {chunk.map((item, index) => {
+              if (item.isSubworkHeader) {
+                // Subwork Header Row
+                return (
+                  <View key={`subwork-${pageIndex}-${index}`} style={{ 
+                    flexDirection: 'row', 
+                    backgroundColor: '#e5e7eb',
+                    borderLeft: '1pt solid #000',
+                    borderRight: '1pt solid #000',
+                    borderBottom: '1pt solid #000',
+                    minHeight: 24 // Ensure consistent height
+                  }}>
+                    <Text style={{ 
+                      width: '100%', 
+                      padding: 6,
+                      textAlign: 'left',
+                      fontWeight: 'bold',
+                      fontSize: 11
+                    }}>
+                      SubEstimate: {item.subworkName} 
+                    </Text>
+                  </View>
+                );
+              } else {
+                // Regular Item Row
+                return (
+                  <View key={`item-${pageIndex}-${index}`} style={{ 
+                    flexDirection: 'row', 
+                    borderLeft: '1pt solid #000',
+                    borderRight: '1pt solid #000',
+                    borderBottom: '1pt solid #000',
+                    minHeight: 20 // Ensure consistent row height
+                  }}>
+                    <Text style={{ 
+                      width: '6%', 
+                      padding: 4,
+                      textAlign: 'center', 
+                      borderRight: '1pt solid #000' 
+                    }}>{item.srNo}</Text>
+                    <Text style={{ 
+                      width: '32%', 
+                      padding: 4,
+                      borderRight: '1pt solid #000' 
+                    }}>{item.description}</Text>
+                    <Text style={{ 
+                      width: '10%', 
+                      padding: 4,
+                      textAlign: 'center', 
+                      borderRight: '1pt solid #000' 
+                    }}>{item.itemNo}</Text>
+                    <Text style={{ 
+                      width: '9%', 
+                      padding: 4,
+                      textAlign: 'right', 
+                      borderRight: '1pt solid #000' 
+                    }}>{parseFloat(item.quantity).toFixed(2)}</Text>
+                    <Text style={{ 
+                      width: '11%', 
+                      padding: 4,
+                      textAlign: 'right', 
+                      borderRight: '1pt solid #000' 
+                    }}>{parseFloat(item.rate).toFixed(2)}</Text>
+                    <Text style={{ 
+                      width: '7%', 
+                      padding: 4,
+                      textAlign: 'center', 
+                      borderRight: '1pt solid #000' 
+                    }}>{item.unit}</Text>
+                    <Text style={{ 
+                      width: '25%', 
+                      padding: 4,
+                      textAlign: 'right' 
+                    }}>{formatCurrency(item.amount)}</Text>
+                  </View>
+                );
+              }
+            })}
+            
+            {/* Show totals only on the last page */}
+            {pageIndex === itemChunks.length - 1 && (
+              <>
+                {/* Table Footer - Totals Section */}
+                <View style={{ 
+                  flexDirection: 'row', 
+                  backgroundColor: '#f9fafb', 
                   borderLeft: '1pt solid #000',
                   borderRight: '1pt solid #000',
                   borderBottom: '1pt solid #000',
-                  // If this is the first item after a header, keep it with the header
-                  breakInside: isFirstItemAfterHeader ? 'avoid' : 'auto',
-                  // Keep first item of each subwork with its header
-                  orphans: isFirstItemAfterHeader ? 1 : 'auto'
+                  flexShrink: 0,
+                  marginTop: 10
                 }}>
                   <Text style={{ 
-                    width: '6%', 
+                    width: '75%', 
                     padding: 4,
-                    textAlign: 'center', 
+                    textAlign: 'right',
+                    fontWeight: 'bold',  
                     borderRight: '1pt solid #000' 
-                  }}>{item.srNo}</Text>
-                  <Text style={{ 
-                    width: '32%', 
-                    padding: 4,
-                    borderRight: '1pt solid #000' 
-                  }}>{item.description}</Text>
-                  <Text style={{ 
-                    width: '10%', 
-                    padding: 4,
-                    textAlign: 'center', 
-                    borderRight: '1pt solid #000' 
-                  }}>{item.itemNo}</Text>
-                  <Text style={{ 
-                    width: '9%', 
-                    padding: 4,
-                    textAlign: 'right', 
-                    borderRight: '1pt solid #000' 
-                  }}>{parseFloat(item.quantity).toFixed(2)}</Text>
-                  <Text style={{ 
-                    width: '11%', 
-                    padding: 4,
-                    textAlign: 'right', 
-                    borderRight: '1pt solid #000' 
-                  }}>{parseFloat(item.rate).toFixed(2)}</Text>
-                  <Text style={{ 
-                    width: '7%', 
-                    padding: 4,
-                    textAlign: 'center', 
-                    borderRight: '1pt solid #000' 
-                  }}>{item.unit}</Text>
+                  }}>Total (A):</Text>
                   <Text style={{ 
                     width: '25%', 
                     padding: 4,
-                    textAlign: 'right' 
-                  }}>{formatCurrency(item.amount)}</Text>
+                    textAlign: 'right',
+                    fontWeight: 'bold'
+                  }}>{formatCurrency(totals.itemsTotal)}</Text>
                 </View>
-              );
-            }
-          })}
-          
-          {/* Table Footer - Totals Section */}
-          <View style={{ 
-            flexDirection: 'row', 
-            backgroundColor: '#f9fafb', 
-            borderLeft: '1pt solid #000',
-            borderRight: '1pt solid #000',
-            borderBottom: '1pt solid #000',
-            flexShrink: 0,
-            breakInside: 'avoid' // Keep totals section together
-          }}>
-            <Text style={{ 
-              width: '75%', 
-              padding: 4,
-              textAlign: 'right',
-              fontWeight: 'bold',  
-              borderRight: '1pt solid #000' 
-            }}>Total (A):</Text>
-            <Text style={{ 
-              width: '25%', 
-              padding: 4,
-              textAlign: 'right',
-              fontWeight: 'bold'
-            }}>{formatCurrency(totals.itemsTotal)}</Text>
-          </View>
-          
-          {/* Auxiliary Works (B) - Only show if there are auxiliary works */}
-          {totals.processedAuxWorks.length > 0 && (
-            <View style={{ breakInside: 'avoid' }}>
-              <View style={{ 
-                flexDirection: 'row', 
-                backgroundColor: '#f0f9ff', 
-                borderLeft: '1pt solid #000',
-                borderRight: '1pt solid #000',
-                borderBottom: '1pt solid #000',
-                flexShrink: 0 
-              }}>
-                <Text style={{ 
-                  width: '75%', 
-                  padding: 6, 
-                  textAlign: 'right', 
+                
+                {/* Auxiliary Works (B) - Only show if there are auxiliary works */}
+                {totals.processedAuxWorks.length > 0 && (
+                  <>
+                    <View style={{ 
+                      flexDirection: 'row', 
+                      backgroundColor: '#f0f9ff', 
+                      borderLeft: '1pt solid #000',
+                      borderRight: '1pt solid #000',
+                      borderBottom: '1pt solid #000',
+                      flexShrink: 0 
+                    }}>
+                      <Text style={{ 
+                        width: '75%', 
+                        padding: 6, 
+                        textAlign: 'right', 
+                        borderRight: '1pt solid #000',
+                        fontWeight: 'bold',
+                        fontSize: 11
+                      }}>Auxiliary Works (B)</Text>
+                      <Text style={{ 
+                        width: '25%', 
+                        padding: 6, 
+                        textAlign: 'right',
+                        fontWeight: 'bold',
+                        fontSize: 11
+                      }}></Text>
+                    </View>
+                    
+                    {/* Auxiliary Works Items */}
+                    {totals.processedAuxWorks.map((aux, auxIndex) => (
+                      <View key={auxIndex} style={{ 
+                        flexDirection: 'row', 
+                        backgroundColor: '#f9fafb', 
+                        borderLeft: '1pt solid #000',
+                        borderRight: '1pt solid #000',
+                        borderBottom: '1pt solid #000',
+                        flexShrink: 0 
+                      }}>
+                        <Text style={{ 
+                          width: '75%', 
+                          padding: 4,
+                          textAlign: 'right', 
+                          borderRight: '1pt solid #000' 
+                        }}>
+                          {aux.description}{aux.isPercentage ? ` (${formatPercentage(aux.percentage)}%)` : ' (Fixed Amount)'}:
+                        </Text>
+                        <Text style={{ 
+                          width: '25%', 
+                          padding: 4,
+                          textAlign: 'right' 
+                        }}>{formatCurrency(aux.amount)}</Text>
+                      </View>
+                    ))}
+                  </>
+                )}
+                
+                {/* Final Totals Section */}
+                {/* Subtotal */}
+                <View style={{ 
+                  flexDirection: 'row', 
+                  backgroundColor: '#f9fafb', 
+                  borderLeft: '1pt solid #000',
                   borderRight: '1pt solid #000',
-                  fontWeight: 'bold',
-                  fontSize: 11
-                }}>Auxiliary Works (B)</Text>
-                <Text style={{ 
-                  width: '25%', 
-                  padding: 6, 
-                  textAlign: 'right',
-                  fontWeight: 'bold',
-                  fontSize: 11
-                }}></Text>
-              </View>
-              
-              {/* Auxiliary Works Items */}
-              {totals.processedAuxWorks.map((aux, index) => (
-                <View key={index} style={{ 
+                  borderBottom: '1pt solid #000',
+                  flexShrink: 0 
+                }}>
+                  <Text style={{ 
+                    width: '75%', 
+                    padding: 4,
+                    textAlign: 'right',
+                    fontWeight: 'bold',  
+                    borderRight: '1pt solid #000' 
+                  }}>Total(A+B):</Text>
+                  <Text style={{ 
+                    width: '25%', 
+                    padding: 4,
+                    textAlign: 'right',
+                    fontWeight: 'bold'
+                  }}>{formatCurrency(totals.subtotal)}</Text>
+                </View>
+                
+                {/* GST */}
+                <View style={{ 
                   flexDirection: 'row', 
                   backgroundColor: '#f9fafb', 
                   borderLeft: '1pt solid #000',
@@ -2710,152 +2828,104 @@ const generateAbstractPDFBlob = async () => {
                     padding: 4,
                     textAlign: 'right', 
                     borderRight: '1pt solid #000' 
-                  }}>
-                    {aux.description}{aux.isPercentage ? ` (${formatPercentage(aux.percentage)}%)` : ' (Fixed Amount)'}:
-                  </Text>
+                  }}>GST ({gstPercentage}%):</Text>
                   <Text style={{ 
                     width: '25%', 
                     padding: 4,
                     textAlign: 'right' 
-                  }}>{formatCurrency(aux.amount)}</Text>
+                  }}>{formatCurrency(totals.gstAmount)}</Text>
                 </View>
-              ))}
-            </View>
-          )}
-          
-          {/* Final Totals Section - Keep all together */}
-          <View style={{ breakInside: 'avoid' }}>
-            {/* Subtotal */}
-            <View style={{ 
-              flexDirection: 'row', 
-              backgroundColor: '#f9fafb', 
-              borderLeft: '1pt solid #000',
-              borderRight: '1pt solid #000',
-              borderBottom: '1pt solid #000',
-              flexShrink: 0 
-            }}>
-              <Text style={{ 
-                width: '75%', 
-                padding: 4,
-                textAlign: 'right',
-                fontWeight: 'bold',  
-                borderRight: '1pt solid #000' 
-              }}>Total(A+B):</Text>
-              <Text style={{ 
-                width: '25%', 
-                padding: 4,
-                textAlign: 'right',
-                fontWeight: 'bold'
-              }}>{formatCurrency(totals.subtotal)}</Text>
-            </View>
-            
-            {/* GST */}
-            <View style={{ 
-              flexDirection: 'row', 
-              backgroundColor: '#f9fafb', 
-              borderLeft: '1pt solid #000',
-              borderRight: '1pt solid #000',
-              borderBottom: '1pt solid #000',
-              flexShrink: 0 
-            }}>
-              <Text style={{ 
-                width: '75%', 
-                padding: 4,
-                textAlign: 'right', 
-                borderRight: '1pt solid #000' 
-              }}>GST ({gstPercentage}%):</Text>
-              <Text style={{ 
-                width: '25%', 
-                padding: 4,
-                textAlign: 'right' 
-              }}>{formatCurrency(totals.gstAmount)}</Text>
-            </View>
-            
-            {/* Grand Total */}
-            <View style={{ 
-              flexDirection: 'row', 
-              backgroundColor: '#e5e7eb',
-              borderLeft: '1pt solid #000',
-              borderRight: '1pt solid #000',
-              borderBottom: '1pt solid #000',
-              flexShrink: 0,
-              marginBottom: 20
-            }}>
-              <Text style={{ 
-                width: '75%', 
-                padding: 6, 
-                textAlign: 'right', 
-                borderRight: '1pt solid #000', 
-                fontWeight: 'bold', 
-                fontSize: 12 
-              }}>Grand Total:</Text>
-              <Text style={{ 
-                width: '25%', 
-                padding: 6, 
-                textAlign: 'right', 
-                fontWeight: 'bold', 
-                fontSize: 12
-              }}>{formatCurrency(totals.grandTotal)}</Text>
-            </View>
-          </View>
-          
-          {/* Signature section - Moved outside of table and positioned at bottom */}
-          <View style={{ 
-            flexDirection: 'row', 
-            justifyContent: 'space-between', 
-            marginTop: 30,
-            paddingHorizontal: 20,
-            breakInside: 'avoid' // Keep signature section together
-          }}>
-            <View style={{ 
-              alignItems: 'center',
-              width: '45%'
-            }}>
-              <View style={{ 
-                borderBottom: '1pt solid #000', 
-                height: 40,
-                width: '100%',
-                marginBottom: 8
-              }}></View>
-              <Text style={{ 
-                fontWeight: 'bold', 
-                fontSize: 10,
-                textAlign: 'center'
-              }}>Prepared By</Text>
-              {signatures.preparedBy && (
-                <Text style={{ 
-                  fontSize: 9,
-                  textAlign: 'center',
-                  marginTop: 3
-                }}>{signatures.preparedBy}</Text>
-              )}
-            </View>
-            
-            <View style={{ 
-              alignItems: 'center',
-              width: '45%'
-            }}>
-              <View style={{ 
-                borderBottom: '1pt solid #000', 
-                height: 40,
-                width: '100%',
-                marginBottom: 8
-              }}></View>
-              <Text style={{ 
-                fontWeight: 'bold', 
-                fontSize: 10,
-                textAlign: 'center'
-              }}>Checked By</Text>
-              {signatures.checkedBy && (
-                <Text style={{ 
-                  fontSize: 8,
-                  textAlign: 'center',
-                  marginTop: 2
-                }}>{signatures.checkedBy}</Text>
-              )}
-            </View>
-          </View>
-        </Page>
+                
+                {/* Grand Total */}
+                <View style={{ 
+                  flexDirection: 'row', 
+                  backgroundColor: '#e5e7eb',
+                  borderLeft: '1pt solid #000',
+                  borderRight: '1pt solid #000',
+                  borderBottom: '1pt solid #000',
+                  flexShrink: 0,
+                  marginBottom: 20
+                }}>
+                  <Text style={{ 
+                    width: '75%', 
+                    padding: 6, 
+                    textAlign: 'right', 
+                    borderRight: '1pt solid #000', 
+                    fontWeight: 'bold', 
+                    fontSize: 12 
+                  }}>Grand Total:</Text>
+                  <Text style={{ 
+                    width: '25%', 
+                    padding: 6, 
+                    textAlign: 'right', 
+                    fontWeight: 'bold', 
+                    fontSize: 12
+                  }}>{formatCurrency(totals.grandTotal)}</Text>
+                </View>
+                
+                {/* Signature section - Only on last page */}
+                <View style={{ 
+                  flexDirection: 'row', 
+                  justifyContent: 'space-between', 
+                  marginTop: 30,
+                  paddingHorizontal: 20,
+                  position: 'absolute',
+                  bottom: 30,
+                  left: 30,
+                  right: 30
+                }}>
+                  <View style={{ 
+                    alignItems: 'center',
+                    width: '45%'
+                  }}>
+                    <View style={{ 
+                      borderBottom: '1pt solid #000', 
+                      height: 40,
+                      width: '100%',
+                      marginBottom: 8
+                    }}></View>
+                    <Text style={{ 
+                      fontWeight: 'bold', 
+                      fontSize: 10,
+                      textAlign: 'center'
+                    }}>Prepared By</Text>
+                    {signatures.preparedBy && (
+                      <Text style={{ 
+                        fontSize: 9,
+                        textAlign: 'center',
+                        marginTop: 3
+                      }}>{signatures.preparedBy}</Text>
+                    )}
+                  </View>
+                  
+                  <View style={{ 
+                    alignItems: 'center',
+                    width: '45%'
+                  }}>
+                    <View style={{ 
+                      borderBottom: '1pt solid #000', 
+                      height: 40,
+                      width: '100%',
+                      marginBottom: 8
+                    }}></View>
+                    <Text style={{ 
+                      fontWeight: 'bold', 
+                      fontSize: 10,
+                      textAlign: 'center'
+                    }}>Checked By</Text>
+                    {signatures.checkedBy && (
+                      <Text style={{ 
+                        fontSize: 8,
+                        textAlign: 'center',
+                        marginTop: 2
+                      }}>{signatures.checkedBy}</Text>
+                    )}
+                  </View>
+                </View>
+              </>
+            )}
+          </Page>
+        ))}
       </Document>
     );
     
@@ -4418,394 +4488,456 @@ useEffect(() => {
 }, [selectedComponents, selectedMTSComponents, items, currentStep]);
 
   const renderBankEstimateContent = () => {
+  
     if (loading) {
-      return (
-        <div className="text-center py-12">
-          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading measurement data...</p>
-        </div>
-      );
+        return (
+            <div className="text-center py-12">
+                <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500 mx-auto mb-4"></div>
+                <p className="text-gray-600">Loading measurement data...</p>
+            </div>
+        );
     }
 
     if (error) {
-      return (
-        
-        <div className="text-center py-8">
-          
-          <div className="bg-red-50 border border-red-200 rounded-lg p-6 max-w-md mx-auto">
-            <div className="text-red-600 mb-4">
-              <X className="mx-auto mb-2" size={32} />
-              <p className="font-medium">{error}</p>
+        return (
+            <div className="text-center py-8">
+                <div className="bg-red-50 border border-red-200 rounded-lg p-6 max-w-md mx-auto">
+                    <div className="text-red-600 mb-4">
+                        <X className="mx-auto mb-2" size={32} />
+                        <p className="font-medium">{error}</p>
+                    </div>
+                    <button 
+                        onClick={fetchItems} 
+                        className="bg-red-600 text-white px-6 py-2 rounded-lg hover:bg-red-700 transition-colors"
+                    >
+                        Try Again
+                    </button>
+                </div>
             </div>
-            <button 
-              onClick={fetchItems} 
-              className="bg-red-600 text-white px-6 py-2 rounded-lg hover:bg-red-700 transition-colors"
-            >
-              Try Again
-            </button>
-          </div>
-        </div>
-      );
+        );
     }
 
+    // Get selected components for navigation
+    const selectedComponentsList = [
+        { key: 'coverPage', label: 'Cover Page', icon: FileCheck, color: 'blue' },
+        { key: 'abstract', label: 'Abstract', icon: FileText, color: 'purple' },
+        { key: 'componentPage', label: 'Material Component', icon: FileCheck, color: 'green' },
+        { key: 'materialPage', label: 'Material Summary', icon: FileCheck, color: 'emerald' }
+    ].filter(comp => selectedComponents[comp.key]);
+
+    const renderActiveComponent = () => {
+        switch (activeComponent) {
+            case 'coverPage':
+                return <CoverPageGenerator />;
+            case 'abstract':
+                return <ConstructionEstimateComponent />;
+            case 'componentPage':
+                return <MeasurementComponent />;
+            case 'materialPage':
+                return <MaterialSummaryComponent />;
+            default:
+                return (
+                    <div className="text-center py-12">
+                        <p className="text-gray-600">Select a component from the navigation to view its preview.</p>
+                    </div>
+                );
+        }
+    };
+
+    const getComponentTitle = () => {
+        const componentTitles = {
+            'coverPage': 'Cover Page Preview',
+            'abstract': 'Abstract Preview',
+            'componentPage': 'Material Component Preview',
+            'materialPage': 'Material Summary Preview'
+        };
+        return componentTitles[activeComponent] || 'Component Preview';
+    };
+
+    const getComponentGradient = () => {
+        const gradients = {
+            'coverPage': 'from-blue-50 to-indigo-50 border-blue-200',
+            'abstract': 'from-purple-50 to-pink-50 border-purple-200',
+            'componentPage': 'from-green-50 to-emerald-50 border-green-200',
+            'materialPage': 'from-emerald-50 to-teal-50 border-emerald-200'
+        };
+        return gradients[activeComponent] || 'from-gray-50 to-gray-100 border-gray-200';
+    };
+
     return (
-      <div className="space-y-8">
-   {/* Component Selection Cards */}
-   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* Cover Page Card */}
-          <div 
-            className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
-              selectedComponents.coverPage 
-                ? 'border-orange-500 bg-blue-50 shadow-lg' 
-                : 'border-gray-200 bg-white hover:border-orange-300 hover:shadow-md'
-            }`}
-            onClick={() => handleComponentToggle('coverPage')}
-          >
-            <div className="p-4 relative">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <div className={`p-2 rounded-md ${selectedComponents.coverPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
-                    <FileCheck className={`${selectedComponents.coverPage ? 'text-white' : 'text-gray-600'}`} size={18} />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-semibold text-gray-900">Cover Page</h3>
-                  </div>
+        <div className="space-y-8">
+            {/* Component Selection Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {/* Cover Page Card */}
+                <div 
+                    className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
+                        selectedComponents.coverPage 
+                            ? 'border-orange-500 bg-blue-50 shadow-lg' 
+                            : 'border-gray-200 bg-white hover:border-orange-300 hover:shadow-md'
+                    }`}
+                    onClick={() => handleComponentToggle('coverPage')}
+                >
+                    <div className="p-4 relative">
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center space-x-2">
+                                <div className={`p-2 rounded-md ${selectedComponents.coverPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                                    <FileCheck className={`${selectedComponents.coverPage ? 'text-white' : 'text-gray-600'}`} size={18} />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm font-semibold text-gray-900">Cover Page</h3>
+                                </div>
+                            </div>
+                            <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
+                                selectedComponents.coverPage ? 'bg-orange-500' : 'bg-gray-300'
+                            }`}>
+                                {selectedComponents.coverPage && <Check size={14} className="text-white" />}
+                            </div>
+                        </div>
+                    </div>
+                    
+                    {/* Tooltip */}
+                    <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+                        <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
+                            <div className="space-y-1">
+                                <div className="flex items-center space-x-2">
+                                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                                    <span>Company information</span>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                                    <span>Project details</span>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                                    <span>Cost estimate</span>
+                                </div>
+                            </div>
+                            {/* Arrow */}
+                            <div className="absolute top-full left-1/2 transform -translate-x-1/2">
+                                <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    {selectedComponents.coverPage && (
+                        <div className="absolute top-1 right-1">
+                            <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
+                                Selected
+                            </div>
+                        </div>
+                    )}
                 </div>
-                <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
-                  selectedComponents.coverPage ? 'bg-orange-500' : 'bg-gray-300'
-                }`}>
-                  {selectedComponents.coverPage && <Check size={14} className="text-white" />}
-                </div>
-              </div>
-            </div>
-            
-            {/* Tooltip */}
-            <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
-              <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
-                <div className="space-y-1">
-                  <div className="flex items-center space-x-2">
-                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
-                    <span>Company information</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
-                    <span>Project details</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
-                    <span>Cost estimate</span>
-                  </div>
-                </div>
-                {/* Arrow */}
-                <div className="absolute top-full left-1/2 transform -translate-x-1/2">
-                  <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
-                </div>
-              </div>
-            </div>
-            
-            {selectedComponents.coverPage && (
-              <div className="absolute top-1 right-1">
-                <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
-                  Selected
-                </div>
-              </div>
-            )}
-          </div>
 
-          {/* Abstract Card */}
-          <div 
-            className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
-              selectedComponents.abstract 
-                ? 'border-orange-500 bg-purple-50 shadow-lg' 
-                : 'border-gray-200 bg-white hover:border-orange-300 hover:shadow-md'
-            }`}
-            onClick={() => handleComponentToggle('abstract')}
-          >
-            <div className="p-4 relative">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <div className={`p-2 rounded-md ${selectedComponents.abstract ? 'bg-orange-500' : 'bg-gray-100'}`}>
-                    <FileText className={`${selectedComponents.abstract ? 'text-white' : 'text-gray-600'}`} size={18} />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-semibold text-gray-900">Abstract</h3>
-                  </div>
+                {/* Abstract Card */}
+                <div 
+                    className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
+                        selectedComponents.abstract 
+                            ? 'border-orange-500 bg-purple-50 shadow-lg' 
+                            : 'border-gray-200 bg-white hover:border-orange-300 hover:shadow-md'
+                    }`}
+                    onClick={() => handleComponentToggle('abstract')}
+                >
+                    <div className="p-4 relative">
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center space-x-2">
+                                <div className={`p-2 rounded-md ${selectedComponents.abstract ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                                    <FileText className={`${selectedComponents.abstract ? 'text-white' : 'text-gray-600'}`} size={18} />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm font-semibold text-gray-900">Abstract</h3>
+                                </div>
+                            </div>
+                            <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
+                                selectedComponents.abstract ? 'bg-orange-500' : 'bg-gray-300'
+                            }`}>
+                                {selectedComponents.abstract && <Check size={14} className="text-white" />}
+                            </div>
+                        </div>
+                    </div>
+                    
+                    {/* Tooltip */}
+                    <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+                        <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
+                            <div className="space-y-1">
+                                <div className="flex items-center space-x-2">
+                                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                                    <span>Item-wise costs</span>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                                    <span>Quantity analysis</span>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                                    <span>Total estimation</span>
+                                </div>
+                            </div>
+                            {/* Arrow */}
+                            <div className="absolute top-full left-1/2 transform -translate-x-1/2">
+                                <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    {selectedComponents.abstract && (
+                        <div className="absolute top-1 right-1">
+                            <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
+                                Selected
+                            </div>
+                        </div>
+                    )}
                 </div>
-                <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
-                  selectedComponents.abstract ? 'bg-orange-500' : 'bg-gray-300'
-                }`}>
-                  {selectedComponents.abstract && <Check size={14} className="text-white" />}
-                </div>
-              </div>
-            </div>
-            
-            {/* Tooltip */}
-            <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
-              <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
-                <div className="space-y-1">
-                  <div className="flex items-center space-x-2">
-                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
-                    <span>Item-wise costs</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
-                    <span>Quantity analysis</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
-                    <span>Total estimation</span>
-                  </div>
-                </div>
-                {/* Arrow */}
-                <div className="absolute top-full left-1/2 transform -translate-x-1/2">
-                  <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
-                </div>
-              </div>
-            </div>
-            
-            {selectedComponents.abstract && (
-              <div className="absolute top-1 right-1">
-                <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
-                  Selected
-                </div>
-              </div>
-            )}
-          </div>
 
-          {/* Component Page Card */}
-          <div 
-            className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
-              selectedComponents.componentPage 
-                ? 'border-orange-500 bg-green-50 shadow-lg' 
-                : 'border-gray-200 bg-white hover:border-orange-300 hover:shadow-md'
-            }`}
-            onClick={() => handleComponentToggle('componentPage')}
-          >
-            <div className="p-4 relative">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <div className={`p-2 rounded-md ${selectedComponents.componentPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
-                    <FileCheck className={`${selectedComponents.componentPage ? 'text-white' : 'text-gray-600'}`} size={18} />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-semibold text-gray-900">Material Component Page</h3>
-                  </div>
+                {/* Component Page Card */}
+                <div 
+                    className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
+                        selectedComponents.componentPage 
+                            ? 'border-orange-500 bg-green-50 shadow-lg' 
+                            : 'border-gray-200 bg-white hover:border-orange-300 hover:shadow-md'
+                    }`}
+                    onClick={() => handleComponentToggle('componentPage')}
+                >
+                    <div className="p-4 relative">
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center space-x-2">
+                                <div className={`p-2 rounded-md ${selectedComponents.componentPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                                    <FileCheck className={`${selectedComponents.componentPage ? 'text-white' : 'text-gray-600'}`} size={18} />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm font-semibold text-gray-900">Material Component Page</h3>
+                                </div>
+                            </div>
+                            <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
+                                selectedComponents.componentPage ? 'bg-orange-500' : 'bg-gray-300'
+                            }`}>
+                                {selectedComponents.componentPage && <Check size={14} className="text-white" />}
+                            </div>
+                        </div>
+                    </div>
+                    
+                    {/* Tooltip */}
+                    <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+                        <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
+                            <div className="space-y-1">
+                                <div className="flex items-center space-x-2">
+                                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                                    <span>Measurement details</span>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                                    <span>Component breakdown</span>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                                    <span>Technical specifications</span>
+                                </div>
+                            </div>
+                            {/* Arrow */}
+                            <div className="absolute top-full left-1/2 transform -translate-x-1/2">
+                                <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    {selectedComponents.componentPage && (
+                        <div className="absolute top-1 right-1">
+                            <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
+                                Selected
+                            </div>
+                        </div>
+                    )}
                 </div>
-                <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
-                  selectedComponents.componentPage ? 'bg-orange-500' : 'bg-gray-300'
-                }`}>
-                  {selectedComponents.componentPage && <Check size={14} className="text-white" />}
-                </div>
-              </div>
-            </div>
-            
-            {/* Tooltip */}
-            <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
-              <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
-                <div className="space-y-1">
-                  <div className="flex items-center space-x-2">
-                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
-                    <span>Measurement details</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
-                    <span>Component breakdown</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
-                    <span>Technical specifications</span>
-                  </div>
-                </div>
-                {/* Arrow */}
-                <div className="absolute top-full left-1/2 transform -translate-x-1/2">
-                  <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
-                </div>
-              </div>
-            </div>
-            
-            {selectedComponents.componentPage && (
-              <div className="absolute top-1 right-1">
-                <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
-                  Selected
-                </div>
-              </div>
-            )}
-          </div>
-        
 
-          {/*  Material Summary Page Card */}
-          <div 
-            className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
-              selectedComponents.materialPage
-                ? 'border-orange-500 bg-green-50 shadow-lg' 
-                : 'border-gray-200 bg-white hover:border-orange-300 hover:shadow-md'
-            }`}
-            onClick={() => handleComponentToggle('materialPage')}
-          >
-            <div className="p-4 relative">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <div className={`p-2 rounded-md ${selectedComponents.materialPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
-                    <FileCheck className={`${selectedComponents.materialPage ? 'text-white' : 'text-gray-600'}`} size={18} />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-semibold text-gray-900">Material Summary Page</h3>
-                  </div>
+                {/* Material Summary Page Card */}
+                <div 
+                    className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
+                        selectedComponents.materialPage
+                            ? 'border-orange-500 bg-green-50 shadow-lg' 
+                            : 'border-gray-200 bg-white hover:border-orange-300 hover:shadow-md'
+                    }`}
+                    onClick={() => handleComponentToggle('materialPage')}
+                >
+                    <div className="p-4 relative">
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center space-x-2">
+                                <div className={`p-2 rounded-md ${selectedComponents.materialPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
+                                    <FileCheck className={`${selectedComponents.materialPage ? 'text-white' : 'text-gray-600'}`} size={18} />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm font-semibold text-gray-900">Material Summary Page</h3>
+                                </div>
+                            </div>
+                            <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
+                                selectedComponents.materialPage ? 'bg-orange-500' : 'bg-gray-300'
+                            }`}>
+                                {selectedComponents.materialPage && <Check size={14} className="text-white" />}
+                            </div>
+                        </div>
+                    </div>
+                    
+                    {/* Tooltip */}
+                    <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+                        <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
+                            <div className="space-y-1">
+                                <div className="flex items-center space-x-2">
+                                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                                    <span>Material Summary Details</span>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                                    <span>Component breakdown</span>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+                                    <span>Technical specifications</span>
+                                </div>
+                            </div>
+                            {/* Arrow */}
+                            <div className="absolute top-full left-1/2 transform -translate-x-1/2">
+                                <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    {selectedComponents.materialPage && (
+                        <div className="absolute top-1 right-1">
+                            <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
+                                Selected
+                            </div>
+                        </div>
+                    )}
                 </div>
-                <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
-                  selectedComponents.materialPage ? 'bg-orange-500' : 'bg-gray-300'
-                }`}>
-                  {selectedComponents.materialPage && <Check size={14} className="text-white" />}
-                </div>
-              </div>
             </div>
-            
-            {/* Tooltip */}
-            <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
-              <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
-                <div className="space-y-1">
-                  <div className="flex items-center space-x-2">
-                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
-                    <span>Material Summary Details</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
-                    <span>Component breakdown</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
-                    <span>Technical specifications</span>
-                  </div>
+
+            {/* Navigation and Preview Section */}
+            {selectedComponentsList.length > 0 && (
+                <div className="flex gap-6">
+                    {/* Left Navigation Bookmark */}
+                    <div className="w-64 flex-shrink-0">
+                        <div className="sticky top-4">
+                            <div className="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
+                                <div className="bg-gradient-to-r from-orange-600 to-orange-700 p-4">
+                                    <h3 className="text-white font-semibold text-lg flex items-center">
+                                        <Bookmark className="mr-2" size={20} />
+                                        Components
+                                    </h3>
+                                </div>
+                                <div className="divide-y divide-gray-200">
+                                    {selectedComponentsList.map((component) => {
+                                        const IconComponent = component.icon;
+                                        return (
+                                            <button
+                                                key={component.key}
+                                                onClick={() => setActiveComponent(component.key)}
+                                                className={`w-full p-4 text-left transition-all duration-200 flex items-center space-x-3 ${
+                                                    activeComponent === component.key
+                                                        ? `bg-${component.color}-50 border-r-4 border-${component.color}-500 text-${component.color}-700`
+                                                        : 'hover:bg-gray-50 text-gray-700'
+                                                }`}
+                                            >
+                                                <div className={`p-2 rounded-lg ${
+                                                    activeComponent === component.key
+                                                        ? `bg-${component.color}-100`
+                                                        : 'bg-gray-100'
+                                                }`}>
+                                                    <IconComponent 
+                                                        size={18} 
+                                                        className={
+                                                            activeComponent === component.key
+                                                                ? `text-${component.color}-600`
+                                                                : 'text-gray-600'
+                                                        }
+                                                    />
+                                                </div>
+                                                <div className="flex-1">
+                                                    <div className="font-medium">{component.label}</div>
+                                                    {activeComponent === component.key && (
+                                                        <div className="text-xs text-gray-500 mt-1">Currently viewing</div>
+                                                    )}
+                                                </div>
+                                                {activeComponent === component.key && (
+                                                    <ChevronRight size={16} className={`text-${component.color}-500`} />
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Main Preview Area */}
+                    <div className="flex-1 min-w-0">
+                        <div className={`bg-gradient-to-r ${getComponentGradient()} rounded-xl border overflow-hidden`}>
+                            <div className="bg-white border-b p-4">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center space-x-2">
+                                        <Eye className="text-blue-600" size={20} />
+                                        <h3 className="font-semibold text-gray-800">{getComponentTitle()}</h3>
+                                    </div>
+                                    <div className="text-sm text-gray-500">
+                                        {selectedComponentsList.findIndex(comp => comp.key === activeComponent) + 1} of {selectedComponentsList.length}
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="p-6">
+                                {renderActiveComponent()}
+                            </div>
+                        </div>
+                    </div>
                 </div>
-                {/* Arrow */}
-                <div className="absolute top-full left-1/2 transform -translate-x-1/2">
-                  <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
-                </div>
-              </div>
-            </div>
-            
-            {selectedComponents.materialPage && (
-              <div className="absolute top-1 right-1">
-                <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
-                  Selected
-                </div>
-              </div>
             )}
-          </div>
+
+            {/* Action Button */}
+            <div className="flex justify-center pt-6">
+                <button 
+                    onClick={() => setShowBankEstimateConfirmDialog(true)}
+                    className="group relative bg-gradient-to-r from-orange-600 to-orange-600 text-white py-4 px-8 rounded-xl hover:from-orange-700 hover:to-orange-700 transition-all duration-300 flex items-center justify-center text-base shadow-lg hover:shadow-xl transform hover:-translate-y-1"
+                    disabled={loading || (!selectedComponents.coverPage && !selectedComponents.abstract && !selectedComponents.componentPage && !selectedComponents.materialPage)}
+                >
+                    <Download className="mr-3 group-hover:animate-bounce" size={20} />
+                    <span className="font-semibold">Generate Bank Estimate PDF</span>
+                    <div className="absolute inset-0 rounded-xl bg-white opacity-0 group-hover:opacity-10 transition-opacity"></div>
+                </button>
+
+                {/* Bank Estimate Confirmation Dialog */}
+                {showBankEstimateConfirmDialog && (
+                    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                        <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-2xl">
+                            <h3 className="text-lg font-semibold text-gray-800 mb-4">
+                                Confirm Download
+                            </h3>
+                            <p className="text-gray-600 mb-6">
+                                Are you sure you want to generate the Bank Estimate PDF?
+                            </p>
+                            <div className="flex justify-end space-x-4">
+                                <button
+                                    onClick={() => setShowBankEstimateConfirmDialog(false)}
+                                    className="px-4 py-2 text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    onClick={async () => {
+                                        setShowBankEstimateConfirmDialog(false);
+                                        try {
+                                            await generateCombinedPDF();
+                                        } catch (error) {
+                                            console.error('Bank Estimate PDF generation failed:', error);
+                                        }
+                                    }}
+                                    className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors"
+                                >
+                                    Yes, Generate
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+            </div>
         </div>
-
-        {/* Preview Sections */}
-        <div className="space-y-6">
-          {selectedComponents.coverPage && (
-            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-200 overflow-hidden">
-              <div className="bg-white border-b border-blue-200 p-4">
-                <div className="flex items-center space-x-2">
-                  <Eye className="text-blue-600" size={20} />
-                  <h3 className="font-semibold text-gray-800">Cover Page Preview</h3>
-                </div>
-              </div>
-              <div className="p-6">
-                <CoverPageGenerator />
-              </div>
-            </div>
-          )}
-          {selectedComponents.abstract && (
-            <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-xl border border-purple-200 overflow-hidden">
-              <div className="bg-white border-b border-purple-200 p-4">
-                <div className="flex items-center space-x-2">
-                  <Eye className="text-blue-600" size={20} />
-                  <h3 className="font-semibold text-gray-800">Abstract Preview</h3>
-                </div>
-              </div>
-              <div className="p-6">
-                <ConstructionEstimateComponent />
-              </div>
-            </div>
-          )}
-  {selectedComponents.componentPage && (
-            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-200 overflow-hidden">
-              <div className="bg-white border-b border-blue-200 p-4">
-                <div className="flex items-center space-x-2">
-                  <Eye className="text-blue-600" size={20} />
-                  <h3 className="font-semibold text-gray-800">MeasurementComponent Page Preview</h3>
-                </div>
-              </div>
-              <div className="p-6">
-                <MeasurementComponent />
-              </div>
-            </div>
-          )}
- {selectedComponents.materialPage && (
-            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-200 overflow-hidden">
-              <div className="bg-white border-b border-blue-200 p-4">
-                <div className="flex items-center space-x-2">
-                  <Eye className="text-blue-600" size={20} />
-                  <h3 className="font-semibold text-gray-800">MeasurementComponent Page Preview</h3>
-                </div>
-              </div>
-              <div className="p-6">
-                <MaterialSummaryComponent />
-              </div>
-            </div>
-          )}
-          
-        </div>
-
-        {/* Action Button */}
-        <div className="flex justify-center pt-6">
-        <button 
-    onClick={() => setShowBankEstimateConfirmDialog(true)} // Show confirmation dialog
-    className="group relative bg-gradient-to-r from-orange-600 to-orange-600 text-white py-4 px-8 rounded-xl hover:from-orange-700 hover:to-orange-700 transition-all duration-300 flex items-center justify-center text-base shadow-lg hover:shadow-xl transform hover:-translate-y-1"
-    disabled={loading || (!selectedComponents.coverPage && !selectedComponents.abstract && !selectedComponents.componentPage && !selectedComponents.materialPage)}
-  >
-    <Download className="mr-3 group-hover:animate-bounce" size={20} />
-    <span className="font-semibold">Generate Bank Estimate PDF</span>
-    <div className="absolute inset-0 rounded-xl bg-white opacity-0 group-hover:opacity-10 transition-opacity"></div>
-  </button>
-
-{/* Bank Estimate Confirmation Dialog */}
-{showBankEstimateConfirmDialog && (
-  <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-    <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-2xl">
-      <h3 className="text-lg font-semibold text-gray-800 mb-4">
-        Confirm Download
-      </h3>
-      <p className="text-gray-600 mb-6">
-        Are you sure you want to generate the Bank Estimate PDF?
-      </p>
-      <div className="flex justify-end space-x-4">
-        <button
-          onClick={() => setShowBankEstimateConfirmDialog(false)}
-          className="px-4 py-2 text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
-        >
-          Cancel
-        </button>
-        <button
-          onClick={async () => {
-            setShowBankEstimateConfirmDialog(false);
-            try {
-              // Wait for PDF generation and upload to complete
-              await generateCombinedPDF();
-              // Only redirect after successful completion
-              // The redirect is now handled inside uploadPDFToServer function
-              // so we don't need to manually redirect here
-            } catch (error) {
-              console.error('Bank Estimate PDF generation failed:', error);
-              // Don't redirect on error
-            }
-          }}
-          className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors"
-        >
-          Yes, Generate
-        </button>
-      </div>
-    </div>
-  </div>
-)}
-        </div>
-      </div>
     );
-  };
+};
 const renderMTSContent = () => {
   if (loading) {
     return (
@@ -4837,8 +4969,67 @@ const renderMTSContent = () => {
 
   return (
     <div className="space-y-8">
+
       {/* MTS Component Selection Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+         <div 
+    className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
+      selectedComponents.mtsCoverPage 
+        ? 'border-orange-500 bg-blue-50 shadow-lg' 
+        : 'border-gray-200 bg-white hover:border-orange-300 hover:shadow-md'
+    }`}
+    onClick={() => handleComponentToggle('mtsCoverPage')}
+  >
+    <div className="p-4 relative">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center space-x-2">
+          <div className={`p-2 rounded-md ${selectedComponents.mtsCoverPage ? 'bg-orange-500' : 'bg-gray-100'}`}>
+            <FileText className={`${selectedComponents.mtsCoverPage ? 'text-white' : 'text-gray-600'}`} size={18} />
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold text-gray-900">MTS Cover</h3>
+          </div>
+        </div>
+        <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
+          selectedComponents.mtsCoverPage ? 'bg-orange-500' : 'bg-gray-300'
+        }`}>
+          {selectedComponents.mtsCoverPage && <Check size={14} className="text-white" />}
+        </div>
+      </div>
+    </div>
+    
+    {/* Tooltip */}
+    <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+      <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
+        <div className="space-y-1">
+          <div className="flex items-center space-x-2">
+            <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+            <span>MTS header information</span>
+          </div>
+          <div className="flex items-center space-x-2">
+            <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+            <span>Work order details</span>
+          </div>
+          <div className="flex items-center space-x-2">
+            <div className="w-1.5 h-1.5 bg-orange-400 rounded-full flex-shrink-0"></div>
+            <span>Technical specifications</span>
+          </div>
+        </div>
+        {/* Arrow */}
+        <div className="absolute top-full left-1/2 transform -translate-x-1/2">
+          <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+        </div>
+      </div>
+    </div>
+    
+    {selectedComponents.mtsCoverPage && (
+      <div className="absolute top-1 right-1">
+        <div className="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">
+          Selected
+        </div>
+      </div>
+    )}
+  </div>
         {/* MTS Sheet Card */}
         <div 
           className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
@@ -4950,6 +5141,20 @@ const renderMTSContent = () => {
 
       {/* Preview Sections */}
       <div className="space-y-6">
+      {selectedComponents.mtsCoverPage && (
+  <div className="bg-gradient-to-r from-indigo-50 to-blue-50 rounded-xl border border-indigo-200 overflow-hidden">
+    <div className="bg-white border-b border-indigo-200 p-4">
+      <div className="flex items-center space-x-2">
+        <Eye className="text-blue-600" size={20} />
+        <h3 className="font-semibold text-gray-800">MTS Cover Page Preview</h3>
+      </div>
+    </div>
+    <div className="p-6">
+      <MTSCoverPageGenerator />
+    </div>
+  </div>
+)}
+
         {selectedMTSComponents.mtsSheet && (
           <div className="bg-gradient-to-r from-indigo-50 to-blue-50 rounded-xl border border-indigo-200 overflow-hidden">
             <div className="bg-white border-b border-indigo-200 p-4">

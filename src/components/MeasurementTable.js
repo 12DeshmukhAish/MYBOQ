@@ -64,6 +64,7 @@ const [showInput, setShowInput] = useState(true);
    const [floors, setFloors] = useState([]);
   const [isLoadingFloors, setIsLoadingFloors] = useState(false);
     const [selectedFloor, setSelectedFloor] = useState(''); 
+    const [isFormDirty, setIsFormDirty] = useState(false);
   const [selectedMeasurements, setSelectedMeasurements] = useState(new Set());
   const [contextMenu, setContextMenu] = useState({ show: false, x: 0, y: 0 });
   const [clipboardStatus, setClipboardStatus] = useState({ hasData: false, count: 0 });
@@ -73,6 +74,7 @@ const [showInput, setShowInput] = useState(true);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [inlineEditId, setInlineEditId] = useState(null);
 const [inlineEditData, setInlineEditData] = useState({});
+const [autoSaveEnabled, setAutoSaveEnabled] = useState(true);
 const [inlineEditSaving, setInlineEditSaving] = useState(false);
 const [autoSaveStatus, setAutoSaveStatus] = useState({ saving: false, saved: false, error: false });
   const [lastPasteTimestamp, setLastPasteTimestamp] = useState(null);
@@ -149,11 +151,11 @@ useEffect(() => {
       onCollapseChange(newCollapsedState);
     }
   };
-  // Auto-save function with delay
-const autoSave = async (data, isNewMeasurement = false) => {
-  // Only auto-save for new measurements, not for editing
-  if (editId) return;
+const autoSave = async (data) => {
+  // Only auto-save for new measurements (not editing)
+  if (editId || inlineEditId) return;
   
+  // Clear any existing timeout
   if (autoSaveTimeout) {
     clearTimeout(autoSaveTimeout);
   }
@@ -161,8 +163,6 @@ const autoSave = async (data, isNewMeasurement = false) => {
   const timeout = setTimeout(async () => {
     const quantity = parseFloat(data.quantity);
     if (!quantity || quantity <= 0) return;
-    
-    // if (!data.description.trim()) return;
 
     setAutoSaveStatus({ saving: true, saved: false, error: false });
 
@@ -220,6 +220,7 @@ const autoSave = async (data, isNewMeasurement = false) => {
 
   setAutoSaveTimeout(timeout);
 };
+
 
 
 const handleSameAsAboveSubmit = async () => {
@@ -560,9 +561,7 @@ const displayMeasurementValue = (value) => {
       return [...baseFields, 'length', 'width', 'height'];
   }
 };
-
-  // Form handling with auto-save
- const handleChange = (e) => {
+const handleChange = (e) => {
   const { name, value } = e.target;
   
   if (name === 'floorLiftRise') {
@@ -572,10 +571,6 @@ const displayMeasurementValue = (value) => {
     
     setFormData(prev => {
       const updated = { ...prev, [name]: floorName };
-      // Trigger autosave for floor change - works for both new and edit
-      if (editId || parseFloat(updated.quantity) > 0) {
-        autoSave(updated, !editId);
-      }
       return updated;
     });
   } else {
@@ -585,24 +580,85 @@ const displayMeasurementValue = (value) => {
       // Recalculate quantity if numeric fields change
       if (['number', 'multiplyNumber', 'length', 'width', 'height'].includes(name)) {
         updated.quantity = calculateQuantity(updated);
-        
-        // Trigger autosave when quantity is calculated and valid
-        const quantity = parseFloat(updated.quantity);
-        if (quantity > 0 || editId) { // Allow autosave for edit mode even with 0 quantity initially
-          autoSave(updated, !editId);
-        }
       }
-      
-      // Trigger autosave on description change if we're editing or have quantity
-      // if (name === 'description' && (editId || parseFloat(updated.quantity) > 0)) {
-      //   autoSave(updated, !editId);
-      // }
       
       return updated;
     });
   }
   setFormError("");
-};const handleSelectAllAndCopy = () => {
+};
+
+useEffect(() => {
+  // Only auto-save for new measurements (not editing) and when there's a valid quantity
+  const quantity = parseFloat(formData.quantity);
+  
+  if (!editId && !inlineEditId && autoSaveEnabled && quantity > 0) {
+    // Clear any existing timeout
+    if (autoSaveTimeout) {
+      clearTimeout(autoSaveTimeout);
+    }
+
+    const timeout = setTimeout(async () => {
+      setAutoSaveStatus({ saving: true, saved: false, error: false });
+
+      try {
+        const selectedFloorData = floors.find(f => f.id === parseInt(selectedFloor));
+        const floorName = selectedFloorData ? selectedFloorData.floorLevel : null;
+        
+        const payload = {
+          id: 0,
+          description: formData.description.trim() || '',
+          number: parseFloat(formData.number) || 0,
+          multiplyNumber: parseFloat(formData.multiplyNumber) || 1,
+          length: parseFloat(formData.length) || 0,
+          width: parseFloat(formData.width) || 0,
+          height: parseFloat(formData.height) || 0,
+          quantity: quantity,
+          unit: formData.unit || unitLabel,
+          fkTxnItemId: parseInt(itemId),
+          floorLiftRise: floorName
+        };
+
+        const response = await fetch(`${API_BASE_URL}/api/txn-items-mts`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        });
+
+        if (!response.ok) {
+          throw new Error(`API responded with status ${response.status}`);
+        }
+        
+        // Clear form and refresh measurements
+        resetForm();
+        fetchMeasurements();
+        
+        setAutoSaveStatus({ saving: false, saved: true, error: false });
+        
+        // Hide saved status after 2 seconds
+        setTimeout(() => {
+          setAutoSaveStatus(prev => ({ ...prev, saved: false }));
+        }, 2000);
+
+      } catch (err) {
+        console.error('Auto-save failed:', err);
+        setAutoSaveStatus({ saving: false, saved: false, error: true });
+        
+        setTimeout(() => {
+          setAutoSaveStatus(prev => ({ ...prev, error: false }));
+        }, 3000);
+      }
+    }, 1500);
+
+    setAutoSaveTimeout(timeout);
+  }
+}, [formData.quantity, editId, inlineEditId, autoSaveEnabled]); // Only depend on quantity and editing states
+
+
+const handleSelectAllAndCopy = () => {
   // First select all measurements
   const allIds = new Set(measurements.map(m => m.id));
   setSelectedMeasurements(allIds);
@@ -743,71 +799,92 @@ const displayMeasurementValue = (value) => {
     return "";
   };
 
-  // Save function
-  const handleSave = async () => {
-  const validationError = validate();
-  if (validationError) {
-    setFormError(validationError);
-    return;
-  }
+// const handleSave = async () => {
+//   const validationError = validate();
+//   if (validationError) {
+//     setFormError(validationError);
+//     return;
+//   }
   
-  setSaving(true);
-  setFormError("");
+//   // Check if auto-save is currently running
+//   if (autoSaveStatus.saving) {
+//     showNotification('Auto-save in progress, please wait...', 'info');
+//     return;
+//   }
   
-  // Clear any pending autosave
+//   // Disable auto-save during manual save
+//   setAutoSaveEnabled(false);
+//   setSaving(true);
+//   setFormError("");
+  
+//   // Clear any pending autosave to prevent conflict
+//   if (autoSaveTimeout) {
+//     clearTimeout(autoSaveTimeout);
+//     setAutoSaveTimeout(null);
+//   }
+  
+//   // Clear auto-save status
+//   setAutoSaveStatus({ saving: false, saved: false, error: false });
+  
+//   const selectedFloorData = floors.find(f => f.id === parseInt(selectedFloor));
+//   const floorName = selectedFloorData ? selectedFloorData.floorLevel : null;
+  
+//   const payload = {
+//     id: 0, // Always 0 for new measurements
+//     description: formData.description.trim() || '',
+//     number: parseFloat(formData.number) || 0,
+//     multiplyNumber: parseFloat(formData.multiplyNumber) || 1,
+//     length: parseFloat(formData.length) || 0,
+//     width: parseFloat(formData.width) || 0,
+//     height: parseFloat(formData.height) || 0,
+//     quantity: parseFloat(formData.quantity) || 0,
+//     unit: formData.unit || unitLabel,
+//     fkTxnItemId: parseInt(itemId),
+//     floorLiftRise: floorName
+//   };
+  
+//   try {
+//     const resp = await fetch(`${API_BASE_URL}/api/txn-items-mts`, {
+//       method: 'POST',
+//       headers: {
+//         'Content-Type': 'application/json',
+//         Authorization: `Bearer ${token}`,
+//       },
+//       body: JSON.stringify(payload),
+//     });
+    
+//     if (!resp.ok) {
+//       const errorText = await resp.text();
+//       throw new Error(`API responded with status ${resp.status}: ${errorText}`);
+//     }
+    
+//     // Clear form after successful save
+//     resetForm();
+//     fetchMeasurements();
+//     setIsCollapsed(true);
+    
+//     showNotification('Measurement added successfully', 'success');
+//   } catch (err) {
+//     console.error('Save error:', err);
+//     setFormError("Failed to save measurement. Please check your data and try again.");
+//     showNotification('Failed to save measurement', 'error');
+//   } finally {
+//     setSaving(false);
+//     // Re-enable auto-save after manual save completes
+//     setAutoSaveEnabled(true);
+//   }
+// };
+const handleEdit = (m) => {
+  // Clear any pending auto-save
   if (autoSaveTimeout) {
     clearTimeout(autoSaveTimeout);
     setAutoSaveTimeout(null);
   }
   
-  const selectedFloorData = floors.find(f => f.id === parseInt(selectedFloor));
-  const floorName = selectedFloorData ? selectedFloorData.floorLevel : null;
+  // Disable auto-save during editing
+  setAutoSaveEnabled(false);
   
-  const payload = {
-    id: 0, // Always 0 for new measurements
-    description: formData.description.trim() || '',
-    number: parseFloat(formData.number) || 0,
-    multiplyNumber: parseFloat(formData.multiplyNumber) || 1,
-    length: parseFloat(formData.length) || 0,
-    width: parseFloat(formData.width) || 0,
-    height: parseFloat(formData.height) || 0,
-    quantity: parseFloat(formData.quantity) || 0,
-    unit: formData.unit || unitLabel,
-    fkTxnItemId: parseInt(itemId),
-    floorLiftRise: floorName
-  };
-  
-  try {
-    const resp = await fetch(`${API_BASE_URL}/api/txn-items-mts`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(payload),
-    });
-    
-    if (!resp.ok) {
-      const errorText = await resp.text();
-      throw new Error(`API responded with status ${resp.status}: ${errorText}`);
-    }
-    
-    // Clear form after successful save
-    resetForm();
-    fetchMeasurements();
-    setIsCollapsed(true);
-    
-    showNotification('Measurement added successfully', 'success');
-  } catch (err) {
-    console.error('Save error:', err);
-    setFormError("Failed to save measurement. Please check your data and try again.");
-    showNotification('Failed to save measurement', 'error');
-  } finally {
-    setSaving(false);
-  }
-};
-const handleEdit = (m) => {
-  // Don't populate form anymore, just set up inline editing
+  // Set inline editing state
   setInlineEditId(m.id);
   
   // Find the floor ID from the floor name
@@ -825,6 +902,9 @@ const handleEdit = (m) => {
     unit: m.unit || unitLabel,
     floorLiftRise: floorId
   });
+  
+  // Clear auto-save status when editing
+  setAutoSaveStatus({ saving: false, saved: false, error: false });
 };
 const handleInlineEditChange = (field, value) => {
   setInlineEditData(prev => {
@@ -937,6 +1017,8 @@ const handleInlineEditSave = async (measurementId) => {
     // Cancel inline edit and refresh data
     setInlineEditId(null);
     setInlineEditData({});
+    // Re-enable auto-save after successful edit
+    setAutoSaveEnabled(true);
     fetchMeasurements();
     
     showNotification('Measurement updated successfully', 'success');
@@ -953,6 +1035,8 @@ const handleInlineEditSave = async (measurementId) => {
 const handleInlineEditCancel = () => {
   setInlineEditId(null);
   setInlineEditData({});
+  // Re-enable auto-save when canceling edit
+  setAutoSaveEnabled(true);
 };
   const handleDelete = async (id) => {
     if (!window.confirm("Are you sure you want to delete this measurement?")) return;
@@ -978,6 +1062,7 @@ const handleInlineEditCancel = () => {
   };
 const resetForm = () => {
   setEditId(null);
+  setInlineEditId(null);
   setSelectedFloor('');
   setFormData({
     description: '',
@@ -992,6 +1077,7 @@ const resetForm = () => {
   });
   setFormError("");
   setAutoSaveStatus({ saving: false, saved: false, error: false });
+  setAutoSaveEnabled(true); // Re-enable auto-save for new measurements
   
   // Clear any pending autosave
   if (autoSaveTimeout) {
@@ -999,6 +1085,8 @@ const resetForm = () => {
     setAutoSaveTimeout(null);
   }
 };
+
+
   // Helper functions for selection and context menu
   const handleSelectAll = (e) => {
     if (e.target.checked) {
@@ -1969,7 +2057,7 @@ const resetForm = () => {
           {/* Inline Form */}
           {showInput && (
             <div className="border-b border-gray-200 bg-gray-50 p-4">
-              <form onSubmit={(e) => { e.preventDefault(); handleSave(); }}>
+              <form onSubmit={(e) => { e.preventDefault(); }}>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
                   {/* Description */}
                   <div className="md:col-span-2">
@@ -2156,10 +2244,9 @@ const resetForm = () => {
                 )}
 
                 {/* Form Actions */}
-                <div className="flex items-center justify-between">
-  
+               <div className="flex items-center justify-between">
   {/* Autosave status display */}
- <div className="flex items-center space-x-2">
+  <div className="flex items-center space-x-2">
     {autoSaveStatus.saving && (
       <div className="flex items-center text-blue-600 text-sm">
         <div className="animate-spin rounded-full h-4 w-4 border-b border-blue-600 mr-2"></div>
@@ -2186,6 +2273,7 @@ const resetForm = () => {
     )}
   </div>
 </div>
+
       </form>
     </div>
           )}

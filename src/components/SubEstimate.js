@@ -68,7 +68,8 @@ const [showNewItemForm, setShowNewItemForm] = useState({});
   const [itemId, setItemId] = useState(null); // Fix for itemId not defined
   const [itemsFromParent, setItemsFromParent] = useState([]); // Fix for itemsFromParent not defined
   const [updatedItems, setUpdatedItems] = useState([]); 
-  
+  const [itemOptionsLoaded, setItemOptionsLoaded] = useState(false);
+const [itemOptionsLoading, setItemOptionsLoading] = useState(false);
 const [ssrOptions, setSSROptions] = useState([]);
   // State for item management
   const [items, setItems] = useState({});
@@ -1433,14 +1434,15 @@ const getPageNumberForItem = (itemNo) => {
   }
 };
   // Fetch item options for dropdown
- const fetchItemOptions = async (forceRefresh = false) => {
-  // Use cached options if available and not forcing refresh
-  if (!forceRefresh && itemOptions.length > 0) {
-    console.log("Using cached item options:", itemOptions.length);
+ const fetchItemOptions = async () => {
+  // Prevent multiple simultaneous calls
+  if (itemOptionsLoading || itemOptionsLoaded) {
+    console.log("Item options already loaded or loading");
     return;
   }
 
   try {
+    setItemOptionsLoading(true);
     setIsItemLoading(true);
     console.log("Fetching item options from API...");
     
@@ -1460,6 +1462,7 @@ const getPageNumberForItem = (itemNo) => {
     
     if (Array.isArray(data) && data.length > 0) {
       setItemOptions(data);
+      setItemOptionsLoaded(true); // Mark as loaded
       console.log("Item options loaded successfully:", data.length);
       
       // Store page numbers for all items in localStorage
@@ -1475,60 +1478,19 @@ const getPageNumberForItem = (itemNo) => {
       } catch (e) {
         console.warn("Could not store page numbers:", e);
       }
-      
-      // Cache the data in sessionStorage for faster subsequent loads
-      try {
-        sessionStorage.setItem('itemOptions', JSON.stringify(data));
-        sessionStorage.setItem('itemOptionsTimestamp', Date.now().toString());
-      } catch (e) {
-        console.warn("Could not cache item options:", e);
-      }
     } else {
       console.warn("No item options received from API");
       toast.warning('No item options available');
+      setItemOptionsLoaded(true); // Still mark as loaded to prevent retries
     }
     
   } catch (error) {
     console.error("Error fetching item options:", error);
-    
-    // Try to load from cache as fallback
-    try {
-      const cachedOptions = sessionStorage.getItem('itemOptions');
-      const cacheTimestamp = sessionStorage.getItem('itemOptionsTimestamp');
-      
-      if (cachedOptions && cacheTimestamp) {
-        const parsedOptions = JSON.parse(cachedOptions);
-        const cacheAge = Date.now() - parseInt(cacheTimestamp);
-        
-        // Use cache if less than 1 hour old
-        if (cacheAge < 3600000 && parsedOptions.length > 0) {
-          setItemOptions(parsedOptions);
-          console.log("Loaded item options from cache:", parsedOptions.length);
-          toast.info('Loaded options from cache');
-          
-          // Also restore page numbers from cache
-          try {
-            const pageNumbers = {};
-            parsedOptions.forEach(item => {
-              if (item.ssrItemId && item.pageNo) {
-                pageNumbers[item.ssrItemId] = item.pageNo;
-              }
-            });
-            localStorage.setItem('itemPageNumbers', JSON.stringify(pageNumbers));
-          } catch (e) {
-            console.warn("Could not restore page numbers from cache:", e);
-          }
-          return;
-        }
-      }
-    } catch (e) {
-      console.warn("Could not load from cache:", e);
-    }
-    
-    // Show error message if all attempts failed
     toast.error(`Error loading item options: ${error.message}`);
+    // Don't mark as loaded on error, allow retry
     
   } finally {
+    setItemOptionsLoading(false);
     setIsItemLoading(false);
   }
 };
@@ -1538,7 +1500,17 @@ useEffect(() => {
   if (storedFkSsrId) {
     setFkSsrId(parseInt(storedFkSsrId) || 0);
   }
-}, []);
+
+  // Load item options only once when component mounts
+  if (jwtToken && !itemOptionsLoaded && !itemOptionsLoading) {
+    fetchItemOptions();
+  }
+}, [jwtToken]);
+const refreshItemOptions = async () => {
+  setItemOptionsLoaded(false);
+  setItemOptions([]);
+  await fetchItemOptions();
+};
 const saveItemProperties = async (itemId, consumptionMaterials) => {
   try {
     // Prevent saving if we don't have valid data
@@ -1551,7 +1523,6 @@ const saveItemProperties = async (itemId, consumptionMaterials) => {
 
     // First try using the fromConsumption API with ID instead of itemNo
     try {
-      
       const detailedItemId = consumptionMaterials[0].id || consumptionMaterials[0].detailedItemId || consumptionMaterials[0].ssrItemId;
       
       const fromConsumptionResponse = await fetch(
@@ -1579,7 +1550,7 @@ const saveItemProperties = async (itemId, consumptionMaterials) => {
       console.warn("fromConsumption API failed, falling back to manual save:", apiError);
     }
      
-     // Prepare properties to save manually if the API failed
+    // Prepare properties to save manually if the API failed
     const propertiesToSave = consumptionMaterials.map(material => ({
       id: 0,  // New record
       txnItemId: itemId,
@@ -1621,6 +1592,20 @@ const saveItemProperties = async (itemId, consumptionMaterials) => {
     toast.error(`Failed to save material properties: ${error.message}`);
     throw error;
   }
+};
+const renderLoadingState = () => {
+  if (itemOptionsLoading && !itemOptionsLoaded) {
+    return (
+      <div className="fixed inset-0 bg-white bg-opacity-90 flex items-center justify-center z-50">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-600 mx-auto mb-4"></div>
+          <p className="text-lg font-medium text-gray-700">Loading Item Options...</p>
+          <p className="text-sm text-gray-500 mt-2">Please wait while we fetch the latest data</p>
+        </div>
+      </div>
+    );
+  }
+  return null;
 };
 const fetchItemsWithMeasurements = async (subworkId) => {
   try {
@@ -5535,7 +5520,7 @@ const calculateAllSubworksTotal = () => {
           },
         }}
       /> */}
-      
+         
       {/* Stepper Component */}
       <motion.div 
         className="mb-6 mt-2 p-4 border border-gray-300 rounded bg-white shadow-md"

@@ -47,6 +47,7 @@ import LeadQuarryManagement from "./components/Lead";
 import ErrorReportingSystem from "./components/ErrorReporting";
 import RoyaltyComponent from "./components/Royalty";
 import MaterialTestingPage from "./components/MaterialTesting";
+import MTSCoverPageGenerator from "./components/MTSCover";
 
 // Global Error Detection Hook
 const useGlobalErrorDetection = () => {
@@ -935,6 +936,16 @@ function App() {
                     <ProtectedRoute>
                       <Layout>
                         <MaterialTestingPage />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                 <Route 
+                  path="/mtscover" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <MTSCoverPageGenerator />
                       </Layout>
                     </ProtectedRoute>
                   }
