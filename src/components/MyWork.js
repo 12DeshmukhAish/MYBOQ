@@ -738,95 +738,114 @@ useEffect(() => {
     workorderId,
     revisionToCopy,
     workorderRecord
-  ) => {
-    // Check if PDF exists for this revision
-    // if (revisionToCopy && revisionToCopy.pdfLocation) {
-    //   // If PDF exists, download it instead of duplicating
-    //   downloadPDF(revisionToCopy.pdfLocation);
-    //   return;
-    // }
+  ) =>  {
+  try {
+    // Show loading toast
+    const loadingToast = toast.loading("Duplicating workorder...", {
+      icon: <LuLoaderCircle className="w-4 h-4 text-orange-500 animate-spin" />
+    });
 
+    // Check authentication first
+    if (!token) {
+      toast.dismiss(loadingToast);
+      toast.error("Authentication required. Please login again.");
+      return;
+    }
+
+    // Fetch states from API instead of hardcoded array
+    let states = [];
     try {
-      // Show loading toast
-     const loadingToast = toast.loading("Duplicating workorder...", {
-  icon: <LuLoaderCircle className="w-4 h-4 text-orange-500 animate-spin" />
-});
+      const statesResponse = await fetch(`${API_BASE_URL}/api/master/state`, {
+        method: 'GET',
+        headers: {
+          'Accept': '*/*',
+          'Authorization': `Bearer ${token}`
+        }
+      });
 
-      // Check authentication first
-      if (!token) {
+      if (!statesResponse.ok) {
+        throw new Error(`Failed to fetch states: ${statesResponse.status}`);
+      }
+
+      const statesData = await statesResponse.json();
+      
+      // Transform states data to match the expected format
+      states = [
+        { value: "", label: "Select State", tin: "" },
+        ...statesData.map(item => ({
+          value: item.state,
+          label: item.state,
+          tin: item.stateTin.toString(),
+          id: item.id
+        }))
+      ];
+    } catch (error) {
+      console.error('Error fetching states:', error);
+      toast.dismiss(loadingToast);
+      toast.error('Failed to fetch states. Please try again.');
+      return;
+    }
+
+    // Generate new work order ID using fetched states
+    const newWorkOrderID = generateCustomWorkOrderID(
+      workorderRecord.state,
+      states
+    );
+
+ // 1. Create new workorder with duplicated data
+    const originalName = workorderRecord.nameOfWork || "Untitled Work";
+    const newWorkorderPayload = {
+      workOrderID: newWorkOrderID,
+      nameOfWork: ` ${originalName}`,
+      state: workorderRecord.state || "",
+      department: workorderRecord.department || "",
+      ssr: workorderRecord.ssr || "",
+      area: workorderRecord.area || "",
+      preparedBySignature: workorderRecord.preparedBySignature || "",
+      checkedBySignature: workorderRecord.checkedBySignature || "",
+      chapterId: workorderRecord.chapterId || null,
+      status: "started",
+      createdBy: parseInt(uid) || 1,
+      updatedBy: parseInt(uid) || 1,
+      deletedFlag: 0,
+      multifloor: workorderRecord.multifloor || 0,
+      createdDate: new Date().toISOString(),
+      updatedDate: new Date().toISOString(),
+    };
+
+    console.log("New workorder payload:", newWorkorderPayload);
+
+    const newWorkorderResponse = await fetch(
+      `${API_BASE_URL}/api/workorders`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(newWorkorderPayload),
+      }
+    );
+
+    if (!newWorkorderResponse.ok) {
+      const errorText = await newWorkorderResponse.text();
+      console.error("Workorder creation error:", errorText);
+
+      if (newWorkorderResponse.status === 401) {
         toast.dismiss(loadingToast);
-        toast.error("Authentication required. Please login again.");
+        toast.error("Session expired. Please login again.");
+        localStorage.clear();
+        navigate("/signin");
         return;
       }
-
-      // const API_BASE_URL = "https://24.101.103.87:8082/api";
-      const states = [
-        { value: "", label: "Select State", tin: "" },
-        { value: "demo1", label: "demo1", tin: "23" },
-        { value: "MH", label: "MH", tin: "27" },
-        { value: "demo2", label: "demo2", tin: "34" },
-      ];
-
-      // Generate new work order ID
-      const newWorkOrderID = generateCustomWorkOrderID(
-        workorderRecord.state,
-        states
+      throw new Error(
+        `Failed to create new workorder: ${newWorkorderResponse.status} - ${errorText}`
       );
+    }
 
-      // 1. Create new workorder with duplicated data
-      const originalName = workorderRecord.nameOfWork || "Untitled Work";
-      const newWorkorderPayload = {
-        workOrderID: newWorkOrderID,
-        nameOfWork: ` ${originalName}`,
-        state: workorderRecord.state || "",
-        department: workorderRecord.department || "",
-        ssr: workorderRecord.ssr || "",
-        area: workorderRecord.area || "",
-        preparedBySignature: workorderRecord.preparedBySignature || "",
-        checkedBySignature: workorderRecord.checkedBySignature || "",
-        chapterId: workorderRecord.chapterId || null,
-        status: "started",
-        createdBy: parseInt(uid) || 1,
-        updatedBy: parseInt(uid) || 1,
-        deletedFlag: 0,
-        multifloor: workorderRecord.multifloor || 0,
-        createdDate: new Date().toISOString(),
-        updatedDate: new Date().toISOString(),
-      };
-
-      console.log("New workorder payload:", newWorkorderPayload);
-
-      const newWorkorderResponse = await fetch(
-        `${API_BASE_URL}/api/workorders`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(newWorkorderPayload),
-        }
-      );
-
-      if (!newWorkorderResponse.ok) {
-        const errorText = await newWorkorderResponse.text();
-        console.error("Workorder creation error:", errorText);
-
-        if (newWorkorderResponse.status === 401) {
-          toast.dismiss(loadingToast);
-          toast.error("Session expired. Please login again.");
-          localStorage.clear();
-          navigate("/signin");
-          return;
-        }
-        throw new Error(
-          `Failed to create new workorder: ${newWorkorderResponse.status} - ${errorText}`
-        );
-      }
-
-      const newWorkorderData = await newWorkorderResponse.json();
-      const newWorkorderId = newWorkorderData.id;
-      console.log("New workorder created:", newWorkorderData);
+    const newWorkorderData = await newWorkorderResponse.json();
+    const newWorkorderId = newWorkorderData.id;
+    console.log("New workorder created:", newWorkorderData);
 
       // 2. Create initial revision for the new workorder with revision number "1.0"
       const revisionPayload = {

@@ -89,7 +89,8 @@ const [ssrOptions, setSSROptions] = useState([]);
   const [showItemDetailsModal, setShowItemDetailsModal] = useState(false);
   const [itemDetails, setItemDetails] = useState(null);
 const [autoSaveTimeout, setAutoSaveTimeout] = useState(null);
-
+const [crushedSandPercentages, setCrushedSandPercentages] = useState({});
+const [showCrushedSandInput, setShowCrushedSandInput] = useState({});
   const [isItemDropdownOpen, setIsItemDropdownOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
 const [editingRevision, setEditingRevision] = useState(false);
@@ -632,6 +633,109 @@ const duplicateRevisionData = async (originalRevisionId, originalWorkorderId) =>
     toast.error(`Failed to duplicate revision data: ${error.message}`, { id: 'duplicate-data' });
   }
 };
+const isSandMaterial = (materialName) => {
+  if (!materialName) return false;
+  const lowerName = materialName.toLowerCase().trim();
+  const sandKeywords = ['sand', 'Sand'];
+  return sandKeywords.some(keyword => lowerName.includes(keyword));
+};
+const handleCrushedSandPercentageChange = (propertyId, percentage) => {
+  const numPercentage = parseFloat(percentage) || 0;
+  if (numPercentage < 0 || numPercentage > 100) {
+    toast.warning('Crushed sand percentage should be between 0-100%');
+    return;
+  }
+  
+  setCrushedSandPercentages(prev => ({
+    ...prev,
+    [propertyId]: numPercentage
+  }));
+};
+const calculateRemainingSandPercentage = (propertyId) => {
+  const crushedPercentage = crushedSandPercentages[propertyId] || 0;
+  return 100 - crushedPercentage;
+};
+
+// Function to save crushed sand entries
+const saveCrushedSandEntries = async (property, crushedPercentage) => {
+  if (!property || !crushedPercentage || crushedPercentage <= 0) return;
+  
+  try {
+    const originalConstant = parseFloat(property.materialConstant) || 0;
+    const crushedConstant = (originalConstant * crushedPercentage) / 100;
+    const remainingConstant = (originalConstant * (100 - crushedPercentage)) / 100;
+    
+    // Create crushed sand entry
+    const crushedSandData = {
+      txnItemId: property.txnItemId,
+      material: `${property.material} (Crushed - ${crushedPercentage}%)`,
+      materialConstant: crushedConstant,
+      materialUnit: property.materialUnit || "Unit"
+    };
+    
+    // Update original sand entry with remaining percentage
+    const remainingSandData = {
+      ...property,
+      material: `${property.material} (Regular - ${100 - crushedPercentage}%)`,
+      materialConstant: remainingConstant
+    };
+    
+    // Save both entries
+    const [crushedResponse, updatedResponse] = await Promise.all([
+      fetch(`${API_BASE_URL}/api/txn-item-properties`, {
+        method: 'POST',
+        headers: {
+          "Authorization": `Bearer ${jwtToken}`,
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(crushedSandData)
+      }),
+      fetch(`${API_BASE_URL}/api/txn-item-properties/${property.id}`, {
+        method: 'PUT',
+        headers: {
+          "Authorization": `Bearer ${jwtToken}`,
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(remainingSandData)
+      })
+    ]);
+    
+    if (crushedResponse.ok && updatedResponse.ok) {
+      toast.success('Sand entries updated successfully!');
+      
+      // Update local state
+      setItemDetails(prev => ({
+        ...prev,
+        itemProperties: [
+          ...prev.itemProperties.filter(p => p.id !== property.id),
+          remainingSandData,
+          { ...crushedSandData, id: Date.now() } // Temporary ID
+        ]
+      }));
+      
+      // Hide the input
+      setShowCrushedSandInput(prev => ({
+        ...prev,
+        [property.id]: false
+      }));
+      
+      // Clear the percentage
+      setCrushedSandPercentages(prev => ({
+        ...prev,
+        [property.id]: 0
+      }));
+      
+    } else {
+      throw new Error('Failed to save sand entries');
+    }
+    
+  } catch (error) {
+    console.error('Error saving crushed sand entries:', error);
+    toast.error('Failed to save sand entries');
+  }
+}
 // Add this function to duplicate a single item with its measurements
 const duplicateItem = async (originalItem, newSubworkId) => {
   try {
@@ -5195,68 +5299,7 @@ useEffect(() => {
    
   }
 }, [itemOptions]);
-  const navigateToCoverPage = async () => {
-    const loadingToast = toast.loading('Preparing cover page data...');
-    
-    try {
-      // Calculate the grand total from all items for the estimate cost
-      const allSubworkIds = Object.keys(items);
-      let grandTotal = 0;
-      
-      // Calculate grand total from all items
-      for (const subworkId of allSubworkIds) {
-        const subworkItems = items[subworkId] || [];
-        for (const item of subworkItems) {
-          // Get item quantity from measurements
-          let quantity = 0;
-          try {
-            const response = await fetch(`${API_BASE_URL}/api/txn-items-mts/ByItemId/${item.id}`, {
-              headers: {
-                Authorization: `Bearer ${jwtToken}`,
-                "Content-Type": "application/json",
-              },
-            });
-            
-            if (response.ok) {
-              const measurements = await response.json();
-              quantity = Array.isArray(measurements) 
-                ? measurements.reduce((sum, m) => sum + parseFloat(m.quantity || 0), 0) 
-                : 0;
-            }
-          } catch (err) {
-            console.error("Error fetching measurements for item", item.id, err);
-          }
-          
-          // Calculate item amount and add to grand total
-          const amount = quantity * (parseFloat(item.labourRate) || 0);
-          grandTotal += amount;
-        }
-      }
-      
-      // Store required data in localStorage for the cover page
-      const constructionEstimate = {
-        grandTotal,
-        workOrderId: workOrderInfo.autogenerated,
-        items: allSubworkIds.length
-      };
-      
-      localStorage.setItem("constructionEstimate", JSON.stringify(constructionEstimate));
-      localStorage.setItem("abstractWorkName", workOrderInfo.nameOfWork);
-      localStorage.setItem("abstractWorkOrderId", workOrderInfo.autogenerated);
-      localStorage.setItem("abstractArea", workOrderInfo.area || "900");
-      localStorage.setItem("abstractSSR", workOrderInfo.ssr);
-      // area: data.area || prevInfo.area,
-      toast.dismiss(loadingToast);
-      toast.success("Cover page data prepared successfully!");
-      
-      // Navigate to the cover page
-      navigate("/cover");
-    } catch (error) {
-      console.error("Error preparing cover page data:", error);
-      toast.dismiss(loadingToast);
-      toast.error(`Failed to prepare cover page data: ${error.message}`);
-    }
-  };
+
     const toggleMeasurements = (itemId) => {
        const hasOpenNewItemForm = Object.values(showNewItemForm).some(Boolean);
   
@@ -6294,7 +6337,6 @@ const calculateAllSubworksTotal = () => {
             </div>
             
             {/* Transaction Item Properties Section - Enhanced */}
-           
 <div className="bg-white border border-gray-200 rounded-lg">
   <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-t-lg border-b">
     <div className="flex items-center justify-between">
@@ -6316,7 +6358,6 @@ const calculateAllSubworksTotal = () => {
             {itemDetails.itemProperties.length} Properties
           </span>
         )}
-      
       </div>
     </div>
   </div>
@@ -6324,32 +6365,136 @@ const calculateAllSubworksTotal = () => {
   <div className="p-4">
     {itemDetails.itemProperties && itemDetails.itemProperties.length > 0 ? (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {itemDetails.itemProperties.map((property, index) => (
-          <div key={`property-${property.id || index}`} 
-               className="bg-gray-50 border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow">
-            <div className="flex items-start justify-between mb-2">
-              <h5 className="font-medium text-gray-900 truncate">
-                {property.material || "Unknown Material"}
-              </h5>
+        {itemDetails.itemProperties.map((property, index) => {
+          const isSand = isSandMaterial(property.material);
+          const crushedPercentage = crushedSandPercentages[property.id] || 0;
+          const remainingPercentage = calculateRemainingSandPercentage(property.id);
+          const showInput = showCrushedSandInput[property.id];
+          
+          return (
+            <div key={`property-${property.id || index}`} 
+                 className={`border rounded-lg p-4 hover:shadow-md transition-all ${
+                   isSand ? 'bg-yellow-50 border-yellow-200' : 'bg-gray-50 border-gray-200'
+                 }`}>
               
-            </div>
-            <div className="space-y-1 text-sm text-gray-600">
-              <div className="flex justify-between">
-                <span>Material Unit:</span>
-                <span className="font-medium">{property.materialUnit || "N/A"}</span>
+              {/* Material Header with Sand Indicator */}
+              <div className="flex items-start justify-between mb-2">
+                <div className="flex items-center space-x-2">
+                  <h5 className="font-medium text-gray-900 truncate">
+                    {property.material || "Unknown Material"}
+                  </h5>
+                  {isSand && (
+                    <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                      <svg className="w-3 h-3 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                      Sand
+                    </span>
+                  )}
+                </div>
               </div>
-              <div className="flex justify-between">
-                <span>Constant:</span>
-                <span className="font-mono bg-gray-200 px-1 rounded">
-                  {property.materialConstant !== null && property.materialConstant !== undefined 
-                    ? Number(property.materialConstant).toFixed(4) 
-                    : "0.0000"}
-                </span>
+
+              {/* Material Details */}
+              <div className="space-y-1 text-sm text-gray-600 mb-3">
+                <div className="flex justify-between">
+                  <span>Material Unit:</span>
+                  <span className="font-medium">{property.materialUnit || "N/A"}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Constant:</span>
+                  <span className="font-mono bg-gray-200 px-1 rounded">
+                    {property.materialConstant !== null && property.materialConstant !== undefined 
+                      ? Number(property.materialConstant).toFixed(4) 
+                      : "0.0000"}
+                  </span>
+                </div>
               </div>
-             
+
+              {/* Sand-specific Controls */}
+              {isSand && (
+                <div className="border-t border-yellow-200 pt-3 mt-3">
+                  {!showInput ? (
+                    <button
+                      onClick={() => setShowCrushedSandInput(prev => ({
+                        ...prev,
+                        [property.id]: true
+                      }))}
+                      className="w-full bg-yellow-100 hover:bg-yellow-200 text-yellow-800 font-medium py-2 px-3 rounded-md text-sm transition-colors flex items-center justify-center space-x-2"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} 
+                              d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                      </svg>
+                      <span>Split into Crushed Sand</span>
+                    </button>
+                  ) : (
+                    <div className="space-y-3">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          Crushed Sand Percentage
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.1"
+                          value={crushedPercentage}
+                          onChange={(e) => handleCrushedSandPercentageChange(property.id, e.target.value)}
+                          className="w-full p-2 border border-yellow-300 rounded-md focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500"
+                          placeholder="Enter percentage (0-100)"
+                        />
+                      </div>
+                      
+                      {crushedPercentage > 0 && (
+                        <div className="bg-white p-3 rounded-md border border-yellow-200">
+                          <div className="text-xs text-gray-600 space-y-1">
+                            <div className="flex justify-between">
+                              <span>Crushed Sand ({crushedPercentage}%):</span>
+                              <span className="font-mono">
+                                {((parseFloat(property.materialConstant) || 0) * crushedPercentage / 100).toFixed(4)}
+                              </span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span>Regular Sand ({remainingPercentage}%):</span>
+                              <span className="font-mono">
+                                {((parseFloat(property.materialConstant) || 0) * remainingPercentage / 100).toFixed(4)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                      
+                      <div className="flex space-x-2">
+                        <button
+                          onClick={() => saveCrushedSandEntries(property, crushedPercentage)}
+                          disabled={crushedPercentage <= 0 || crushedPercentage > 100}
+                          className="flex-1 bg-green-600 hover:bg-green-700 disabled:bg-gray-300 text-white font-medium py-2 px-3 rounded-md text-sm transition-colors"
+                        >
+                          Save Split
+                        </button>
+                        <button
+                          onClick={() => {
+                            setShowCrushedSandInput(prev => ({
+                              ...prev,
+                              [property.id]: false
+                            }));
+                            setCrushedSandPercentages(prev => ({
+                              ...prev,
+                              [property.id]: 0
+                            }));
+                          }}
+                          className="flex-1 bg-gray-500 hover:bg-gray-600 text-white font-medium py-2 px-3 rounded-md text-sm transition-colors"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     ) : (
       <div className="text-center py-12">
@@ -6379,7 +6524,6 @@ const calculateAllSubworksTotal = () => {
     )}
   </div>
 </div>
-
             
 
            

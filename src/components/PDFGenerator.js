@@ -5267,33 +5267,37 @@ const renderMTSContent = () => {
   );
 };
 return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
-      <div className="container mx-auto px-4 py-8">
-        {/* Header */}
-        <div className="mb-8">
-          
-       
-           <div className="mb-4">
-            <StepperPage 
-              currentStep={currentStep} 
-              onStepClick={handleStepperClick}
-            />
-          </div>
+  <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
+    <div className="container mx-auto px-4 py-8">
+      {/* Header */}
+      <div className="mb-8">
+        <div className="mb-4">
+          <StepperPage
+            currentStep={currentStep}
+            onStepClick={handleStepperClick}
+          />
         </div>
+      </div>
 
-        {/* Document Type Selector */}
-        <div className="mb-8">
-          <div className="bg-white rounded-xl shadow-lg p-6">
-            <h2 className="text-xl font-semibold text-gray-800 mb-4">Select Document Type</h2>
-            <div className="flex flex-wrap gap-4">
-              {documentOptions.map((option) => {
-                const IconComponent = option.icon;
-                return (
+      {/* Document Type Selector */}
+      <div className="mb-8">
+        <div className="bg-white rounded-xl shadow-lg p-6">
+          <h2 className="text-xl font-semibold text-gray-800 mb-4">Select Document Type</h2>
+          <div className="flex flex-wrap gap-4">
+            {documentOptions.map((option) => {
+              const IconComponent = option.icon;
+              const isMTS = option.value === 'mts'; // Check if this is MTS option
+              const isDisabled = isMTS; // Disable MTS button
+              
+              return (
+                <div key={option.value} className="relative group">
                   <button
-                    key={option.value}
-                    onClick={() => setSelectedDocument(option.value)}
+                    onClick={() => !isDisabled && setSelectedDocument(option.value)}
+                    disabled={isDisabled}
                     className={`flex items-center space-x-3 px-6 py-4 rounded-lg border-2 transition-all duration-300 ${
-                      selectedDocument === option.value
+                      isDisabled
+                        ? 'border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed opacity-60'
+                        : selectedDocument === option.value
                         ? 'border-blue-500 bg-blue-50 text-blue-700'
                         : 'border-gray-200 bg-white text-gray-700 hover:border-blue-300 hover:bg-blue-50'
                     }`}
@@ -5301,21 +5305,28 @@ return (
                     <IconComponent size={24} />
                     <span className="font-medium">{option.label}</span>
                   </button>
-                );
-              })}
-            </div>
+                  
+                  {/* Tooltip for disabled MTS button */}
+                  {isDisabled && (
+                    <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 bg-gray-800 text-white text-sm rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200 whitespace-nowrap pointer-events-none z-10">
+                      Coming Soon
+                      <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
+      </div>
 
-        {/* Content Area */}
-        <div className="bg-white rounded-xl shadow-lg p-8">
-          {selectedDocument === 'bankEstimate' ? renderBankEstimateContent() : renderMTSContent()}
-        </div>
-
-        
+      {/* Content Area */}
+      <div className="bg-white rounded-xl shadow-lg p-8">
+        {selectedDocument === 'bankEstimate' ? renderBankEstimateContent() : renderMTSContent()}
       </div>
     </div>
-  );
+  </div>
+);
 };
 
 export default BackEstimate;

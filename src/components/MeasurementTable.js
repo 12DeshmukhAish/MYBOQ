@@ -657,7 +657,6 @@ useEffect(() => {
   }
 }, [formData.quantity, editId, inlineEditId, autoSaveEnabled]); // Only depend on quantity and editing states
 
-
 const handleSelectAllAndCopy = () => {
   // First select all measurements
   const allIds = new Set(measurements.map(m => m.id));
@@ -670,17 +669,33 @@ const handleSelectAllAndCopy = () => {
   
   // Filter data to include only relevant fields for current unit type
   const filteredData = selectedData.map(measurement => {
+    // Check if this is a "Same as Above" measurement based on description
+    const isSameAsAbove = isSameAsAboveMeasurement(measurement);
+    
     const filtered = {
       description: measurement.description,
-      floorLiftRise: measurement.floorLiftRise
+      floorLiftRise: measurement.floorLiftRise,
+      isSameAsAbove: isSameAsAbove, // Mark as special measurement
+      originalQuantity: isSameAsAbove ? measurement.quantity : null // Preserve original quantity
     };
     
-    // Only include fields that are relevant for the current unit type
-    if (allowedFields.includes('number')) filtered.number = measurement.number;
-    if (allowedFields.includes('multiplyNumber')) filtered.multiplyNumber = measurement.multiplyNumber;
-    if (allowedFields.includes('length')) filtered.length = measurement.length;
-    if (allowedFields.includes('width')) filtered.width = measurement.width;
-    if (allowedFields.includes('height')) filtered.height = measurement.height;
+    // For "Same as Above" measurements, store the actual values but mark them as special
+    // For regular measurements, process normally
+    if (allowedFields.includes('number')) {
+      filtered.number = measurement.number;
+    }
+    if (allowedFields.includes('multiplyNumber')) {
+      filtered.multiplyNumber = measurement.multiplyNumber;
+    }
+    if (allowedFields.includes('length')) {
+      filtered.length = measurement.length;
+    }
+    if (allowedFields.includes('width')) {
+      filtered.width = measurement.width;
+    }
+    if (allowedFields.includes('height')) {
+      filtered.height = measurement.height;
+    }
     
     return filtered;
   });
@@ -702,7 +717,11 @@ const handleSelectAllAndCopy = () => {
     showNotification('Failed to copy measurements', 'error');
   }
 };
-
+const isSameAsAboveMeasurement = (measurement) => {
+  // Check if description contains "Same as above" (case insensitive)
+  const description = (measurement.description || '').toLowerCase();
+  return description.includes('same as above');
+};
   // Fetch measurements from API
   const fetchMeasurements = async () => {
     setLoading(true);
@@ -1115,79 +1134,96 @@ const resetForm = () => {
     });
   };
  
-  // ENHANCED PASTE FUNCTION - Unit-wise field filtering
-  const handlePasteFromClipboard = async () => {
-    try {
-      const clipboardData = localStorage.getItem(CLIPBOARD_KEY);
-      if (!clipboardData) {
-        showNotification('No clipboard data found', 'error');
-        return;
-      }
+const handlePasteFromClipboard = async () => {
+  try {
+    const clipboardData = localStorage.getItem(CLIPBOARD_KEY);
+    if (!clipboardData) {
+      showNotification('No clipboard data found', 'error');
+      return;
+    }
 
-      const data = JSON.parse(clipboardData);
-      if (data.type !== 'measurement_data' || !Array.isArray(data.measurements)) {
-        showNotification('Invalid clipboard data format', 'error');
-        return;
-      }
+    const data = JSON.parse(clipboardData);
+    if (data.type !== 'measurement_data' || !Array.isArray(data.measurements)) {
+      showNotification('Invalid clipboard data format', 'error');
+      return;
+    }
 
-      if (data.timestamp === lastPasteTimestamp) {
-        return;
-      }
+    if (data.timestamp === lastPasteTimestamp) {
+      return;
+    }
 
-      setSaving(true);
+    setSaving(true);
+    
+    // Create paste payload for each measurement
+    const pastePromises = data.measurements.map(measurement => {
+      // Get current unit type and determine which fields to use
+      const currentUnitType = getUnitType(unitLabel);
+      const allowedFields = getFieldsForUnit(unitLabel);
       
-      // Create paste payload for each measurement with unit-wise field filtering
-      const pastePromises = data.measurements.map(measurement => {
-        // Get current unit type and determine which fields to use
-        const currentUnitType = getUnitType(unitLabel);
-        const allowedFields = getFieldsForUnit(unitLabel);
-        
-        // Create payload with only allowed fields for current unit
-        const payload = {
-          id: 0,
-          description: measurement.description,
-          number: allowedFields.includes('number') ? (parseFloat(measurement.number) || 0) : 0,
-          multiplyNumber: allowedFields.includes('multiplyNumber') ? (parseFloat(measurement.multiplyNumber) || 1) : 1,
-          length: allowedFields.includes('length') ? (parseFloat(measurement.length) || 0) : 0,
-          width: allowedFields.includes('width') ? (parseFloat(measurement.width) || 0) : 0,
-          height: allowedFields.includes('height') ? (parseFloat(measurement.height) || 0) : 0,
-          quantity: 0, // Will be calculated on server side
-          unit: unitLabel, // Use current unit, not the copied unit
-          fkTxnItemId: parseInt(itemId),
-          floorLiftRise: measurement.floorLiftRise || null
-        };
+      // Check if this is a "Same as Above" measurement that needs special handling
+      const isSameAsAbove = measurement.isSameAsAbove && measurement.originalQuantity !== null;
+      
+      // Create payload
+      const payload = {
+        id: 0,
+        description: measurement.description || '',
+        unit: unitLabel, // Use current unit, not the copied unit
+        fkTxnItemId: parseInt(itemId),
+        floorLiftRise: measurement.floorLiftRise || null
+      };
+      
+      if (isSameAsAbove) {
+        // For "Same as Above" measurements, preserve the original quantity and actual field values
+        payload.number = measurement.number;
+        payload.multiplyNumber = measurement.multiplyNumber;
+        payload.length = measurement.length;
+        payload.width = measurement.width;
+        payload.height = measurement.height;
+        payload.quantity = parseFloat(measurement.originalQuantity);
+      } else {
+        // For regular measurements, process normally with null checking
+        payload.number = allowedFields.includes('number') ? 
+          (measurement.number !== null && measurement.number !== undefined ? parseFloat(measurement.number) || 0 : 0) : 0;
+        payload.multiplyNumber = allowedFields.includes('multiplyNumber') ? 
+          (measurement.multiplyNumber !== null && measurement.multiplyNumber !== undefined ? parseFloat(measurement.multiplyNumber) || 1 : 1) : 1;
+        payload.length = allowedFields.includes('length') ? 
+          (measurement.length !== null && measurement.length !== undefined ? parseFloat(measurement.length) || 0 : 0) : 0;
+        payload.width = allowedFields.includes('width') ? 
+          (measurement.width !== null && measurement.width !== undefined ? parseFloat(measurement.width) || 0 : 0) : 0;
+        payload.height = allowedFields.includes('height') ? 
+          (measurement.height !== null && measurement.height !== undefined ? parseFloat(measurement.height) || 0 : 0) : 0;
         
         // Recalculate quantity based on current unit type
         payload.quantity = parseFloat(calculateQuantity(payload)) || 0;
+      }
 
-       return fetch(`${API_BASE_URL}/api/txn-items-mts`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(payload),
-        });
+      return fetch(`${API_BASE_URL}/api/txn-items-mts`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
       });
+    });
 
-      await Promise.all(pastePromises);
-      
-      setLastPasteTimestamp(data.timestamp);
-      
-      fetchMeasurements();
-      showNotification(`Successfully pasted ${data.measurements.length} measurements`, 'success');
-      setContextMenu({ show: false, x: 0, y: 0 });
-      
-      setClipboardStatus({ hasData: false, count: 0 });
-      
-    } catch (error) {
-      console.error('Paste failed:', error);
-      showNotification('Failed to paste measurements', 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
+    await Promise.all(pastePromises);
+    
+    setLastPasteTimestamp(data.timestamp);
+    
+    fetchMeasurements();
+    showNotification(`Successfully pasted ${data.measurements.length} measurements`, 'success');
+    setContextMenu({ show: false, x: 0, y: 0 });
+    
+    setClipboardStatus({ hasData: false, count: 0 });
+    
+  } catch (error) {
+    console.error('Paste failed:', error);
+    showNotification('Failed to paste measurements', 'error');
+  } finally {
+    setSaving(false);
+  }
+};
   const handleClearClipboard = () => {
     localStorage.removeItem(CLIPBOARD_KEY);
     setClipboardStatus({ hasData: false, count: 0 });
@@ -1195,48 +1231,63 @@ const resetForm = () => {
     showNotification('Clipboard cleared', 'success');
   };
 
-  // ENHANCED COPY FUNCTION - Unit-wise field filtering
-  const handleCopySelected = () => {
-    if (selectedMeasurements.size === 0) return;
+ const handleCopySelected = () => {
+  if (selectedMeasurements.size === 0) return;
+  
+  const selectedData = measurements.filter(m => selectedMeasurements.has(m.id));
+  const currentUnitType = getUnitType(unitLabel);
+  const allowedFields = getFieldsForUnit(unitLabel);
+  
+  // Filter data to include only relevant fields for current unit type
+  const filteredData = selectedData.map(measurement => {
+    // Check if this is a "Same as Above" measurement based on description
+    const isSameAsAbove = isSameAsAboveMeasurement(measurement);
     
-    const selectedData = measurements.filter(m => selectedMeasurements.has(m.id));
-    const currentUnitType = getUnitType(unitLabel);
-    const allowedFields = getFieldsForUnit(unitLabel);
-    
-    // Filter data to include only relevant fields for current unit type
-    const filteredData = selectedData.map(measurement => {
-      const filtered = {
-        description: measurement.description,
-        floorLiftRise: measurement.floorLiftRise
-      };
-      
-      // Only include fields that are relevant for the current unit type
-      if (allowedFields.includes('number')) filtered.number = measurement.number;
-      if (allowedFields.includes('multiplyNumber')) filtered.multiplyNumber = measurement.multiplyNumber;
-      if (allowedFields.includes('length')) filtered.length = measurement.length;
-      if (allowedFields.includes('width')) filtered.width = measurement.width;
-      if (allowedFields.includes('height')) filtered.height = measurement.height;
-      
-      return filtered;
-    });
-    
-    const clipboardData = {
-      type: 'measurement_data',
-      measurements: filteredData,
-      sourceUnit: unitLabel,
-      timestamp: Date.now()
+    const filtered = {
+      description: measurement.description,
+      floorLiftRise: measurement.floorLiftRise,
+      isSameAsAbove: isSameAsAbove, // Mark as special measurement
+      originalQuantity: isSameAsAbove ? measurement.quantity : null // Preserve original quantity
     };
-
-    try {
-      localStorage.setItem(CLIPBOARD_KEY, JSON.stringify(clipboardData));
-      showNotification(`Copied ${selectedData.length} measurements (${currentUnitType} fields only)`, 'success');
-      checkClipboardStatus();
-      setContextMenu({ show: false, x: 0, y: 0 });
-    } catch (error) {
-      console.error('Copy failed:', error);
-      showNotification('Failed to copy measurements', 'error');
+    
+    // For "Same as Above" measurements, store the actual values but mark them as special
+    // For regular measurements, process normally
+    if (allowedFields.includes('number')) {
+      filtered.number = measurement.number;
     }
+    if (allowedFields.includes('multiplyNumber')) {
+      filtered.multiplyNumber = measurement.multiplyNumber;
+    }
+    if (allowedFields.includes('length')) {
+      filtered.length = measurement.length;
+    }
+    if (allowedFields.includes('width')) {
+      filtered.width = measurement.width;
+    }
+    if (allowedFields.includes('height')) {
+      filtered.height = measurement.height;
+    }
+    
+    return filtered;
+  });
+  
+  const clipboardData = {
+    type: 'measurement_data',
+    measurements: filteredData,
+    sourceUnit: unitLabel,
+    timestamp: Date.now()
   };
+
+  try {
+    localStorage.setItem(CLIPBOARD_KEY, JSON.stringify(clipboardData));
+    showNotification(`Copied ${selectedData.length} measurements (${currentUnitType} fields only)`, 'success');
+    checkClipboardStatus();
+    setContextMenu({ show: false, x: 0, y: 0 });
+  } catch (error) {
+    console.error('Copy failed:', error);
+    showNotification('Failed to copy measurements', 'error');
+  }
+};
 
   const handleDeleteSelected = () => {
     if (selectedMeasurements.size === 0) return;
