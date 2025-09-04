@@ -618,166 +618,334 @@ const EstimateForm = () => {
       localStorage.setItem("form_checkedBySignature", value);
     }
   };
+const addWork = async () => {
+  if (!selectedSSR || !selectedChapter || !selectedArea || !preparedBySignature.trim() || !checkedBySignature.trim()) {
+    toast.error("Fill all required fields before proceeding!");
+    return;
+  }
 
-  const addWork = async () => {
-    if (!selectedSSR || !selectedChapter || !selectedArea || !preparedBySignature.trim() || !checkedBySignature.trim()) {
-      toast.error("Fill all required fields before proceeding!");
+  const createdDate = getFormattedDate();
+  const userIdNum = Number(userId);
+
+  console.log("DEBUG - Form Values:", {
+    workName,
+    selectedState,
+    selectedDept,
+    selectedSSR,
+    selectedChapter,
+    selectedArea,
+    preparedBySignature,
+    checkedBySignature,
+    workOrderId,
+    currentWorkorderId,
+    userIdNum,
+    isEditMode,
+    isDuplicateMode
+  });
+
+  try {
+    if (isEditMode && existingRevisionId) {
+      toast.loading('Updating workorder and revision...');
+      
+      // Get the existing workorder data first to see what's required
+      console.log("DEBUG - Fetching existing workorder:", currentWorkorderId);
+      
+      const existingWorkorderResponse = await fetch(`${API_BASE_URL}/api/workorders/${currentWorkorderId}`, {
+        method: "GET",
+        headers: {
+          "Authorization": `Bearer ${jwtToken}`,
+          "Content-Type": "application/json"
+        }
+      });
+
+      if (!existingWorkorderResponse.ok) {
+        throw new Error(`Failed to fetch existing workorder: ${existingWorkorderResponse.status}`);
+      }
+
+      const existingWorkorder = await existingWorkorderResponse.json();
+      console.log("DEBUG - Existing workorder:", existingWorkorder);
+
+      // Create update payload with all existing fields + updates
+      const workorderUpdatePayload = {
+        ...existingWorkorder, // Keep all existing fields
+        // Override only the fields we want to update
+        nameOfWork: workName || existingWorkorder.nameOfWork,
+        state: selectedState || existingWorkorder.state,
+        department: selectedDept || existingWorkorder.department,
+        ssr: selectedSSR || existingWorkorder.ssr,
+        area: selectedArea || existingWorkorder.area,
+        preparedBySignature: preparedBySignature || existingWorkorder.preparedBySignature,
+        checkedBySignature: checkedBySignature || existingWorkorder.checkedBySignature,
+        chapterId: selectedChapter ? parseInt(selectedChapter, 10) : existingWorkorder.chapterId,
+        updatedBy: userIdNum,
+        updatedDate: createdDate,
+        multifloor: showMultipleFloorCheckbox ? (isMultipleFloor ? 1 : 0) : (existingWorkorder.multifloor || 0)
+      };
+
+      console.log("DEBUG - Update payload:", workorderUpdatePayload);
+
+      const workorderResponse = await fetch(`${API_BASE_URL}/api/workorders/${currentWorkorderId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${jwtToken}`
+        },
+        body: JSON.stringify(workorderUpdatePayload)
+      });
+
+      console.log("DEBUG - Response status:", workorderResponse.status);
+      
+      if (!workorderResponse.ok) {
+        const errorText = await workorderResponse.text();
+        console.error("DEBUG - Error response:", errorText);
+        
+        // Try to parse error details
+        let errorDetails;
+        try {
+          errorDetails = JSON.parse(errorText);
+          console.error("DEBUG - Parsed error:", errorDetails);
+        } catch (e) {
+          console.error("DEBUG - Raw error text:", errorText);
+        }
+        
+        throw new Error(`Failed to update workorder (${workorderResponse.status}): ${errorText}`);
+      }
+
+      const updatedWorkorder = await workorderResponse.json();
+      console.log("DEBUG - Updated workorder:", updatedWorkorder);
+
+      // Update localStorage only after successful API call
+      localStorage.setItem("nameOfWork", workName);
+      localStorage.setItem("edit_nameOfWork", workName);
+      localStorage.setItem("state", selectedState);
+      localStorage.setItem("edit_state", selectedState);
+      localStorage.setItem("department", selectedDept);
+      localStorage.setItem("edit_department", selectedDept);
+      localStorage.setItem("ssr", selectedSSR);
+      localStorage.setItem("edit_ssr", selectedSSR);
+      localStorage.setItem("area", selectedArea);
+      localStorage.setItem("edit_area", selectedArea);
+      localStorage.setItem("preparedBy", preparedBySignature);
+      localStorage.setItem("edit_preparedBy", preparedBySignature);
+      localStorage.setItem("checkedBy", checkedBySignature);
+      localStorage.setItem("edit_checkedBy", checkedBySignature);
+      localStorage.setItem("chapter", selectedChapter);
+      localStorage.setItem("edit_chapter", selectedChapter);
+
+      // Update revision
+      const revisionUpdatePayload = {
+        id: Number(existingRevisionId),
+        workorderId: Number(currentWorkorderId),
+        reviseNumber: localStorage.getItem("reviseno") || "1.0",
+        updatedDate: createdDate,
+        updatedBy: userIdNum,
+        createdBy: userIdNum,
+        createdDate: createdDate,
+        currentFlag: true,
+        deletedFlag: "no",
+        pdfLocation: "",
+        revisionStage: "started",
+        revisionStatus: "pending"
+      };
+
+      console.log("DEBUG - Revision update payload:", revisionUpdatePayload);
+
+      const revisionResponse = await fetch(`${API_BASE_URL}/api/workorder-revisions/${existingRevisionId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${jwtToken}`
+        },
+        body: JSON.stringify(revisionUpdatePayload)
+      });
+
+      if (!revisionResponse.ok) {
+        const revisionError = await revisionResponse.text();
+        console.error("DEBUG - Revision update error:", revisionError);
+        throw new Error(`Failed to update revision: ${revisionError}`);
+      }
+      
+      toast.dismiss();
+      toast.success("Workorder and revision updated successfully!");
+      localStorage.removeItem("editMode");
+      setTimeout(() => window.location.href = "/subestimate", 1000);
       return;
     }
 
-    const createdDate = getFormattedDate();
-    const userIdNum = Number(userId);
-
-    try {
-      if (isEditMode && existingRevisionId) {
-        toast.loading('Updating revision...');
-        const updatePayload = {
-          id: Number(existingRevisionId),
-          workorderId: Number(currentWorkorderId),
-          reviseNumber: localStorage.getItem("reviseno") || "1.0",
-          updatedDate: createdDate,
-          updatedBy: userIdNum,
-          createdBy: userIdNum,
-          createdDate: createdDate,
-          currentFlag: true,
-          deletedFlag: "no",
-          pdfLocation: "",
-          revisionStage: "started",
-          revisionStatus: "pending"
-        };
-
-        const response = await fetch(`${API_BASE_URL}/api/workorder-revisions/${existingRevisionId}`, {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${jwtToken}`
-          },
-          body: JSON.stringify(updatePayload)
-        });
-
-        if (!response.ok) throw new Error("Failed to update revision");
-        toast.dismiss();
-        toast.success("Revision updated successfully!");
-        localStorage.removeItem("editMode");
-        setTimeout(() => window.location.href = "/subestimate", 1000);
-        return;
-      }
-
-      if (isDuplicateMode) {
-        toast.loading("Creating duplicated revision...");
-        const nextRev = await getNextRevisionNumber(currentWorkorderId);
-
-        const dupPayload = {
-          workorderId: Number(currentWorkorderId),
-          reviseNumber: nextRev,
-          createdDate,
-          updatedDate: createdDate,
-          createdBy: userIdNum,
-          updatedBy: userIdNum,
-          currentFlag: false,
-          pdfLocation: "",
-          revisionStage: "started",
-          revisionStatus: "pending",
-          deletedFlag: "no"
-        };
-
-        const response = await fetch(`${API_BASE_URL}/api/workorder-revisions`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${jwtToken}`
-          },
-          body: JSON.stringify(dupPayload)
-        });
-
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.message || "Failed to duplicate revision");
-
-        localStorage.setItem("reviseId", data.id);
-        localStorage.setItem("reviseno", data.reviseNumber);
-        localStorage.removeItem("duplicateMode");
-
-        toast.dismiss();
-        toast.success(`Revision ${data.reviseNumber} created`);
-        setTimeout(() => window.location.href = "/subestimate", 1000);
-        return;
-      }
-
-      toast.loading('Creating new estimate...');
-      const workOrderPayload = {
+    // Handle duplicate mode (creates new workorder)
+    if (isDuplicateMode) {
+      toast.loading("Creating new duplicated workorder...");
+      
+      const newWorkorderPayload = {
         workOrderID: workOrderId,
         nameOfWork: workName,
         state: selectedState,
-        ssr: selectedSSR,
-        chapterId: parseInt(selectedChapter, 10),
-        area: selectedArea,
-        createdBy: userIdNum,
-        preparedBySignature,
-        checkedBySignature,
-        createdDate,
         department: selectedDept,
-        deletedFlag: 0,
+        ssr: selectedSSR,
+        area: selectedArea,
+        preparedBySignature: preparedBySignature,
+        checkedBySignature: checkedBySignature,
+        chapterId: parseInt(selectedChapter, 10),
+        createdBy: userIdNum,
+        updatedBy: userIdNum,
+        createdDate: createdDate,
+        updatedDate: createdDate,
         status: "started",
+        deletedFlag: 0,
         multifloor: showMultipleFloorCheckbox ? (isMultipleFloor ? 1 : 0) : 0
       };
 
-      const workRes = await fetch(`${API_BASE_URL}/api/workorders`, {
+      console.log("DEBUG - New workorder payload:", newWorkorderPayload);
+
+      const newWorkorderResponse = await fetch(`${API_BASE_URL}/api/workorders`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${jwtToken}`
         },
-        body: JSON.stringify(workOrderPayload)
+        body: JSON.stringify(newWorkorderPayload)
       });
 
-      const workData = await workRes.json();
-      if (!workRes.ok) throw new Error(workData.message || "Estimate creation failed");
+      if (!newWorkorderResponse.ok) {
+        const errorText = await newWorkorderResponse.text();
+        console.error("DEBUG - New workorder error:", errorText);
+        throw new Error(`Failed to create new workorder: ${errorText}`);
+      }
 
-      localStorage.setItem("workorderId", workData.id);
+      const newWorkorderData = await newWorkorderResponse.json();
+      console.log("DEBUG - New workorder created:", newWorkorderData);
+      
+      // Update localStorage and continue with revision creation...
+      localStorage.setItem("workorderId", newWorkorderData.id.toString());
+      localStorage.setItem("recordId", newWorkorderData.id.toString());
       localStorage.setItem("autogenerated", workOrderId);
-      localStorage.setItem("status", "started");
-      localStorage.setItem("chapter", selectedChapter);
-      localStorage.setItem("ssr", selectedSSR);
-      localStorage.setItem("area", selectedArea);
-      localStorage.setItem("revisionStage", "started");
-
-      const revPayload = {
-        workorderId: Number(workData.id),
+      localStorage.setItem("nameOfWork", workName);
+      localStorage.setItem("edit_nameOfWork", workName);
+      
+      // Create revision for new workorder...
+      const revisionPayload = {
+        workorderId: newWorkorderData.id,
         reviseNumber: "1.0",
         createdDate,
         updatedDate: createdDate,
         createdBy: userIdNum,
         updatedBy: userIdNum,
-        currentFlag: false,
+        currentFlag: true,
         pdfLocation: "",
         revisionStage: "started",
         revisionStatus: "pending",
         deletedFlag: "no"
       };
 
-      const revRes = await fetch(`${API_BASE_URL}/api/workorder-revisions`, {
+      const revisionResponse = await fetch(`${API_BASE_URL}/api/workorder-revisions`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${jwtToken}`
         },
-        body: JSON.stringify(revPayload)
+        body: JSON.stringify(revisionPayload)
       });
 
-      const revData = await revRes.json();
-      if (!revRes.ok) throw new Error(revData.message || "Failed to create revision");
+      if (!revisionResponse.ok) {
+        const revisionError = await revisionResponse.text();
+        console.error("DEBUG - Revision creation error:", revisionError);
+        throw new Error(`Failed to create revision: ${revisionError}`);
+      }
 
-      localStorage.setItem("reviseId", revData.id);
-      localStorage.setItem("reviseno", revData.reviseNumber);
+      const newRevisionData = await revisionResponse.json();
+      localStorage.setItem("reviseId", newRevisionData.id.toString());
+      localStorage.setItem("reviseno", "1.0");
+      localStorage.removeItem("duplicateMode");
 
       toast.dismiss();
-      toast.success("Estimate & Revision Created!");
+      toast.success("New workorder created successfully!");
       setTimeout(() => window.location.href = "/subestimate", 1000);
-    } catch (error) {
-      toast.dismiss();
-      toast.error(error.message || "Something went wrong.");
+      return;
     }
-  };
+
+
+    // New workorder creation (unchanged)
+    toast.loading('Creating new estimate...');
+    const workOrderPayload = {
+      workOrderID: workOrderId,
+      nameOfWork: workName,
+      state: selectedState,
+      ssr: selectedSSR,
+      chapterId: parseInt(selectedChapter, 10),
+      area: selectedArea,
+      createdBy: userIdNum,
+      preparedBySignature,
+      checkedBySignature,
+      createdDate,
+      department: selectedDept,
+      deletedFlag: 0,
+      status: "started",
+      multifloor: showMultipleFloorCheckbox ? (isMultipleFloor ? 1 : 0) : 0
+    };
+
+    const workRes = await fetch(`${API_BASE_URL}/api/workorders`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${jwtToken}`
+      },
+      body: JSON.stringify(workOrderPayload)
+    });
+
+    const workData = await workRes.json();
+    if (!workRes.ok) throw new Error(workData.message || "Estimate creation failed");
+
+    // Save to localStorage
+    localStorage.setItem("workorderId", workData.id);
+    localStorage.setItem("autogenerated", workOrderId);
+    localStorage.setItem("nameOfWork", workName);
+    localStorage.setItem("status", "started");
+    localStorage.setItem("chapter", selectedChapter);
+    localStorage.setItem("ssr", selectedSSR);
+    localStorage.setItem("area", selectedArea);
+    localStorage.setItem("state", selectedState);
+    localStorage.setItem("department", selectedDept);
+    localStorage.setItem("preparedBy", preparedBySignature);
+    localStorage.setItem("checkedBy", checkedBySignature);
+    localStorage.setItem("revisionStage", "started");
+
+    const revPayload = {
+      workorderId: Number(workData.id),
+      reviseNumber: "1.0",
+      createdDate,
+      updatedDate: createdDate,
+      createdBy: userIdNum,
+      updatedBy: userIdNum,
+      currentFlag: false,
+      pdfLocation: "",
+      revisionStage: "started",
+      revisionStatus: "pending",
+      deletedFlag: "no"
+    };
+
+    const revRes = await fetch(`${API_BASE_URL}/api/workorder-revisions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${jwtToken}`
+      },
+      body: JSON.stringify(revPayload)
+    });
+
+    const revData = await revRes.json();
+    if (!revRes.ok) throw new Error(revData.message || "Failed to create revision");
+
+    localStorage.setItem("reviseId", revData.id);
+    localStorage.setItem("reviseno", revData.reviseNumber);
+
+    toast.dismiss();
+    toast.success("Estimate & Revision Created!");
+    setTimeout(() => window.location.href = "/subestimate", 1000);
+  } catch (error) {
+    toast.dismiss();
+    toast.error(error.message || "Something went wrong.");
+  }
+};
   
   
   return (
