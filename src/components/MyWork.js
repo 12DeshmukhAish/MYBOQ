@@ -8,6 +8,7 @@ import {
   Copy,
   Edit,
 } from "lucide-react";
+
 import DuplicateModal from "./DuplicateModal";
 import { MdDelete, MdAdd } from "react-icons/md";
 import { useNavigate } from "react-router-dom";
@@ -24,12 +25,12 @@ import { motion } from "framer-motion";
 import toast, { Toaster } from "react-hot-toast";
 import { API_BASE_URL } from "../config";
 import ContactModal from "./Contact";
-
+import PDFDownloadModal from "./PdfModal";
 const MyWork = () => {
   const [dateRange, setDateRange] = useState("1M");
   const [selectedWorkorderId, setSelectedWorkorderId] = useState(null);
   const navigate = useNavigate();
-
+const [selectedWorkorderForPDF, setSelectedWorkorderForPDF] = useState(null);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
@@ -4484,23 +4485,43 @@ const loadingToast = toast.loading(
                         {new Date(record.createdDate).toLocaleDateString()}
                       </td>
                       <td className="px-3 py-2 text-center">
-                        <div className="flex gap-2 justify-center action-buttons">
-                          <button
-                            onClick={(e) => handleDuplicateClick(record.id, e)}
-                            className="text-blue-500 hover:text-blue-700 transition-colors p-1"
-                            title="Duplicate"
-                          >
-                            <Copy size={16} />
-                          </button>
-                          <button
-                            onClick={(e) => handleDelete(record.id, e)}
-                            className="text-red-500 hover:text-red-700 transition-colors p-1"
-                            title="Delete"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
-                      </td>
+  <div className="flex gap-2 justify-center action-buttons">
+    {/* PDF Download Button - Show only if there are completed revisions */}
+    {(() => {
+      const hasCompletedRevisions = subRecords[record.id]?.some(revision => revision.pdfLocation);
+      if (hasCompletedRevisions) {
+        return (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedWorkorderForPDF(record.id);
+            }}
+            className="text-red-500 hover:text-red-700 transition-colors p-1"
+            title="Download PDF"
+          >
+            <FaFilePdf size={16} />
+          </button>
+        );
+      }
+      return null;
+    })()}
+    
+    <button
+      onClick={(e) => handleDuplicateClick(record.id, e)}
+      className="text-blue-500 hover:text-blue-700 transition-colors p-1"
+      title="Duplicate"
+    >
+      <Copy size={16} />
+    </button>
+    <button
+      onClick={(e) => handleDelete(record.id, e)}
+      className="text-red-500 hover:text-red-700 transition-colors p-1"
+      title="Delete"
+    >
+      <Trash2 size={16} />
+    </button>
+  </div>
+</td>
                     </tr>
 
                     {/* Expanded Sub-rows for Revisions */}
@@ -4749,6 +4770,15 @@ const loadingToast = toast.loading(
           workorderRecord={records.find((r) => r.id === selectedWorkorderId)} // Add this prop
         />
       )}
+      {/* PDF Download Modal */}
+{selectedWorkorderForPDF && (
+  <PDFDownloadModal
+    workorderId={selectedWorkorderForPDF}
+    onClose={() => setSelectedWorkorderForPDF(null)}
+    downloadPDF={downloadPDF}
+    workorderRecord={records.find((r) => r.id === selectedWorkorderForPDF)}
+  />
+)}
     </motion.div>
   );
 };

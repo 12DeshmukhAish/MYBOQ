@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { RefreshCw, FileText, Download, AlertTriangle, Loader,Eye, X  } from 'lucide-react';
 import { API_BASE_URL } from '../config';
+import { LuLoaderCircle } from "react-icons/lu";
 const MeasurementComponent = () => {
   const [items, setItems] = useState([]);
   const [allMaterials, setAllMaterials] = useState([]);
@@ -850,7 +851,7 @@ const MeasurementPreviewModal = () => {
         <div className="max-w-7xl mx-auto">
           <div className="bg-white rounded-lg shadow-sm border p-6">
             <div className="flex items-center justify-center">
-              <Loader className="animate-spin h-8 w-8 text-blue-600 mr-3" />
+             <LuLoaderCircle className="animate-spin h-10 w-10 text-orange-600 mr-3" />
               <span className="text-lg">Loading measurement data...</span>
             </div>
           </div>

@@ -1685,26 +1685,29 @@ const SignupPage = () => {
   const [otpSent, setOtpSent] = useState(false);
   const [modalContent, setModalContent] = useState(null);
   const [modalType, setModalType] = useState('');
+  const [isCheckingUser, setIsCheckingUser] = useState(false);
+const [userCheckDebounce, setUserCheckDebounce] = useState(null);
   const [userValidationBypass, setUserValidationBypass] = useState(false); // Track if we bypassed validation
   const navigate = useNavigate();
 
 
   // Handle input changes with immediate validation
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({
+ const handleChange = (e) => {
+  const { name, value } = e.target;
+  setFormData(prev => ({
+    ...prev,
+    [name]: value
+  }));
+  
+  // Clear specific field error when user starts typing
+  if (errors[name]) {
+    setErrors(prev => ({
       ...prev,
-      [name]: value
+      [name]: ''
     }));
-    
-    // Clear specific field error when user starts typing
-    if (errors[name]) {
-      setErrors(prev => ({
-        ...prev,
-        [name]: ''
-      }));
-    }
-  };
+  }
+};
+
  useEffect(() => {
     let interval = null;
     if (step === 3 && otpTimer > 0) {
@@ -1722,6 +1725,97 @@ const SignupPage = () => {
     }
     return () => clearInterval(interval);
   }, [step, otpTimer]);
+ useEffect(() => {
+  const checkUserExists = async (userName) => {
+    if (!userName.trim()) {
+      setErrors(prev => ({ ...prev, [contactMethod]: '' }));
+      return;
+    }
+
+    if (contactMethod === 'email') {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(userName)) return;
+    } else if (contactMethod === 'mobile') {
+      const phoneRegex = /^\d{10}$/;
+      if (!phoneRegex.test(userName)) return;
+    }
+
+    setIsCheckingUser(true);
+
+    try {
+      const response = await apiClient.get(`/api/auth/isValidUser?userName=${encodeURIComponent(userName)}`);
+      
+      if (response.data === 1 || 
+          (response.data?.message && response.data.message.toLowerCase().includes('already registered'))) {
+        const contactType = contactMethod === 'email' ? 'email' : 'mobile number';
+        setErrors(prev => ({
+          ...prev,
+          [contactMethod]: `This ${contactType} is already registered.`
+        }));
+        
+        setTimeout(() => {
+          navigate('/signin', { 
+            state: { 
+              prefillData: {
+                userName: userName,
+                contactMethod: contactMethod
+              }
+            }
+          });
+        }, 2000);
+        
+      } else if (response.data === 0 || 
+                 (response.data?.message && response.data.message.toLowerCase().includes('user not found'))) {
+        setErrors(prev => ({
+          ...prev,
+          [contactMethod]: ''
+        }));
+      }
+    } catch (err) {
+      if (err.response?.status === 409) {
+        const contactType = contactMethod === 'email' ? 'email' : 'mobile number';
+        setErrors(prev => ({
+          ...prev,
+          [contactMethod]: `This ${contactType} is already registered.`
+        }));
+        
+        setTimeout(() => {
+          navigate('/signin', { 
+            state: { 
+              prefillData: {
+                userName: userName,
+                contactMethod: contactMethod
+              }
+            }
+          });
+        }, 2000);
+      } else if (err.response?.status === 404) {
+        setErrors(prev => ({
+          ...prev,
+          [contactMethod]: ''
+        }));
+      }
+    } finally {
+      setIsCheckingUser(false);
+    }
+  };
+
+  if (step === 1) {
+    const userName = contactMethod === 'email' ? formData.email : formData.mobile;
+    
+    if (userCheckDebounce) {
+      clearTimeout(userCheckDebounce);
+    }
+
+    const timeoutId = setTimeout(() => {
+      checkUserExists(userName);
+    }, 1000);
+
+    setUserCheckDebounce(timeoutId);
+
+    return () => clearTimeout(timeoutId);
+  }
+}, [formData.email, formData.mobile, contactMethod, step, navigate]);
   // Handle field blur for immediate validation
    const handleBlur = (e) => {
     const { name, value } = e.target;
@@ -1870,200 +1964,15 @@ const handleContinue = async () => {
   if (!validateStep()) return;
 
   if (step === 1) {
-    const userName = contactMethod === 'email' ? formData.email : formData.mobile;
-    setLoading(true);
-
-    try {
-      // Use GET request with query parameter
-      const response = await apiClient.get(`/api/auth/isValidUser?userName=${encodeURIComponent(userName)}`);
-      
-      console.log('User validation API Response:', response.data);
-      
-      // Check response data value - handle both number and object responses
-      if (response.data === 1 || 
-          (response.data?.message && response.data.message.toLowerCase().includes('already registered'))) {
-        // User already exists - this is a definitive block
-        const contactType = contactMethod === 'email' ? 'email' : 'mobile number';
-        const errorMsg = `This ${contactType} is already registered.`;
-        
-        setErrors({ [contactMethod]: errorMsg });
-        
-        // Show toast with redirect option
-        toast.error(
-          `This ${contactType} is already registered. Redirecting to sign-in page...`, 
-          {
-            position: "top-right",
-            autoClose: 3000,
-            style: { background: "#EF4444", color: "#fff" }
-          }
-        );
-        
-        // Redirect to sign-in page after 3 seconds
-        setTimeout(() => {
-          navigate('/signin', { 
-            state: { 
-              prefillData: {
-                userName: userName,
-                contactMethod: contactMethod
-              }
-            }
-          });
-        }, 3000);
-        
-        setUserValidationBypass(false);
-        return; // Exit early to prevent further processing
-        
-      } else if (response.data === 0 || 
-                 (response.data?.message && response.data.message.toLowerCase().includes('user not found'))) {
-        // User does not exist, proceed to next step
-        setStep(step + 1);
-        setErrors({});
-        setUserValidationBypass(false);
-      } else {
-        // Unexpected response - don't proceed, show error
-        console.log('Unexpected response:', response.data);
-        const contactType = contactMethod === 'email' ? 'email' : 'mobile number';
-        setErrors({ [contactMethod]: `Unable to verify ${contactType}. Please try again.` });
-        
-        toast.error(`Unable to verify ${contactType}. Please try again.`, {
-          position: "top-right",
-          autoClose: 4000,
-          style: { background: "#EF4444", color: "#fff" }
-        });
-        
-        setUserValidationBypass(false);
-        return; // Don't proceed to next step
-      }
-      
-    } catch (err) {
-      console.log('User validation API Error:', err.response?.status, err.response?.data);
-      
-      // Handle different error scenarios more conservatively
-      if (err.response?.status === 400) {
-        const errorMessage = err.response?.data?.message || err.response?.data || '';
-        
-        // Check if error message indicates user already exists
-        if (errorMessage.toLowerCase().includes('already exists') || 
-            errorMessage.toLowerCase().includes('already registered') ||
-            errorMessage.toLowerCase().includes('user exists')) {
-          
-          const contactType = contactMethod === 'email' ? 'email' : 'mobile number';
-          setErrors({ [contactMethod]: `This ${contactType} is already registered.` });
-          
-          toast.error(
-            `This ${contactType} is already registered. Redirecting to sign-in page...`, 
-            {
-              position: "top-right",
-              autoClose: 3000,
-              style: { background: "#EF4444", color: "#fff" }
-            }
-          );
-          
-          // Redirect to sign-in page after 3 seconds
-          setTimeout(() => {
-            navigate('/signin', { 
-              state: { 
-                prefillData: {
-                  userName: userName,
-                  contactMethod: contactMethod
-                }
-              }
-            });
-          }, 3000);
-          
-          setUserValidationBypass(false);
-          return; // Exit early
-        }
-        
-        if (errorMessage.toLowerCase().includes('username is not present') || 
-            errorMessage.toLowerCase().includes('not present') ||
-            errorMessage.toLowerCase().includes('user not found') ||
-            errorMessage.toLowerCase().includes('not found')) {
-          // Username not present means user doesn't exist
-          console.log('Username not present, proceeding to next step');
-          setStep(step + 1);
-          setErrors({});
-          setUserValidationBypass(false);
-        } else {
-          // Other 400 error - show error but allow bypass after delay
-          setErrors({ [contactMethod]: errorMessage || 'Error validating user' });
-          toast.error(errorMessage || 'Error checking user availability. You can still proceed.', {
-            position: "top-right",
-            autoClose: 4000,
-            style: { background: "#EF4444", color: "#fff" }
-          });
-          // Allow bypass after showing error
-          setTimeout(() => {
-            if (errors[contactMethod]) {
-              setStep(step + 1);
-              setErrors({});
-              setUserValidationBypass(true);
-            }
-          }, 3000);
-        }
-      } else if (err.response?.status === 404) {
-        // 404 means user not found
-        console.log('User not found (404), proceeding to next step');
-        setStep(step + 1);
-        setErrors({});
-        setUserValidationBypass(false);
-      } else if (err.response?.status === 409) {
-        // 409 typically means conflict/user already exists
-        const contactType = contactMethod === 'email' ? 'email' : 'mobile number';
-        setErrors({ [contactMethod]: `This ${contactType} is already registered.` });
-        
-        toast.error(
-          `This ${contactType} is already registered. Redirecting to sign-in page...`, 
-          {
-            position: "top-right",
-            autoClose: 3000,
-            style: { background: "#EF4444", color: "#fff" }
-          }
-        );
-        
-        // Redirect to sign-in page after 3 seconds
-        setTimeout(() => {
-          navigate('/signin', { 
-            state: { 
-              prefillData: {
-                userName: userName,
-                contactMethod: contactMethod
-              }
-            }
-          });
-        }, 3000);
-        
-        setUserValidationBypass(false);
-        return; // Exit early
-      } else {
-        // For network errors or other issues, allow to proceed after showing warning
-        const errorType = err.code === 'ECONNABORTED' || err.message.includes('timeout') ? 'timeout' : 'network';
-        const errorMsg = errorType === 'timeout' ? 
-          'Request timeout. Please check your connection.' : 
-          'Network error. Please check your connection.';
-        
-        toast.warning(`${errorMsg} Proceeding with signup...`, {
-          position: "top-right",
-          autoClose: 4000,
-          style: { background: "#F59E0B", color: "#fff" }
-        });
-        
-        // Proceed after brief delay
-        setTimeout(() => {
-          setStep(step + 1);
-          setErrors({});
-          setUserValidationBypass(true);
-        }, 2000);
-      }
-    } finally {
-      setLoading(false);
+    if (errors[contactMethod] && errors[contactMethod].includes('already registered')) {
+      return;
     }
+    setStep(step + 1);
+    setErrors({});
   } else {
-    // For other steps, just proceed
     setStep(step + 1);
   }
 };
-  
   
   
    const handleSubmit = async (e) => {
@@ -2726,71 +2635,95 @@ const handleContinue = async () => {
                       )}
                     </div>
 
-                    {contactMethod === 'email' && (
-                      <div>
-                        <label htmlFor="email" className="block text-xs sm:text-sm font-medium text-gray-700 mb-1 sm:mb-2">
-                          Email Address <span className="text-red-500">*</span>
-                        </label>
-                        <motion.input
-                          whileFocus={{ scale: 1.02 }}
-                          type="email"
-                          id="email"
-                          name="email"
-                          value={formData.email}
-                          onChange={handleChange}
-                          onBlur={handleBlur}
-                          className={`w-full px-3 sm:px-4 py-2 sm:py-3 border rounded-lg focus:outline-none focus:ring-2 transition duration-200 text-sm sm:text-base ${
-                            errors.email 
-                              ? 'border-red-500 focus:ring-red-500' 
-                              : 'border-gray-300 focus:ring-indigo-500'
-                          }`}
-                          placeholder="Enter your email address"
-                        />
-                        {errors.email && (
-                          <motion.p 
-                            initial={{ opacity: 0, y: -10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            className="mt-1 text-sm text-red-600"
-                          >
-                            {errors.email}
-                          </motion.p>
-                        )}
-                      </div>
-                    )}
-
-                    {contactMethod === 'mobile' && (
-                      <div>
-                        <label htmlFor="mobile" className="block text-xs sm:text-sm font-medium text-gray-700 mb-1 sm:mb-2">
-                          Mobile Number <span className="text-red-500">*</span>
-                        </label>
-                        <motion.input
-                          whileFocus={{ scale: 1.02 }}
-                          type="tel"
-                          id="mobile"
-                          name="mobile"
-                          value={formData.mobile}
-                          onChange={handleChange}
-                          onBlur={handleBlur}
-                          className={`w-full px-3 sm:px-4 py-2 sm:py-3 border rounded-lg focus:outline-none focus:ring-2 transition duration-200 text-sm sm:text-base ${
-                            errors.mobile 
-                              ? 'border-red-500 focus:ring-red-500' 
-                              : 'border-gray-300 focus:ring-indigo-500'
-                          }`}
-                          placeholder="Enter your 10-digit mobile number"
-                          maxLength="10"
-                        />
-                        {errors.mobile && (
-                          <motion.p 
-                            initial={{ opacity: 0, y: -10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            className="mt-1 text-sm text-red-600"
-                          >
-                            {errors.mobile}
-                          </motion.p>
-                        )}
-                      </div>
-                    )}
-
+                  {contactMethod === 'email' && (
+  <div>
+    <label htmlFor="email" className="block text-xs sm:text-sm font-medium text-gray-700 mb-1 sm:mb-2">
+      Email Address <span className="text-red-500">*</span>
+    </label>
+    <div className="relative">
+      <motion.input
+        whileFocus={{ scale: 1.02 }}
+        type="email"
+        id="email"
+        name="email"
+        value={formData.email}
+        onChange={handleChange}
+        onBlur={handleBlur}
+        className={`w-full px-3 sm:px-4 py-2 sm:py-3 border rounded-lg focus:outline-none focus:ring-2 transition duration-200 text-sm sm:text-base ${
+          errors.email 
+            ? 'border-red-500 focus:ring-red-500' 
+            : 'border-gray-300 focus:ring-indigo-500'
+        }`}
+        placeholder="Enter your email address"
+      />
+      {isCheckingUser && contactMethod === 'email' && formData.email && (
+        <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
+          <svg className="animate-spin h-4 w-4 text-indigo-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+          </svg>
+        </div>
+      )}
+    </div>
+    {errors.email && (
+      <motion.p 
+        initial={{ opacity: 0, y: -10 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="mt-1 text-sm text-red-600"
+      >
+        {errors.email}
+        {errors.email.includes('already registered') && (
+          <span className="block text-xs text-blue-600 mt-1">Redirecting to login page...</span>
+        )}
+      </motion.p>
+    )}
+  </div>
+)}
+                  {contactMethod === 'mobile' && (
+  <div>
+    <label htmlFor="mobile" className="block text-xs sm:text-sm font-medium text-gray-700 mb-1 sm:mb-2">
+      Mobile Number <span className="text-red-500">*</span>
+    </label>
+    <div className="relative">
+      <motion.input
+        whileFocus={{ scale: 1.02 }}
+        type="tel"
+        id="mobile"
+        name="mobile"
+        value={formData.mobile}
+        onChange={handleChange}
+        onBlur={handleBlur}
+        className={`w-full px-3 sm:px-4 py-2 sm:py-3 border rounded-lg focus:outline-none focus:ring-2 transition duration-200 text-sm sm:text-base ${
+          errors.mobile 
+            ? 'border-red-500 focus:ring-red-500' 
+            : 'border-gray-300 focus:ring-indigo-500'
+        }`}
+        placeholder="Enter your 10-digit mobile number"
+        maxLength="10"
+      />
+      {isCheckingUser && contactMethod === 'mobile' && formData.mobile && (
+        <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
+          <svg className="animate-spin h-4 w-4 text-indigo-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+          </svg>
+        </div>
+      )}
+    </div>
+    {errors.mobile && (
+      <motion.p 
+        initial={{ opacity: 0, y: -10 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="mt-1 text-sm text-red-600"
+      >
+        {errors.mobile}
+        {errors.mobile.includes('already registered') && (
+          <span className="block text-xs text-blue-600 mt-1">Redirecting to login page...</span>
+        )}
+      </motion.p>
+    )}
+  </div>
+)}
                     <div className="flex space-x-4">
                       <motion.button
                         whileHover={{ scale: 1.02 }}

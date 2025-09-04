@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { FileText } from 'lucide-react';
+import { LuLoaderCircle } from "react-icons/lu";
 import { API_BASE_URL} from '../config'; 
 import { 
   faChevronRight, 
@@ -1541,14 +1542,14 @@ const getPageNumberForItem = (itemNo) => {
  const fetchItemOptions = async () => {
   // Prevent multiple simultaneous calls
   if (itemOptionsLoading || itemOptionsLoaded) {
-    console.log("Item options already loaded or loading");
+    // console.log("Item options already loaded or loading");
     return;
   }
 
   try {
     setItemOptionsLoading(true);
     setIsItemLoading(true);
-    console.log("Fetching item options from API...");
+    // console.log("Fetching item options from API...");
     
     const response = await fetch(`${API_BASE_URL}/api/master/detailedItems`, {
       headers: {
@@ -1567,7 +1568,7 @@ const getPageNumberForItem = (itemNo) => {
     if (Array.isArray(data) && data.length > 0) {
       setItemOptions(data);
       setItemOptionsLoaded(true); // Mark as loaded
-      console.log("Item options loaded successfully:", data.length);
+      // console.log("Item options loaded successfully:", data.length);
       
       // Store page numbers for all items in localStorage
       try {
@@ -1578,18 +1579,18 @@ const getPageNumberForItem = (itemNo) => {
           }
         });
         localStorage.setItem('itemPageNumbers', JSON.stringify(pageNumbers));
-        console.log(`Stored page numbers for ${Object.keys(pageNumbers).length} items`);
+        // console.log(`Stored page numbers for ${Object.keys(pageNumbers).length} items`);
       } catch (e) {
-        console.warn("Could not store page numbers:", e);
+        // console.warn("Could not store page numbers:", e);
       }
     } else {
-      console.warn("No item options received from API");
+      // console.warn("No item options received from API");
       toast.warning('No item options available');
       setItemOptionsLoaded(true); // Still mark as loaded to prevent retries
     }
     
   } catch (error) {
-    console.error("Error fetching item options:", error);
+    // console.error("Error fetching item options:", error);
     toast.error(`Error loading item options: ${error.message}`);
     // Don't mark as loaded on error, allow retry
     
@@ -1623,7 +1624,7 @@ const saveItemProperties = async (itemId, consumptionMaterials) => {
       return [];
     }
 
-    console.log(`Saving ${consumptionMaterials.length} properties for item ${itemId}`);
+    // console.log(`Saving ${consumptionMaterials.length} properties for item ${itemId}`);
 
     // First try using the fromConsumption API with ID instead of itemNo
     try {
@@ -1643,11 +1644,11 @@ const saveItemProperties = async (itemId, consumptionMaterials) => {
 
       if (fromConsumptionResponse.ok) {
         const response = await fromConsumptionResponse.json();
-        console.log("Properties saved via fromConsumption API:", response);
+        // console.log("Properties saved via fromConsumption API:", response);
         toast.success(`Saved ${consumptionMaterials.length} material properties`);
         return response;
       } else {
-        console.warn(`fromConsumption API failed with status: ${fromConsumptionResponse.status}`);
+        // console.warn(`fromConsumption API failed with status: ${fromConsumptionResponse.status}`);
         throw new Error(`API responded with status: ${fromConsumptionResponse.status}`);
       }
     } catch (apiError) {
@@ -1687,7 +1688,7 @@ const saveItemProperties = async (itemId, consumptionMaterials) => {
     });
     
     const results = await Promise.all(savePromises);
-    console.log("Property save results:", results);
+    // console.log("Property save results:", results);
     toast.success(`Saved ${results.length} material properties`);
     return results;
     
@@ -1702,7 +1703,7 @@ const renderLoadingState = () => {
     return (
       <div className="fixed inset-0 bg-white bg-opacity-90 flex items-center justify-center z-50">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-600 mx-auto mb-4"></div>
+          <div className="animate-spin rounded-full h-16 w-16 border-b-4 border-orange-600 mx-auto mb-4"></div>
           <p className="text-lg font-medium text-gray-700">Loading Item Options...</p>
           <p className="text-sm text-gray-500 mt-2">Please wait while we fetch the latest data</p>
         </div>
@@ -1912,7 +1913,7 @@ const viewItemDetails = async (item) => {
                   consumptionMaterials = validMaterials;
                   // Cache the fresh data
                   storeConsumptionMaterialsInCache(item.itemNo, apiDetailedItemId, validMaterials);
-                  console.log("✓ Cached fresh consumption materials");
+                  // console.log("✓ Cached fresh consumption materials");
                 }
                 break;
                 
@@ -5637,8 +5638,8 @@ const calculateAllSubworksTotal = () => {
   </div>
 {isLoading ? (
   <div className="p-8 text-center">
-    <FontAwesomeIcon icon={faSpinner} spin className="text-gray-600 text-3xl mb-2" />
-    <p className="text-gray-600">Loading SubEstimate...</p>
+    <LuLoaderCircle  className="text-orange-600 text-3xl mb-2" />
+    <p className="text-orange-600">Loading SubEstimate...</p>
   </div>
 ) : subworks.length === 0 ? (
   <div className="p-8 text-center">

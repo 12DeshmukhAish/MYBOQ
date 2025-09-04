@@ -1,7 +1,6 @@
 
 import React, { useState,useEffect } from 'react';
 import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
@@ -9,10 +8,12 @@ import { FaEnvelope, FaEye, FaEyeSlash, FaLock, FaPhone } from 'react-icons/fa';
 import { FcGoogle } from "react-icons/fc";
 import { IoIosPhonePortrait } from "react-icons/io";
 import { Link } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import SSLCertificateInstallation from './SSL_Certificate';
 import { API_BASE_URL } from '../config';
 const LoginPage = () => {
   const navigate = useNavigate();
+  const location = useLocation()
    const currentYear = new Date().getFullYear();
   
   // State management
@@ -61,7 +62,44 @@ const formatTime = (seconds) => {
   const remainingSeconds = seconds % 60;
   return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
 };
-
+useEffect(() => {
+  // Check if we have prefill data from signup redirect
+  const location = navigate.location || window.location;
+  if (location.state?.prefillData) {
+    const { userName, contactMethod } = location.state.prefillData;
+    
+    if (contactMethod === 'email') {
+      setEmail(userName);
+      setLoginMethod('email');
+      setLoginStep('email-password');
+    } else if (contactMethod === 'mobile') {
+      setMobileNumber(userName);
+      setLoginMethod('mobile');
+      setLoginStep('mobile-password');
+    }
+    
+    // Clear the state to prevent it from persisting on page refresh
+    window.history.replaceState({}, document.title);
+  }
+}, []);
+useEffect(() => {
+  const { state } = location || {};
+  if (state?.prefillData) {
+    const { userName, contactMethod } = state.prefillData;
+    
+    if (contactMethod === 'email') {
+      setEmail(userName);
+      setLoginMethod('email');
+      setLoginStep('email-password');
+    } else if (contactMethod === 'mobile') {
+      setMobileNumber(userName);
+      setLoginMethod('mobile');
+      setLoginStep('mobile-password');
+    }
+    
+    navigate(location.pathname, { replace: true });
+  }
+}, [location, navigate]);
   // Handle continue with email
   const handleEmailContinue = (e) => {
     e.preventDefault();
@@ -659,6 +697,20 @@ const handleResendOtp = async () => {
     animate="visible"
     className="w-full max-w-md mx-auto space-y-4 sm:space-y-6"
   >
+    {/* Show back button if user came from signup */}
+    {window.history.length > 1 && (
+      <motion.div className="flex items-center mb-4">
+        <motion.button
+          type="button"
+          onClick={() => navigate('/signup')}
+          className="text-blue-500 hover:text-blue-700 font-medium transition-all text-sm sm:text-base"
+          whileHover={{ scale: 1.05 }}
+        >
+          ← Back to Sign Up
+        </motion.button>
+      </motion.div>
+    )}
+    
     <motion.h2 
       className="text-2xl sm:text-3xl font-semibold text-gray-700 text-center mb-4 sm:mb-6"
       variants={itemVariants}
@@ -769,7 +821,14 @@ const handleResendOtp = async () => {
     <motion.div className="flex items-center mb-4">
       <motion.button
         type="button"
-        onClick={() => setLoginStep('initial')}
+        onClick={() => {
+          // If user has history, go back to initial step, otherwise go to signup
+          if (window.history.length > 1) {
+            setLoginStep('initial');
+          } else {
+            navigate('/signup');
+          }
+        }}
         className="text-blue-500 hover:text-blue-700 font-medium transition-all text-sm sm:text-base"
         whileHover={{ scale: 1.05 }}
       >
@@ -833,6 +892,7 @@ const handleResendOtp = async () => {
   </motion.div>
 );
 
+
   // Render the password step (common for both email and mobile)
   const renderPasswordStep = () => (
   <motion.div 
@@ -844,7 +904,18 @@ const handleResendOtp = async () => {
     <motion.div className="flex items-center mb-4">
       <motion.button
         type="button"
-        onClick={() => setLoginStep(loginMethod === 'email' ? 'initial' : 'mobile')}
+        onClick={() => {
+          // Clear the password when going back
+          setPassword('');
+          setError('');
+          
+          // Go to appropriate previous step
+          if (loginMethod === 'email') {
+            setLoginStep('initial');
+          } else {
+            setLoginStep('mobile');
+          }
+        }}
         className="text-blue-500 hover:text-blue-700 font-medium transition-all text-sm sm:text-base"
         whileHover={{ scale: 1.05 }}
       >

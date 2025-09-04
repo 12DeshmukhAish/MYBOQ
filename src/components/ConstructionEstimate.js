@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { RefreshCw, Plus,  FileText, X, AlertTriangle, Eye } from 'lucide-react';
 import { API_BASE_URL} from '../config';
-import { FaSpinner } from "react-icons/fa";
+import { LuLoaderCircle } from "react-icons/lu";
 const ConstructionEstimateComponent = () => {
   const [items, setItems] = useState([]);
   const [totalCost, setTotalCost] = useState(0);
@@ -1446,7 +1446,7 @@ const PreviewModal = () => {
     return (
       <div className="flex items-center justify-center min-h-screen bg-gray-50">
         <div className="text-center">
-         <FaSpinner className="animate-spin mx-auto mb-4 h-10 w-10 text-blue-600" />
+       <LuLoaderCircle className="animate-spin mx-auto mb-4 h-10 w-10 text-orange-600" />
           <p className="text-lg text-gray-600">Loading estimate data...</p>
         </div>
       </div>

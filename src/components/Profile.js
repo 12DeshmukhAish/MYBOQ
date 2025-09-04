@@ -613,13 +613,13 @@ const ProfilePage = () => {
               <div className="absolute top-6 right-6 flex gap-2">
                 {!isEditMode && !showResetPassword ? (
                   <>
-                    <button 
+                    {/* <button 
                       onClick={handleEditClick}
                       className={`p-2 text-white hover:text-orange-200 transition-all duration-300 hover:bg-orange-700 rounded-full transform hover:scale-110 ${animateProfile ? 'opacity-100' : 'opacity-0'}`}
                       aria-label="Edit profile"
                     >
                       <Edit2 size={20} />
-                    </button>
+                    </button> */}
                     <button 
                       onClick={handleResetPasswordClick}
                       className={`p-2 text-white hover:text-yellow-200 transition-all duration-300 hover:bg-yellow-600 rounded-full transform hover:scale-110 ${animateProfile ? 'opacity-100' : 'opacity-0'}`}

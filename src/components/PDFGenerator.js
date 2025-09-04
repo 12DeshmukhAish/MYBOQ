@@ -4519,10 +4519,10 @@ useEffect(() => {
 
     // Get selected components for navigation
     const selectedComponentsList = [
-        { key: 'coverPage', label: 'Cover Page', icon: FileCheck, color: 'blue' },
-        { key: 'abstract', label: 'Abstract', icon: FileText, color: 'purple' },
-        { key: 'componentPage', label: 'Material Component', icon: FileCheck, color: 'green' },
-        { key: 'materialPage', label: 'Material Summary', icon: FileCheck, color: 'emerald' }
+        { key: 'coverPage', label: 'Cover Page', icon: FileCheck, color: 'orange' },
+        { key: 'abstract', label: 'Abstract', icon: FileText, color: 'orange' },
+        { key: 'componentPage', label: 'Material Component', icon: FileCheck, color: 'orange' },
+        { key: 'materialPage', label: 'Material Summary', icon: FileCheck, color: 'orange' }
     ].filter(comp => selectedComponents[comp.key]);
 
     const renderActiveComponent = () => {
@@ -4556,10 +4556,10 @@ useEffect(() => {
 
     const getComponentGradient = () => {
         const gradients = {
-            'coverPage': 'from-blue-50 to-indigo-50 border-blue-200',
-            'abstract': 'from-purple-50 to-pink-50 border-purple-200',
-            'componentPage': 'from-green-50 to-emerald-50 border-green-200',
-            'materialPage': 'from-emerald-50 to-teal-50 border-emerald-200'
+            'coverPage': 'from-orange-50 to-orange-50 border-orange-200',
+            'abstract': 'from-orange-50 to-orange-50 border-orange-200',
+            'componentPage': 'from-orange-50 to-emerald-50 border-orange-200',
+            'materialPage': 'from-orange-50 to-teal-50 border-orange-200'
         };
         return gradients[activeComponent] || 'from-gray-50 to-gray-100 border-gray-200';
     };
