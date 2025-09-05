@@ -279,6 +279,23 @@ function Footer() {
     </footer>
   );
 }
+function ScrollToTop() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    // Disable browser scroll restoration
+    if ('scrollRestoration' in history) {
+      history.scrollRestoration = 'manual';
+    }
+    
+    // Reset scroll position to top
+    window.scrollTo(0, 0);
+    document.body.scrollTop = 0; // For Safari
+    document.documentElement.scrollTop = 0; // For Chrome, Firefox, IE and Opera
+  }, [pathname]);
+
+  return null;
+}
 
 // Route Tracker Component - This will track route changes
 function RouteTracker({ onRouteChange }) {
@@ -286,6 +303,11 @@ function RouteTracker({ onRouteChange }) {
 
   useEffect(() => {
     onRouteChange(location.pathname);
+    
+    // Reset scroll position on route change
+    window.scrollTo(0, 0);
+    document.body.scrollTop = 0;
+    document.documentElement.scrollTop = 0;
   }, [location.pathname, onRouteChange]);
 
   return null;
@@ -671,9 +693,10 @@ function App() {
     <ErrorBoundary>
       <NetworkStatusHandler>
         <Router>
+           <ScrollToTop />
           <div className="App">
             {/* Route Tracker - This will update currentPath whenever route changes */}
-            <RouteTracker onRouteChange={handleRouteChange} />
+  <RouteTracker onRouteChange={handleRouteChange} />
             
             <ErrorBoundary>
               <Routes>

@@ -6,7 +6,7 @@ const DuplicateModal = ({
   onClose, 
   onDuplicate,          // Add this
   workorderRecord,      // Add this
-  // url = "https://24.101.103.87:8082/api" 
+  
   url = API_BASE_URL
 }) => {
   const [revisions, setRevisions] = useState([]);
@@ -91,8 +91,6 @@ const DuplicateModal = ({
   };
 
 
-// Replace the handleConfirm function in DuplicateModal.js with this:
-// Replace the handleConfirm function in DuplicateModal.js with this:
 const handleConfirm = async () => {
   if (!selectedRevisionId) {
     alert("Please select a revision!");
@@ -183,9 +181,9 @@ const handleConfirm = async () => {
           </button>
         </div>
         
-        <div className="mb-4">
+        {/* <div className="mb-4">
           <p className="text-sm text-gray-600">Record ID: {workorderId}</p>
-        </div>
+        </div> */}
 
         <div className="mb-6">
           {loading ? (

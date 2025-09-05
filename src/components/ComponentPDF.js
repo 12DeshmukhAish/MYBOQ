@@ -509,7 +509,7 @@ export const MeasurementComponentPDF = ({
           <Text style={styles.subtitle}>
             OTHER MATERIAL COMPONENTS
           </Text>
-          {/* Show orientation info */}
+          Show orientation info
           <Text style={styles.orientationNote}>
             {isLandscape 
               ? ` ${allMaterials.length} materials (${currentMaterials.length} shown) | Page ${pageIndex + 1} of ${totalPages}`
