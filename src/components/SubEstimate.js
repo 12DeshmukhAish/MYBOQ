@@ -1801,7 +1801,9 @@ const viewItemDetails = async (item) => {
     let combinedDetails = { ...item };
     let detailedItemId = null;
     
-    let cachedConsumptionMaterials = getConsumptionMaterialsFromCache(item.itemNo);
+    // REMOVED: Cache check for consumption materials - always fetch fresh data
+    // let cachedConsumptionMaterials = getConsumptionMaterialsFromCache(item.itemNo);
+    
     // Parallel API calls for better performance
     const apiCalls = [];
     
@@ -1823,7 +1825,7 @@ const viewItemDetails = async (item) => {
         
         detailedItemId = detailedItem.detailedItemId;
         
-        // Store page number in localStorage when found
+        // Store page number in localStorage when found (item cache - keeping this)
         if (detailedItem.pageNo) {
           storePageNumberForItem(item.itemNo, detailedItem.pageNo);
         }
@@ -1844,24 +1846,18 @@ const viewItemDetails = async (item) => {
           referenceNo: detailedItem.referenceNo || "N/A",
           detailedItemId: detailedItemId
         };
-        if (!cachedConsumptionMaterials) {
-          cachedConsumptionMaterials = getConsumptionMaterialsFromCache(item.itemNo, detailedItemId);
-        }
         
-        // Add consumption materials API call with correct URL format
-         if (!cachedConsumptionMaterials && detailedItemId) {
-    
+        // UPDATED: Always fetch consumption materials from API when detailedItemId exists
+        if (detailedItemId) {
           apiCalls.push(
             fetch(`${API_BASE_URL}/api/master/consumptionMaterialAndRoad/getDetailedItemId?detailedItemId=${detailedItemId}`, {
               headers: {
                 "Authorization": `Bearer ${jwtToken}`,
                 "Accept": "*/*"
               }
-            }).then(response => ({ type: 'materials', response }))
+            }).then(response => ({ type: 'materials', response, detailedItemId }))
           );
-        }} else if (cachedConsumptionMaterials) {
-     
-        
+        }
       } else {
         console.warn(`No detailed item found for itemNo: ${item.itemNo}`);
       }
@@ -1884,13 +1880,11 @@ const viewItemDetails = async (item) => {
     
     // Process API results
     let existingProperties = [];
-        let consumptionMaterials = cachedConsumptionMaterials || [];
-   
+    let consumptionMaterials = []; // UPDATED: Always start with empty array, no cache fallback
     
     for (const result of results) {
       if (result.status === 'fulfilled') {
-
-         const { type, response, detailedItemId: apiDetailedItemId } = result.value;
+        const { type, response, detailedItemId: apiDetailedItemId } = result.value;
         
         try {
           if (response.ok) {
@@ -1898,22 +1892,25 @@ const viewItemDetails = async (item) => {
             
             switch (type) {
               case 'item':
-                
                 combinedDetails = { ...combinedDetails, ...data };
                 break;
                 
               case 'materials':
-               
+                // Always update cache with fresh API data
                 const freshMaterials = Array.isArray(data) ? data : [];
                 const validMaterials = freshMaterials.filter(mat => 
                   mat.materialName && mat.fkMaterialId && mat.fkMaterialId > 0
                 );
                 
                 if (validMaterials.length > 0) {
+                  // Use fresh data for current operation
                   consumptionMaterials = validMaterials;
-                  // Cache the fresh data
+                  // Always update cache with fresh data for other parts of code
                   storeConsumptionMaterialsInCache(item.itemNo, apiDetailedItemId, validMaterials);
-                  // console.log("✓ Cached fresh consumption materials");
+                  console.log("✓ Updated cache with fresh consumption materials:", validMaterials.length);
+                } else if (!cachedConsumptionMaterials || cachedConsumptionMaterials.length === 0) {
+                  // Only clear if we don't have valid cached data
+                  consumptionMaterials = [];
                 }
                 break;
                 
@@ -2066,8 +2063,6 @@ const viewItemDetails = async (item) => {
             combinedDetails.itemProperties = refreshedProperties;
             combinedDetails.propertiesStatus = 'created';
             
-          
-            
             if (failedProperties.length > 0) {
               console.warn("Failed properties:", failedProperties);
               toast.warning(`Created ${successfulProperties.length} properties successfully. ${failedProperties.length} failed.`);
@@ -2110,7 +2105,6 @@ const viewItemDetails = async (item) => {
       // No existing properties and no consumption materials
       combinedDetails.itemProperties = [];
       combinedDetails.propertiesStatus = 'none';
-      
     }
     
     // Update the item details with all collected information
@@ -5637,14 +5631,23 @@ const calculateAllSubworksTotal = () => {
     </span>
   </div>
 {isLoading ? (
-  <div className="p-8 text-center">
-    <LuLoaderCircle  className="text-orange-600 text-3xl mb-2" />
-    <p className="text-orange-600">Loading SubEstimate...</p>
+  <div className="flex flex-col items-center justify-center p-12 bg-gray-50 rounded-lg border border-gray-200">
+    <div className="relative">
+      <LuLoaderCircle className="w-10 h-10 text-orange-500 animate-spin" />
+      <div className="absolute inset-0 w-10 h-10 border-2 border-orange-200 rounded-full animate-pulse"></div>
+    </div>
+    <p className="text-orange-600 font-medium mt-4">Loading SubEstimate...</p>
+ 
   </div>
 ) : subworks.length === 0 ? (
-  <div className="p-8 text-center">
-    <FontAwesomeIcon icon={faInfoCircle} className="text-gray-400 text-3xl mb-2" />
-    <p className="text-gray-500">No subestimate added yet. Create one using the form above.</p>
+  <div className="flex flex-col items-center justify-center p-12 bg-gray-50 rounded-lg border border-gray-200">
+    <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mb-4">
+      <FontAwesomeIcon icon={faInfoCircle} className="text-gray-400 text-2xl" />
+    </div>
+    <h3 className="text-gray-700 font-semibold text-lg mb-2">No SubEstimate Found</h3>
+    <p className="text-gray-500 text-center max-w-md">
+      No subestimate added yet. Create one using the form above to get started.
+    </p>
   </div>
 ) : (
   <div className="space-y-4">
@@ -6336,8 +6339,7 @@ const calculateAllSubworksTotal = () => {
                 />
               </div>
             </div>
-            
-            {/* Transaction Item Properties Section - Enhanced */}
+          {/* Transaction Item Properties Section - Simplified */}
 <div className="bg-white border border-gray-200 rounded-lg">
   <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-t-lg border-b">
     <div className="flex items-center justify-between">
@@ -6366,136 +6368,36 @@ const calculateAllSubworksTotal = () => {
   <div className="p-4">
     {itemDetails.itemProperties && itemDetails.itemProperties.length > 0 ? (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {itemDetails.itemProperties.map((property, index) => {
-          const isSand = isSandMaterial(property.material);
-          const crushedPercentage = crushedSandPercentages[property.id] || 0;
-          const remainingPercentage = calculateRemainingSandPercentage(property.id);
-          const showInput = showCrushedSandInput[property.id];
-          
-          return (
-            <div key={`property-${property.id || index}`} 
-                 className={`border rounded-lg p-4 hover:shadow-md transition-all ${
-                   isSand ? 'bg-yellow-50 border-yellow-200' : 'bg-gray-50 border-gray-200'
-                 }`}>
-              
-              {/* Material Header with Sand Indicator */}
-              <div className="flex items-start justify-between mb-2">
-                <div className="flex items-center space-x-2">
-                  <h5 className="font-medium text-gray-900 truncate">
-                    {property.material || "Unknown Material"}
-                  </h5>
-                  {isSand && (
-                    <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
-                      <svg className="w-3 h-3 mr-1" fill="currentColor" viewBox="0 0 20 20">
-                        <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                      </svg>
-                      Sand
-                    </span>
-                  )}
-                </div>
+        {itemDetails.itemProperties.map((property, index) => (
+          <div key={`property-${property.id || index}`} 
+               className="border rounded-lg p-4 hover:shadow-md transition-all bg-gray-50 border-gray-200">
+            
+            {/* Material Header */}
+            <div className="flex items-start justify-between mb-2">
+              <div className="flex items-center space-x-2">
+                <h5 className="font-medium text-gray-900 truncate">
+                  {property.material || "Unknown Material"}
+                </h5>
               </div>
-
-              {/* Material Details */}
-              <div className="space-y-1 text-sm text-gray-600 mb-3">
-                <div className="flex justify-between">
-                  <span>Material Unit:</span>
-                  <span className="font-medium">{property.materialUnit || "N/A"}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Constant:</span>
-                  <span className="font-mono bg-gray-200 px-1 rounded">
-                    {property.materialConstant !== null && property.materialConstant !== undefined 
-                      ? Number(property.materialConstant).toFixed(4) 
-                      : "0.0000"}
-                  </span>
-                </div>
-              </div>
-
-              {/* Sand-specific Controls */}
-              {isSand && (
-                <div className="border-t border-yellow-200 pt-3 mt-3">
-                  {!showInput ? (
-                    <button
-                      onClick={() => setShowCrushedSandInput(prev => ({
-                        ...prev,
-                        [property.id]: true
-                      }))}
-                      className="w-full bg-yellow-100 hover:bg-yellow-200 text-yellow-800 font-medium py-2 px-3 rounded-md text-sm transition-colors flex items-center justify-center space-x-2"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} 
-                              d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                      </svg>
-                      <span>Split into Crushed Sand</span>
-                    </button>
-                  ) : (
-                    <div className="space-y-3">
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">
-                          Crushed Sand Percentage
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          step="0.1"
-                          value={crushedPercentage}
-                          onChange={(e) => handleCrushedSandPercentageChange(property.id, e.target.value)}
-                          className="w-full p-2 border border-yellow-300 rounded-md focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500"
-                          placeholder="Enter percentage (0-100)"
-                        />
-                      </div>
-                      
-                      {crushedPercentage > 0 && (
-                        <div className="bg-white p-3 rounded-md border border-yellow-200">
-                          <div className="text-xs text-gray-600 space-y-1">
-                            <div className="flex justify-between">
-                              <span>Crushed Sand ({crushedPercentage}%):</span>
-                              <span className="font-mono">
-                                {((parseFloat(property.materialConstant) || 0) * crushedPercentage / 100).toFixed(4)}
-                              </span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span>Regular Sand ({remainingPercentage}%):</span>
-                              <span className="font-mono">
-                                {((parseFloat(property.materialConstant) || 0) * remainingPercentage / 100).toFixed(4)}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                      
-                      <div className="flex space-x-2">
-                        <button
-                          onClick={() => saveCrushedSandEntries(property, crushedPercentage)}
-                          disabled={crushedPercentage <= 0 || crushedPercentage > 100}
-                          className="flex-1 bg-green-600 hover:bg-green-700 disabled:bg-gray-300 text-white font-medium py-2 px-3 rounded-md text-sm transition-colors"
-                        >
-                          Save Split
-                        </button>
-                        <button
-                          onClick={() => {
-                            setShowCrushedSandInput(prev => ({
-                              ...prev,
-                              [property.id]: false
-                            }));
-                            setCrushedSandPercentages(prev => ({
-                              ...prev,
-                              [property.id]: 0
-                            }));
-                          }}
-                          className="flex-1 bg-gray-500 hover:bg-gray-600 text-white font-medium py-2 px-3 rounded-md text-sm transition-colors"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
-          );
-        })}
+
+            {/* Material Details */}
+            <div className="space-y-1 text-sm text-gray-600 mb-3">
+              <div className="flex justify-between">
+                <span>Material Unit:</span>
+                <span className="font-medium">{property.materialUnit || "N/A"}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Constant:</span>
+                <span className="font-mono bg-gray-200 px-1 rounded">
+                  {property.materialConstant !== null && property.materialConstant !== undefined 
+                    ? Number(property.materialConstant).toFixed(4) 
+                    : "0.0000"}
+                </span>
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
     ) : (
       <div className="text-center py-12">

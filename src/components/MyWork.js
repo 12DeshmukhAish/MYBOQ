@@ -8,7 +8,7 @@ import {
   Copy,
   Edit,
 } from "lucide-react";
-
+import { useLocation } from 'react-router-dom';
 import DuplicateModal from "./DuplicateModal";
 import { MdDelete, MdAdd } from "react-icons/md";
 import { useNavigate } from "react-router-dom";
@@ -43,6 +43,8 @@ const [selectedWorkorderForPDF, setSelectedWorkorderForPDF] = useState(null);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [isLoading, setIsLoading] = useState(false);
 const [ssrOptions, setSSROptions] = useState([]);
+// Add this with your other useState declarations
+const [workOrdersWithPDF, setWorkOrdersWithPDF] = useState({});
 const [workOrderInfo, setWorkOrderInfo] = useState({
   workOrderId: '',
   nameOfWork: '',
@@ -66,6 +68,8 @@ const [workOrderInfo, setWorkOrderInfo] = useState({
   revisionStage: ''
 });
 const jwtToken = localStorage.getItem('authToken') || localStorage.getItem('jwt'); 
+
+  const location = useLocation();
   // Add missing loadFromLocalStorage function
   const loadFromLocalStorage = (key, defaultValue = null) => {
     try {
@@ -122,7 +126,17 @@ const jwtToken = localStorage.getItem('authToken') || localStorage.getItem('jwt'
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, []);
+useEffect(() => {
 
+  const urlParams = new URLSearchParams(location.search);
+  const searchParam = urlParams.get('search');
+  
+  if (searchParam) {
+    setSearchTerm(searchParam);
+    // Clear the URL parameter after setting search term to keep URL clean
+    window.history.replaceState({}, '', '/mywork');
+  }
+}, []);
   useEffect(() => {
     const { token, uid } = getUserData();
 
@@ -400,6 +414,21 @@ useEffect(() => {
     }
   }
 }, [ssrOptions, workOrderInfo.ssr, workOrderInfo.ssrName]);
+// Add this useEffect after your existing useEffects
+useEffect(() => {
+  const loadPDFStatus = async () => {
+    const currentPageRecords = paginatedRecords();
+    const promises = currentPageRecords.map(record => 
+      checkForCompletedRevisions(record.id)
+    );
+    
+    await Promise.all(promises);
+  };
+
+  if (!isLoading && records.length > 0) {
+    loadPDFStatus();
+  }
+}, [records, currentPage, rowsPerPage, isLoading]);
   const fetchData = async () => {
     if (!token || !uid) {
       toast.error("Authentication required");
@@ -734,7 +763,45 @@ useEffect(() => {
       toast.error("Failed to delete work order. Please try again.");
     }
   };
-  
+  // Add this function before your component's return statement
+const checkForCompletedRevisions = async (recordId) => {
+  if (workOrdersWithPDF[recordId] !== undefined) {
+    return workOrdersWithPDF[recordId]; // Return cached result
+  }
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/workorder-revisions/ByWorkorderId/${recordId}`, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${token}`
+      }
+    });
+
+    if (response.ok) {
+      const revisions = await response.json();
+      const hasCompletedRevisions = Array.isArray(revisions) && 
+        revisions.some(rev => 
+          rev && 
+          rev.deletedFlag && 
+          rev.deletedFlag.toLowerCase() === "no" &&
+          rev.pdfLocation
+        );
+
+      // Cache the result
+      setWorkOrdersWithPDF(prev => ({
+        ...prev,
+        [recordId]: hasCompletedRevisions
+      }));
+
+      return hasCompletedRevisions;
+    }
+  } catch (error) {
+    console.error("Error checking for completed revisions:", error);
+  }
+
+  return false;
+};
   const handleDuplicate = async (
     workorderId,
     revisionToCopy,
@@ -743,7 +810,7 @@ useEffect(() => {
   try {
     // Show loading toast
     const loadingToast = toast.loading("Duplicating workorder...", {
-      icon: <LuLoaderCircle className="w-4 h-4 text-orange-500 animate-spin" />
+      // icon: <LuLoaderCircle className="w-4 h-4 text-orange-500 animate-spin" />
     });
 
     // Check authentication first
@@ -4484,27 +4551,22 @@ const loadingToast = toast.loading(
                       <td className="px-3 py-2 text-center border-r border-gray-200">
                         {new Date(record.createdDate).toLocaleDateString()}
                       </td>
-                      <td className="px-3 py-2 text-center">
+                     
+  <td className="px-3 py-2 text-center">
   <div className="flex gap-2 justify-center action-buttons">
-    {/* PDF Download Button - Show only if there are completed revisions */}
-    {(() => {
-      const hasCompletedRevisions = subRecords[record.id]?.some(revision => revision.pdfLocation);
-      if (hasCompletedRevisions) {
-        return (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setSelectedWorkorderForPDF(record.id);
-            }}
-            className="text-red-500 hover:text-red-700 transition-colors p-1"
-            title="Download PDF"
-          >
-            <FaFilePdf size={16} />
-          </button>
-        );
-      }
-      return null;
-    })()}
+    {/* PDF Download Button - Show if workorder has completed revisions */}
+    {workOrdersWithPDF[record.id] && (
+      <button
+        onClick={(e) => {
+          e.stopPropagation();
+          setSelectedWorkorderForPDF(record.id);
+        }}
+        className="text-red-500 hover:text-red-700 transition-colors p-1"
+        title="Download PDF"
+      >
+        <FaFilePdf size={16} />
+      </button>
+    )}
     
     <button
       onClick={(e) => handleDuplicateClick(record.id, e)}

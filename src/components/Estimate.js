@@ -519,58 +519,35 @@ const EstimateForm = () => {
     return `${year}-${month}-${day}T${hours}:${minutes}:${seconds}`;
   };
 
-  // Updated generateCustomID function with better uniqueness
-  const generateCustomID = () => {
-    const generateID = () => {
-      const now = new Date();
-      
-      const year = now.getFullYear();
-      const month = String(now.getMonth() + 1).padStart(2, '0');
-      const day = String(now.getDate()).padStart(2, '0');
-      const hours = String(now.getHours()).padStart(2, '0');
-      const minutes = String(now.getMinutes()).padStart(2, '0');
-      const seconds = String(now.getSeconds()).padStart(2, '0');
-      const milliseconds = String(now.getMilliseconds()).padStart(3, '0');
-      
-      const selectedStateObj = states.find(state => state.value === selectedState);
-      const tin = selectedStateObj && selectedStateObj.tin ? selectedStateObj.tin : "00";
-      
-      if (!selectedStateObj || !selectedStateObj.tin || selectedStateObj.tin === "") {
-        console.warn("State not properly loaded or TIN missing. Skipping ID generation.");
-        return null;
-      }
-      
-      const wo = "WO";
-      const userId = localStorage.getItem("Id") || "01";
-      
-      return `${tin}${wo}${year}${month}${day}${hours}${minutes}${seconds}${userId}`;
-    };
-
-    let finalID = generateID();
-    if (!finalID) return;
-
-    const existingIds = JSON.parse(localStorage.getItem("generatedIds") || "[]");
-    
-    if (existingIds.includes(finalID)) {
-      console.warn("Duplicate ID detected, adding millisecond suffix...");
-      const ms = String(new Date().getMilliseconds()).padStart(3, '0');
-      finalID = finalID + ms;
-      
-      if (existingIds.includes(finalID)) {
-        setTimeout(() => {
-          generateCustomID();
-        }, 1000);
-        return;
-      }
-    }
-    
-    const updatedIds = [finalID, ...existingIds.slice(0, 99)];
-    localStorage.setItem("generatedIds", JSON.stringify(updatedIds));
-    
-    setWorkOrderId(finalID);
-    
-    console.log("Generated unique ID:", finalID);
-  };
+ 
+ // Updated generateCustomID function without duplicate checking
+const generateCustomID = () => {
+  const now = new Date();
+  
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  const hours = String(now.getHours()).padStart(2, '0');
+  const minutes = String(now.getMinutes()).padStart(2, '0');
+  const seconds = String(now.getSeconds()).padStart(2, '0');
+  
+  const selectedStateObj = states.find(state => state.value === selectedState);
+  const tin = selectedStateObj && selectedStateObj.tin ? selectedStateObj.tin : "00";
+  
+  if (!selectedStateObj || !selectedStateObj.tin || selectedStateObj.tin === "") {
+    console.warn("State not properly loaded or TIN missing. Skipping ID generation.");
+    return;
+  }
+  
+  const wo = "WO";
+  const userId = localStorage.getItem("Id") || "01";
+  
+  const finalID = `${tin}${wo}${year}${month}${day}${hours}${minutes}${seconds}${userId}`;
+  
+  setWorkOrderId(finalID);
+  
+  console.log("Generated ID:", finalID);
+};
 
   const getNextRevisionNumber = async (workorderId) => {
     try {
