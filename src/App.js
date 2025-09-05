@@ -284,9 +284,9 @@ function ScrollToTop() {
 
   useEffect(() => {
     // Disable browser scroll restoration
-    if ('scrollRestoration' in history) {
-      history.scrollRestoration = 'manual';
-    }
+    if ('scrollRestoration' in window.history) {
+  window.history.scrollRestoration = 'manual';
+}
     
     // Reset scroll position to top
     window.scrollTo(0, 0);
