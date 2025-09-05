@@ -1908,10 +1908,9 @@ const viewItemDetails = async (item) => {
                   // Always update cache with fresh data for other parts of code
                   storeConsumptionMaterialsInCache(item.itemNo, apiDetailedItemId, validMaterials);
                   console.log("✓ Updated cache with fresh consumption materials:", validMaterials.length);
-                } else if (!cachedConsumptionMaterials || cachedConsumptionMaterials.length === 0) {
-                  // Only clear if we don't have valid cached data
-                  consumptionMaterials = [];
                 }
+                // Note: If API returns empty but we have cached data, keep using cached data
+                // consumptionMaterials already initialized with cached data above
                 break;
                 
               case 'properties':
