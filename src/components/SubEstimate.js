@@ -1789,8 +1789,7 @@ const fetchItemsWithMeasurements = async (subworkId) => {
     console.error(`Error fetching items for subwork ${subworkId}:`, error);
     throw error;
   }
-};
-const viewItemDetails = async (item) => {
+};const viewItemDetails = async (item) => {
   try {
     // Show loading state immediately
     setIsLoading(true);
@@ -1801,8 +1800,8 @@ const viewItemDetails = async (item) => {
     let combinedDetails = { ...item };
     let detailedItemId = null;
     
-    // REMOVED: Cache check for consumption materials - always fetch fresh data
-    // let cachedConsumptionMaterials = getConsumptionMaterialsFromCache(item.itemNo);
+    // Check cache for consumption materials but always fetch fresh data too
+    let cachedConsumptionMaterials = getConsumptionMaterialsFromCache(item.itemNo);
     
     // Parallel API calls for better performance
     const apiCalls = [];
@@ -1847,7 +1846,8 @@ const viewItemDetails = async (item) => {
           detailedItemId: detailedItemId
         };
         
-        // UPDATED: Always fetch consumption materials from API when detailedItemId exists
+        // ALWAYS fetch consumption materials from API when detailedItemId exists
+        // This ensures we get the latest data even if cache exists
         if (detailedItemId) {
           apiCalls.push(
             fetch(`${API_BASE_URL}/api/master/consumptionMaterialAndRoad/getDetailedItemId?detailedItemId=${detailedItemId}`, {
@@ -1880,7 +1880,7 @@ const viewItemDetails = async (item) => {
     
     // Process API results
     let existingProperties = [];
-    let consumptionMaterials = []; // UPDATED: Always start with empty array, no cache fallback
+    let consumptionMaterials = cachedConsumptionMaterials || []; // Start with cached data as fallback
     
     for (const result of results) {
       if (result.status === 'fulfilled') {
@@ -1896,21 +1896,24 @@ const viewItemDetails = async (item) => {
                 break;
                 
               case 'materials':
-                // Always update cache with fresh API data
+                // FIXED: Always prioritize fresh API data over cache
                 const freshMaterials = Array.isArray(data) ? data : [];
                 const validMaterials = freshMaterials.filter(mat => 
                   mat.materialName && mat.fkMaterialId && mat.fkMaterialId > 0
                 );
                 
+                // Always update with fresh data (even if empty)
+                consumptionMaterials = validMaterials;
+                
+                // Update cache with fresh data for future use
                 if (validMaterials.length > 0) {
-                  // Use fresh data for current operation
-                  consumptionMaterials = validMaterials;
-                  // Always update cache with fresh data for other parts of code
                   storeConsumptionMaterialsInCache(item.itemNo, apiDetailedItemId, validMaterials);
                   console.log("✓ Updated cache with fresh consumption materials:", validMaterials.length);
+                } else {
+                  // If API returns empty, clear the cache to reflect current state
+                  clearConsumptionMaterialsFromCache(item.itemNo);
+                  console.log("✓ Cleared cache as API returned no materials");
                 }
-                // Note: If API returns empty but we have cached data, keep using cached data
-                // consumptionMaterials already initialized with cached data above
                 break;
                 
               case 'properties':
@@ -1921,7 +1924,13 @@ const viewItemDetails = async (item) => {
           } else {
             console.warn(`API call failed for ${type}:`, response.status, response.statusText);
             if (type === 'materials') {
-              consumptionMaterials = [];
+              // On API failure, use cached data if available
+              if (cachedConsumptionMaterials && cachedConsumptionMaterials.length > 0) {
+                consumptionMaterials = cachedConsumptionMaterials;
+                console.log("Using cached materials due to API failure");
+              } else {
+                consumptionMaterials = [];
+              }
             } else if (type === 'properties') {
               existingProperties = [];
             }
@@ -1929,13 +1938,26 @@ const viewItemDetails = async (item) => {
         } catch (parseError) {
           console.warn(`Error parsing ${type} response:`, parseError);
           if (type === 'materials') {
-            consumptionMaterials = [];
+            // On parsing error, fallback to cached data if available
+            if (cachedConsumptionMaterials && cachedConsumptionMaterials.length > 0) {
+              consumptionMaterials = cachedConsumptionMaterials;
+              console.log("Using cached materials due to parsing error");
+            } else {
+              consumptionMaterials = [];
+            }
           } else if (type === 'properties') {
             existingProperties = [];
           }
         }
       } else {
         console.warn("API call rejected:", result.reason);
+        // For materials API failure, use cache as fallback
+        if (result.reason && result.reason.toString().includes('materials')) {
+          if (cachedConsumptionMaterials && cachedConsumptionMaterials.length > 0) {
+            consumptionMaterials = cachedConsumptionMaterials;
+            console.log("Using cached materials due to API rejection");
+          }
+        }
       }
     }
     
@@ -2114,6 +2136,17 @@ const viewItemDetails = async (item) => {
     toast.error(`Failed to load item details: ${error.message}`);
   } finally {
     setIsLoading(false);
+  }
+};
+
+// Helper function to clear cache (add this if not already present)
+const clearConsumptionMaterialsFromCache = (itemNo) => {
+  try {
+    const cacheKey = `consumptionMaterials_${itemNo}`;
+    localStorage.removeItem(cacheKey);
+    console.log(`Cache cleared for item: ${itemNo}`);
+  } catch (error) {
+    console.warn("Error clearing cache:", error);
   }
 };
 const preloadConsumptionMaterials = async () => {
