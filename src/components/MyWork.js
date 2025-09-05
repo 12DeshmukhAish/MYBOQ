@@ -698,71 +698,101 @@ useEffect(() => {
     }
   };
 
-  const handleDelete = async (id, event) => {
-    // Prevent row click when clicking delete button
-    event.stopPropagation();
+ const handleDelete = async (id, event) => {
+  // Prevent row click when clicking delete button
+  event.stopPropagation();
 
-    if (!token) {
-      toast.error("Authentication required. Please login again.");
-      return;
-    }
+  if (!token) {
+    toast.error("Authentication required. Please login again.");
+    return;
+  }
 
-    // Show confirmation dialog
-    const confirmed = window.confirm(
-      "Are you sure you want to delete this work order? This action cannot be undone."
-    );
-    if (!confirmed) return;
+  // Show confirmation dialog
+  const confirmed = window.confirm(
+    "Are you sure you want to delete this work order? This action cannot be undone."
+  );
+  if (!confirmed) return;
 
- const loadingToast = toast.loading(
-  <div className="flex items-center">
-    <LuLoaderCircle className="w-4 h-4 text-orange-500 animate-spin mr-2" />
-    Deleting work order...
-  </div>
-);
+  const loadingToast = toast.loading(
+    <div className="flex items-center">
+      <LuLoaderCircle className="w-4 h-4 text-orange-500 animate-spin mr-2" />
+      Deleting work order...
+    </div>
+  );
 
+  try {
+    // First, fetch the complete workorder object
+    const getResponse = await fetch(`${API_BASE_URL}/api/workorders/${id}`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+    });
 
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/workorders/${id}`, {
-        method: "PUT",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ deletedFlag: 1 }),
-      });
-
-      if (!response.ok) {
-        if (response.status === 401) {
-          toast.dismiss(loadingToast);
-          toast.error("Session expired. Please login again.");
-          localStorage.clear();
-          navigate("/signin");
-          return;
-        }
-        if (response.status === 404) {
-          toast.dismiss(loadingToast);
-          toast.error("Work order not found.");
-          return;
-        }
-        if (response.status === 403) {
-          toast.dismiss(loadingToast);
-          toast.error("You do not have permission to delete this work order.");
-          return;
-        }
-        throw new Error(`Server error: ${response.status}`);
+    if (!getResponse.ok) {
+      if (getResponse.status === 401) {
+        toast.dismiss(loadingToast);
+        toast.error("Session expired. Please login again.");
+        localStorage.clear();
+        navigate("/signin");
+        return;
       }
-
-      toast.dismiss(loadingToast);
-      toast.success("Work order deleted successfully!");
-
-      // Refresh records after successful deletion
-      await fetchData();
-    } catch (err) {
-      toast.dismiss(loadingToast);
-      console.error("Delete error:", err);
-      toast.error("Failed to delete work order. Please try again.");
+      if (getResponse.status === 404) {
+        toast.dismiss(loadingToast);
+        toast.error("Work order not found.");
+        return;
+      }
+      throw new Error(`Failed to fetch workorder: ${getResponse.status}`);
     }
-  };
+
+    const workorderData = await getResponse.json();
+
+    // Update the workorder with deletedFlag: 1
+    const updateResponse = await fetch(`${API_BASE_URL}/api/workorders/${id}`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        ...workorderData,
+        deletedFlag: 1
+      }),
+    });
+
+    if (!updateResponse.ok) {
+      if (updateResponse.status === 401) {
+        toast.dismiss(loadingToast);
+        toast.error("Session expired. Please login again.");
+        localStorage.clear();
+        navigate("/signin");
+        return;
+      }
+      if (updateResponse.status === 404) {
+        toast.dismiss(loadingToast);
+        toast.error("Work order not found.");
+        return;
+      }
+      if (updateResponse.status === 403) {
+        toast.dismiss(loadingToast);
+        toast.error("You do not have permission to delete this work order.");
+        return;
+      }
+      throw new Error(`Server error: ${updateResponse.status}`);
+    }
+
+    toast.dismiss(loadingToast);
+    toast.success("Work order deleted successfully!");
+
+    // Refresh records after successful deletion
+    await fetchData();
+  } catch (err) {
+    toast.dismiss(loadingToast);
+    console.error("Delete error:", err);
+    toast.error("Failed to delete work order. Please try again.");
+  }
+};
   // Add this function before your component's return statement
 const checkForCompletedRevisions = async (recordId) => {
   if (workOrdersWithPDF[recordId] !== undefined) {
@@ -1934,7 +1964,90 @@ const checkForCompletedRevisions = async (recordId) => {
       toast.error("Failed to delete revision. Please try again.");
     }
   };
+const handleDeleteWorkorder = async (workorderId, event) => {
+  // Prevent row click when clicking delete button
+  event.stopPropagation();
 
+  if (!token) {
+    toast.error("Authentication required. Please login again.");
+    return;
+  }
+
+  // Show confirmation dialog
+  const confirmed = window.confirm(
+    "Are you sure you want to delete this workorder? This action cannot be undone."
+  );
+  if (!confirmed) return;
+
+  const loadingToast = toast.loading(
+    <div className="flex items-center">
+      {/* <LuLoaderCircle className="w-4 h-4 text-orange-500 animate-spin mr-2" /> */}
+      Deleting workorder...
+    </div>
+  );
+
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/api/workorders/${workorderId}`,
+      {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ deletedFlag: 1 }),
+      }
+    );
+
+    if (!response.ok) {
+      if (response.status === 401) {
+        toast.dismiss(loadingToast);
+        toast.error("Session expired. Please login again.");
+        localStorage.clear();
+        navigate("/signin");
+        return;
+      }
+      if (response.status === 404) {
+        toast.dismiss(loadingToast);
+        toast.error("Workorder not found.");
+        return;
+      }
+      if (response.status === 403) {
+        toast.dismiss(loadingToast);
+        toast.error("You do not have permission to delete this workorder.");
+        return;
+      }
+      throw new Error(`Server error: ${response.status}`);
+    }
+
+    toast.dismiss(loadingToast);
+    toast.success("Workorder deleted successfully!");
+
+    // Refresh workorders list
+    const updatedResponse = await fetch(
+      `${API_BASE_URL}/api/workorders`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    );
+
+    if (updatedResponse.ok) {
+      const updatedData = await updatedResponse.json();
+      const filtered = (updatedData || []).filter(
+        (workorder) => workorder.deletedFlag !== 1
+      );
+      setWorkorders(filtered); // Assuming you have a setWorkorders state setter
+    } else {
+      toast.warning(
+        "Workorder deleted but failed to refresh list. Please refresh the page."
+      );
+    }
+  } catch (err) {
+    toast.dismiss(loadingToast);
+    console.error("Delete workorder error:", err);
+    toast.error("Failed to delete workorder. Please try again.");
+  }
+};
   const fetchRevisions = async (workorderId) => {
     if (!token) {
       toast.error("Authentication required");
