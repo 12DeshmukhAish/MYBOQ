@@ -698,7 +698,7 @@ useEffect(() => {
     }
   };
 
- const handleDelete = async (id, event) => {
+const handleDelete = async (id, event) => {
   // Prevent row click when clicking delete button
   event.stopPropagation();
 
