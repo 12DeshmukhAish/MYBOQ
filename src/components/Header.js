@@ -475,6 +475,7 @@ const notificationPromises = sorted.slice(0, 5).map(async (record) => {
   
   return {
     id: record.id,
+    workOrderID: record.workOrderID, // Add this line - the actual workorder display ID
     title: record.workOrderTitle || `Estimate ${record.workOrderID}`,
     status: status,
     estimateId: estimateId, // This is the workorderId
@@ -483,6 +484,7 @@ const notificationPromises = sorted.slice(0, 5).map(async (record) => {
     message: getNotificationMessage(status, record.workOrderTitle || `Estimate ${record.workOrderID}`, estimateId)
   };
 });
+
 
       const notificationData = await Promise.all(notificationPromises);
       
@@ -545,12 +547,12 @@ const getNotificationMessage = (status, title, estimateId) => {
     }
   };
 
-  // Handle notification click
-  const handleNotificationClick = (notification) => {
-    // Navigate to work order detail or estimation page
-    navigate(`/workorder/${notification.id}`);
-    setShowNotifications(false);
-  };
+ 
+const handleNotificationClick = (notification) => {
+  // Navigate to MyWork page with workorder ID as query parameter
+  navigate(`/mywork?search=${notification.workOrderID || notification.id}`);
+  setShowNotifications(false);
+};
 
   // Toggle notifications dropdown
   const toggleNotifications = () => {

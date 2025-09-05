@@ -8,10 +8,10 @@ import {
   Copy,
   Edit,
 } from "lucide-react";
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import DuplicateModal from "./DuplicateModal";
 import { MdDelete, MdAdd } from "react-icons/md";
-import { useNavigate } from "react-router-dom";
+
 import { LuLoaderCircle } from "react-icons/lu"; 
 import {
   FaFlagCheckered,
@@ -137,6 +137,19 @@ useEffect(() => {
     window.history.replaceState({}, '', '/mywork');
   }
 }, []);
+useEffect(() => {
+  const urlParams = new URLSearchParams(location.search);
+  const searchParam = urlParams.get('search');
+  
+  if (searchParam) {
+    // Set the search term to filter the table
+    setSearchTerm(searchParam);
+    
+    // Optional: Clear the URL parameter after setting search
+    const newUrl = window.location.pathname;
+    window.history.replaceState({}, document.title, newUrl);
+  }
+}, [location.search]);
   useEffect(() => {
     const { token, uid } = getUserData();
 
@@ -4253,56 +4266,59 @@ const loadingToast = toast.loading(
     }
   };
 
-  const getFilteredRecords = () => {
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-    end.setHours(23, 59, 59, 999);
+const getFilteredRecords = () => {
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  end.setHours(23, 59, 59, 999);
 
-    return records.filter((rec) => {
-      const recDate = new Date(rec.createdDate);
+  return records.filter((rec) => {
+    const recDate = new Date(rec.createdDate);
 
-      // Date filter
-      const dateMatch = recDate >= start && recDate <= end;
+    // Date filter
+    const dateMatch = recDate >= start && recDate <= end;
 
-      // If no search term, only apply date filter
-      if (!searchTerm) {
-        return dateMatch;
-      }
+    // If no search term, only apply date filter
+    if (!searchTerm) {
+      return dateMatch;
+    }
 
-      // Convert search term to lowercase for case-insensitive search
-      const searchLower = searchTerm.toLowerCase();
+    // Convert search term to lowercase for case-insensitive search
+    const searchLower = searchTerm.toLowerCase();
 
-      // Calculate Sr No. (assuming it's based on index like in your table)
-      const srNo = records.length - records.indexOf(rec);
+    // Calculate Sr No. (assuming it's based on index like in your table)
+    const srNo = records.length - records.indexOf(rec);
 
-      // Search across all fields
-      const searchMatch =
-        // Sr No.
-        srNo.toString().includes(searchLower) ||
-        // Estimate ID / Work Order ID
-        (rec.workOrderID &&
-          rec.workOrderID.toLowerCase().includes(searchLower)) ||
-        // Name of Work
-        (rec.nameOfWork &&
-          rec.nameOfWork.toLowerCase().includes(searchLower)) ||
-        // SSR
-        (rec.ssr && rec.ssr.toLowerCase().includes(searchLower)) ||
-        // Specified Area
-        (rec.area && rec.area.toLowerCase().includes(searchLower)) ||
-        // Department
-        (rec.department &&
-          rec.department.toLowerCase().includes(searchLower)) ||
-        // Status
-        (rec.status && rec.status.toLowerCase().includes(searchLower)) ||
-        // Created Date (search in formatted date)
-        new Date(rec.createdDate)
-          .toLocaleDateString()
-          .toLowerCase()
-          .includes(searchLower);
+    // Search across all fields including workorder ID
+    const searchMatch =
+      // Sr No.
+      srNo.toString().includes(searchLower) ||
+      // Work Order ID (Primary search for notification clicks)
+      (rec.id && rec.id.toString().includes(searchLower)) ||
+      // Estimate ID / Work Order ID
+      (rec.workOrderID &&
+        rec.workOrderID.toLowerCase().includes(searchLower)) ||
+      // Name of Work
+      (rec.nameOfWork &&
+        rec.nameOfWork.toLowerCase().includes(searchLower)) ||
+      // SSR
+      (rec.ssr && rec.ssr.toLowerCase().includes(searchLower)) ||
+      // Specified Area
+      (rec.area && rec.area.toLowerCase().includes(searchLower)) ||
+      // Department
+      (rec.department &&
+        rec.department.toLowerCase().includes(searchLower)) ||
+      // Status
+      (rec.status && rec.status.toLowerCase().includes(searchLower)) ||
+      // Created Date (search in formatted date)
+      new Date(rec.createdDate)
+        .toLocaleDateString()
+        .toLowerCase()
+        .includes(searchLower);
 
-      return dateMatch && searchMatch;
-    });
-  };
+    return dateMatch && searchMatch;
+  });
+};
+
 
   const paginatedRecords = () => {
     const filtered = getFilteredRecords();
