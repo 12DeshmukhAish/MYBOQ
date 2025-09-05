@@ -663,7 +663,7 @@ const calculateMaterialSummary = async (itemsWithQuantities, materials) => {
           royaltyFlag = 'NO';
           royaltyValue = '-';
           royaltyQuantity = '-';
-          remarks = 'No material ID available';
+          remarks = '-';
         }
 
         const result = {
