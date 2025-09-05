@@ -2487,7 +2487,7 @@ const handleContinue = async () => {
         "SSR & Non-SSR Item Support",
         "Auto Rate Analysis",
         "Duplicate Revision & Estimates",
-        "Export to PDF"
+        // "Export to PDF"
       ].map((text, index) => (
         <motion.div 
           key={index}
