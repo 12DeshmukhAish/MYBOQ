@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Menu, X, LogOut } from 'lucide-react';
 import { VscBellDot } from "react-icons/vsc";
@@ -7,6 +7,7 @@ import { FaBell, FaWallet, FaSpinner, FaCrown } from "react-icons/fa";
 import { toast } from 'react-toastify';
 import { API_BASE_URL } from '../config';
 import AboutUsModal from './AboutUs';
+
 // Custom Logout Confirmation Dialog Component
 const LogoutDialog = ({ isOpen, onClose, onConfirm }) => {
   if (!isOpen) return null;
@@ -57,7 +58,80 @@ const LogoutDialog = ({ isOpen, onClose, onConfirm }) => {
     </div>
   );
 };
+const useAutoLogout = (onLogout, timeoutMinutes = 30) => {
+  const timeoutDuration = timeoutMinutes * 60 * 1000; // Convert to milliseconds
+  const warningTime = 5 * 60 * 1000; // Show warning 5 minutes before logout
 
+  const resetTimer = useCallback(() => {
+    // Clear existing timers
+    if (window.inactivityTimer) {
+      clearTimeout(window.inactivityTimer);
+    }
+    if (window.warningTimer) {
+      clearTimeout(window.warningTimer);
+    }
+
+    // Set warning timer (25 minutes)
+    window.warningTimer = setTimeout(() => {
+      toast.warning('You will be logged out in 5 minutes due to inactivity!', {
+        position: "top-center",
+        autoClose: 10000,
+        theme: "colored"
+      });
+    }, timeoutDuration - warningTime);
+
+    // Set logout timer (30 minutes)
+    window.inactivityTimer = setTimeout(() => {
+      toast.error('Logging out due to inactivity...', {
+        position: "top-center",
+        autoClose: 3000,
+        theme: "colored"
+      });
+      onLogout();
+    }, timeoutDuration);
+  }, [onLogout, timeoutDuration, warningTime]);
+
+  useEffect(() => {
+    // Events that indicate user activity
+    const events = [
+      'mousedown',
+      'mousemove', 
+      'keypress',
+      'scroll',
+      'touchstart',
+      'click'
+    ];
+
+    // Activity handler
+    const handleActivity = () => {
+      resetTimer();
+    };
+
+    // Add event listeners
+    events.forEach(event => {
+      document.addEventListener(event, handleActivity, true);
+    });
+
+    // Initialize timer
+    resetTimer();
+
+    // Cleanup function
+    return () => {
+      // Remove event listeners
+      events.forEach(event => {
+        document.removeEventListener(event, handleActivity, true);
+      });
+      
+      // Clear timers
+      if (window.inactivityTimer) {
+        clearTimeout(window.inactivityTimer);
+      }
+      if (window.warningTimer) {
+        clearTimeout(window.warningTimer);
+      }
+    };
+  }, [resetTimer]);
+};
 const Header = () => {
   const [showDropdown, setShowDropdown] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -248,69 +322,76 @@ const handleAboutModalClose = () => {
   };
 
   // Handle Sign Out function with comprehensive cleanup (same as sidebar)
-  const handleSignOut = async () => {
-    try {
-      // Close the dialogs first
-      setShowLogoutDialog(false);
-      setShowDropdown(false);
-      
-      // Show loading state
-      const toastId = toast.loading('Signing out...', {
-        position: "top-right"
-      });
+ const handleSignOut = async (isAutoLogout = false) => {
+  try {
+    // Close the dialogs first
+    setShowLogoutDialog(false);
+    setShowDropdown(false);
+    
+    // Show loading state
+    const toastId = toast.loading(
+      isAutoLogout ? 'Auto-logout in progress...' : 'Signing out...', 
+      { position: "top-right" }
+    );
 
-      // Clear all user data
-      const cleared = clearAllUserData();
-      
-      if (!cleared) {
-        throw new Error('Failed to clear user data');
-      }
-
-      // Add a small delay to ensure all cleanup is complete
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
-      // Update toast to success
-      toast.update(toastId, {
-        render: 'Signed out successfully!',
-        type: 'success',
-        isLoading: false,
-        autoClose: 2000,
-        theme: "colored"
-      });
-      
-      // Force page reload to ensure clean state
-      setTimeout(() => {
-        // Clear any remaining data and navigate
-        window.location.href = '/signin';
-      }, 1000);
-      
-    } catch (error) {
-      // Handle any errors during sign out
-      console.error('Sign out error:', error);
-      toast.error('Error during sign out. Clearing data and redirecting...', {
-        position: "top-right",
-        autoClose: 2000,
-        theme: "colored"
-      });
-      
-      // Force clear and redirect even if there's an error
-      try {
-        localStorage.clear();
-        sessionStorage.clear();
-      } catch (clearError) {
-        console.error('Error clearing storage:', clearError);
-      }
-      
-      setTimeout(() => {
-        window.location.href = '/signin';
-      }, 1500);
+    // Clear all user data
+    const cleared = clearAllUserData();
+    
+    if (!cleared) {
+      throw new Error('Failed to clear user data');
     }
-  };
 
+    // Add a small delay to ensure all cleanup is complete
+    await new Promise(resolve => setTimeout(resolve, 500));
+    
+    // Update toast to success
+    toast.update(toastId, {
+      render: isAutoLogout ? 'Logged out due to inactivity!' : 'Signed out successfully!',
+      type: isAutoLogout ? 'warning' : 'success',
+      isLoading: false,
+      autoClose: 2000,
+      theme: "colored"
+    });
+    
+    // Force page reload to ensure clean state
+    setTimeout(() => {
+      // Clear any remaining data and navigate
+      window.location.href = '/signin';
+    }, 1000);
+    
+  } catch (error) {
+    // Handle any errors during sign out
+    console.error('Sign out error:', error);
+    toast.error('Error during sign out. Clearing data and redirecting...', {
+      position: "top-right",
+      autoClose: 2000,
+      theme: "colored"
+    });
+    
+    // Force clear and redirect even if there's an error
+    try {
+      localStorage.clear();
+      sessionStorage.clear();
+    } catch (clearError) {
+      console.error('Error clearing storage:', clearError);
+    }
+    
+    setTimeout(() => {
+      window.location.href = '/signin';
+    }, 1500);
+  }
+};
+ const handleAutoLogout = useCallback(() => {
+    handleSignOut(true); // Pass true to indicate auto-logout
+  }, []);
+  useAutoLogout(handleAutoLogout, 30);
   // Handle logout click - show dialog instead of direct logout
-  const handleLogoutClick = () => {
+    const handleLogoutClick = () => {
     setShowLogoutDialog(true);
     setShowDropdown(false); // Close dropdown when opening logout dialog
+  };
+const handleManualLogout = () => {
+    handleSignOut(false); // Pass false to indicate manual logout
   };
 
   // Handle dialog close
@@ -1015,7 +1096,7 @@ const handleNotificationClick = (notification) => {
       <LogoutDialog
         isOpen={showLogoutDialog}
         onClose={handleDialogClose}
-        onConfirm={handleSignOut}
+         onConfirm={handleManualLogout} 
       />
       <AboutUsModal
         isOpen={showAboutModal}
