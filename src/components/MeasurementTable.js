@@ -491,37 +491,56 @@ const displayMeasurementValue = (value) => {
   };
 
   // Real-time quantity calculation
-  const calculateQuantity = (data) => {
-  const number = parseFloat(data.number) || 0;
-  const multiplyNumber = parseFloat(data.multiplyNumber) || 1;
-  const length = parseFloat(data.length) || 0;
-  const width = parseFloat(data.width) || 0;
-  const height = parseFloat(data.height) || 0;
+ const calculateQuantity = (data) => {
+  // Parse values with proper decimal handling - allow zero but not empty/null/undefined
+  const number = data.number !== '' && data.number !== null && data.number !== undefined ? parseFloat(data.number) : 0;
+  const multiplyNumber = data.multiplyNumber !== '' && data.multiplyNumber !== null && data.multiplyNumber !== undefined ? parseFloat(data.multiplyNumber) : 1;
+  const length = data.length !== '' && data.length !== null && data.length !== undefined ? parseFloat(data.length) : 0;
+  const width = data.width !== '' && data.width !== null && data.width !== undefined ? parseFloat(data.width) : 0;
+  const height = data.height !== '' && data.height !== null && data.height !== undefined ? parseFloat(data.height) : 0;
   
   const unitType = getUnitType(data.unit || unitLabel);
+  let result = 0;
   
   switch (unitType) {
     case 'NOS':
-      return number > 0 ? (number * multiplyNumber).toFixed(2) : '';
-    case 'RMT':
-      // For RMT: Need number and at least one of length, width, or height
+      // For NOS: only number and multiply needed
       if (number > 0) {
-        const runningMeasurement = length > 0 ? length : (width > 0 ? width : height);
-        return runningMeasurement > 0 ? (number * multiplyNumber * runningMeasurement).toFixed(2) : '';
+        result = number * multiplyNumber;
       }
-      return '';
+      break;
+      
+    case 'RMT':
+      // For RMT: Need number and at least one dimension
+      if (number > 0) {
+        const runningMeasurement = length > 0 ? length : (width > 0 ? width : (height > 0 ? height : 0));
+        if (runningMeasurement > 0) {
+          result = number * multiplyNumber * runningMeasurement;
+        }
+      }
+      break;
+      
     case 'SQM':
-      // For SQM: Need number, length, and at least one of width OR height
+      // For SQM: Need number, length, and one more dimension
       if (number > 0 && length > 0) {
-        const breadthOrHeight = width > 0 ? width : height; // Use width if available, otherwise height
-        return breadthOrHeight > 0 ? (number * multiplyNumber * length * breadthOrHeight).toFixed(2) : '';
+        const breadthOrHeight = width > 0 ? width : (height > 0 ? height : 0);
+        if (breadthOrHeight > 0) {
+          result = number * multiplyNumber * length * breadthOrHeight;
+        }
       }
-      return '';
+      break;
+      
     case 'CUM':
     default:
-      return (number > 0 && length > 0 && width > 0 && height > 0) ? 
-        (number * multiplyNumber * length * width * height).toFixed(2) : '';
+      // For CUM: Need all dimensions to be greater than 0
+      if (number > 0 && length > 0 && width > 0 && height > 0) {
+        result = number * multiplyNumber * length * width * height;
+      }
+      break;
   }
+  
+  // Return formatted result with proper decimal precision
+  return result > 0 ? Number(result.toFixed(6)).toString() : '';
 };
 
 
@@ -938,23 +957,43 @@ const handleInlineEditChange = (field, value) => {
       const height = parseFloat(updated.height) || 0;
       
       const currentUnitType = getUnitType(updated.unit || unitLabel);
-      
       let quantity = 0;
-      if (currentUnitType === 'NOS') {
-        quantity = number * multiply;
-      } else if (currentUnitType === 'RMT') {
-        // For RMT: use length if available, otherwise width, otherwise height
-        const runningMeasurement = length > 0 ? length : (width > 0 ? width : height);
-        quantity = number * multiply * runningMeasurement;
-      } else if (currentUnitType === 'SQM') {
-        // For SQM: use width if available, otherwise use height
-        const breadthOrHeight = width > 0 ? width : height;
-        quantity = number * multiply * length * breadthOrHeight;
-      } else if (currentUnitType === 'CUM') {
-        quantity = number * multiply * length * width * height;
+      
+      switch (currentUnitType) {
+        case 'NOS':
+          if (number > 0) {
+            quantity = number * multiply;
+          }
+          break;
+          
+        case 'RMT':
+          if (number > 0) {
+            const runningMeasurement = length > 0 ? length : (width > 0 ? width : (height > 0 ? height : 0));
+            if (runningMeasurement > 0) {
+              quantity = number * multiply * runningMeasurement;
+            }
+          }
+          break;
+          
+        case 'SQM':
+          if (number > 0 && length > 0) {
+            const breadthOrHeight = width > 0 ? width : (height > 0 ? height : 0);
+            if (breadthOrHeight > 0) {
+              quantity = number * multiply * length * breadthOrHeight;
+            }
+          }
+          break;
+          
+        case 'CUM':
+        default:
+          if (number > 0 && length > 0 && width > 0 && height > 0) {
+            quantity = number * multiply * length * width * height;
+          }
+          break;
       }
       
-      updated.quantity = quantity.toFixed(2);
+      // Format with proper precision
+      updated.quantity = quantity > 0 ? parseFloat(quantity.toFixed(6)).toString() : '';
     }
     
     return updated;

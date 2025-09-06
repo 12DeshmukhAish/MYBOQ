@@ -2110,99 +2110,263 @@ const handleContinue = async () => {
   }
   setModalContent(null);
 };
-
-
- const verifyOTP = async () => {
-    const otpString = otp.join('');
+const handleAutoLogin = async (credentials) => {
+  try {
+    console.log('Attempting auto-login with:', credentials);
     
-    if (otpString.length !== 6) {
-      toast.error('Please enter all 6 digits of the OTP', {
-        position: "top-right",
-        autoClose: 3000,
-        style: { background: "#EF4444", color: "#fff" }
+    const loginResponse = await apiClient.post(`/api/auth/signin`, credentials);
+    
+    if (loginResponse.status === 200) {
+      const userData = loginResponse.data;
+      console.log('Auto-login successful:', userData);
+      
+      // Store authentication data with comprehensive fallbacks
+      localStorage.setItem('user', JSON.stringify(userData));
+      
+      const token = userData.jwt || userData.token || userData.accessToken;
+      if (token) {
+        localStorage.setItem('authToken', token);
+        localStorage.setItem('jwt', token);
+      }
+      
+      // Store all relevant user data
+      const userDataMapping = {
+        'Id': userData.id,
+        'id': userData.id,
+        'fullName': userData.fullName || formData.userName,
+        'mobile': userData.mobile || formData.mobile,
+        'email': userData.email || formData.email,
+        'userRole': userData.role
+      };
+      
+      Object.entries(userDataMapping).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) {
+          if (typeof value === 'object') {
+            localStorage.setItem(key, JSON.stringify(value));
+          } else {
+            localStorage.setItem(key, value.toString());
+          }
+        }
       });
-      return;
+      
+      return { success: true, userData };
     }
-
-    setLoading(true);
     
+    return { success: false, error: 'Invalid response status' };
+    
+  } catch (error) {
+    console.error('Auto-login error:', error);
+    return { success: false, error: error.message || 'Auto-login failed' };
+  }
+};
+const verifyOTP = async () => {
+  const otpString = otp.join('');
+  
+  if (otpString.length !== 6) {
+    toast.error('Please enter all 6 digits of the OTP', {
+      position: "top-right",
+      autoClose: 3000,
+      style: { background: "#EF4444", color: "#fff" }
+    });
+    return;
+  }
+
+  setLoading(true);
+  
+  try {
+    // Use the unified phoneOrEmail parameter for both email and mobile
+    const phoneOrEmail = contactMethod === 'email' ? formData.email : formData.mobile;
+    
+    // Use POST request with query parameters as per API documentation
+    const response = await apiClient.post(`/api/otp/verify?phoneOrEmail=${encodeURIComponent(phoneOrEmail)}&otp=${otpString}`, {});
+
+    console.log('OTP verification response:', response.data);
+
+    // Success response
+    toast.success('OTP verified successfully!', {
+      position: "top-right",
+      autoClose: 3000,
+      style: { background: "#10B981", color: "#fff" }
+    });
+    
+    // CORRECTED: Auto-login after successful verification
     try {
-      // Use the unified phoneOrEmail parameter for both email and mobile
-      const phoneOrEmail = contactMethod === 'email' ? formData.email : formData.mobile;
-      
-      // Use POST request with query parameters as per API documentation
-      const response = await apiClient.post(`/api/otp/verify?phoneOrEmail=${encodeURIComponent(phoneOrEmail)}&otp=${otpString}`, {});
+      // Call login API with stored credentials
+      const loginPayload = {
+        userName: contactMethod === 'email' ? formData.email : formData.mobile,
+        password: formData.password
+      };
 
-      console.log('OTP verification response:', response.data);
+      console.log('Attempting auto-login with payload:', loginPayload);
 
-      // Success response
-      toast.success('OTP verified successfully!', {
-        position: "top-right",
-        autoClose: 3000,
-        style: { background: "#10B981", color: "#fff" }
-      });
+      const loginResponse = await apiClient.post(`/api/auth/signin`, loginPayload);
       
-      // Redirect to login after successful verification
-      setTimeout(() => {
-        navigate('/signin');
-      }, 2000);
-
-    } catch (err) {
-      console.error('OTP verification error:', err);
-      
-      let errorMessage = 'Invalid OTP. Please try again.';
-      
-      // Handle specific error responses
-      if (err.response) {
-        const { status, data } = err.response;
+      if (loginResponse.status === 200) {
+        const userData = loginResponse.data;
+        console.log('Auto-login successful:', userData);
         
+        // Store user data in localStorage
+        localStorage.setItem('user', JSON.stringify(userData));
+        
+        // Store authentication token with multiple fallback keys
+        const token = userData.jwt || userData.token || userData.accessToken;
+        if (token) {
+          localStorage.setItem('authToken', token);
+          localStorage.setItem('jwt', token);
+        }
+        
+        // Store user details with fallbacks
+        if (userData.id) {
+          localStorage.setItem('Id', userData.id.toString());
+          localStorage.setItem('id', userData.id.toString());
+        }
+        
+        if (userData.fullName || formData.userName) {
+          localStorage.setItem('fullName', userData.fullName || formData.userName);
+        }
+        
+        if (userData.mobile || formData.mobile) {
+          localStorage.setItem('mobile', userData.mobile || formData.mobile);
+        }
+
+        // Store email if available
+        if (userData.email || formData.email) {
+          localStorage.setItem('email', userData.email || formData.email);
+        }
+
+        // Store any additional user properties that might be useful
+        if (userData.role) {
+          localStorage.setItem('userRole', JSON.stringify(userData.role));
+        }
+        
+        toast.success('Welcome to myBOQ! Redirecting to your dashboard...', {
+          position: "top-right",
+          autoClose: 2000,
+          style: { background: "#10B981", color: "#fff" }
+        });
+        
+        // CORRECTED: Proper redirect timing and error handling
+        setTimeout(() => {
+          try {
+            navigate('/mywork');
+          } catch (navigationError) {
+            console.error('Navigation error:', navigationError);
+            // Fallback: use window.location if navigate fails
+            window.location.href = '/mywork';
+          }
+        }, 2000);
+        
+      } else {
+        throw new Error('Login response was not successful');
+      }
+      
+    } catch (loginError) {
+      console.error('Auto-login failed:', loginError);
+      
+      // Handle different auto-login error scenarios
+      let fallbackMessage = 'Registration successful! Please login with your credentials.';
+      
+      if (loginError.response) {
+        const { status } = loginError.response;
         switch (status) {
-          case 400:
-            errorMessage = 'Invalid OTP format or expired OTP.';
+          case 401:
+            fallbackMessage = 'Registration successful! Please login with your credentials.';
             break;
           case 404:
-            errorMessage = 'OTP not found. Please request a new OTP.';
+            fallbackMessage = 'Account created but login service unavailable. Please try logging in manually.';
             break;
-          case 429:
-            errorMessage = 'Too many attempts. Please try again later.';
-            break;
-          case 401:
-            errorMessage = 'OTP has expired. Please request a new one.';
-            break;
-          case 422:
-            errorMessage = 'Invalid OTP. Please check and try again.';
+          case 500:
+            fallbackMessage = 'Account created successfully! Login service temporarily unavailable.';
             break;
           default:
-            if (typeof data === 'string') {
-              errorMessage = data;
-            } else if (data?.message) {
-              errorMessage = data.message;
-            }
+            fallbackMessage = 'Registration successful! Please login with your credentials.';
         }
-      } else if (err.request) {
-        errorMessage = 'Network error. Please check your connection and try again.';
-      } else {
-        errorMessage = 'An unexpected error occurred. Please try again.';
+      } else if (loginError.request) {
+        fallbackMessage = 'Registration successful! Network issue prevented auto-login. Please login manually.';
       }
       
-      toast.error(errorMessage, {
+      toast.info(fallbackMessage, {
         position: "top-right",
         autoClose: 4000,
-        style: { background: "#EF4444", color: "#fff" }
+        style: { background: "#3B82F6", color: "#fff" }
       });
       
-      // Clear OTP input on error to allow re-entry
-      setOtp(['', '', '', '', '', '']);
-      
-      // Focus on first OTP input for convenience
-      const firstOtpInput = document.getElementById('otp-0');
-      if (firstOtpInput) {
-        setTimeout(() => firstOtpInput.focus(), 100);
-      }
-    } finally {
-      setLoading(false);
+      // Redirect to login page with prefilled data
+      setTimeout(() => {
+        try {
+          navigate('/signin', {
+            state: {
+              prefillData: {
+                userName: contactMethod === 'email' ? formData.email : formData.mobile,
+                contactMethod: contactMethod
+              },
+              message: 'Registration successful! Please login with your credentials.'
+            }
+          });
+        } catch (navigationError) {
+          console.error('Navigation to signin failed:', navigationError);
+          // Fallback: use window.location if navigate fails
+          window.location.href = '/signin';
+        }
+      }, 2000);
     }
-  };
+
+  } catch (err) {
+    console.error('OTP verification error:', err);
+    
+    let errorMessage = 'Invalid OTP. Please try again.';
+    
+    // Handle specific error responses
+    if (err.response) {
+      const { status, data } = err.response;
+      
+      switch (status) {
+        case 400:
+          errorMessage = 'Invalid OTP format or expired OTP.';
+          break;
+        case 404:
+          errorMessage = 'OTP not found. Please request a new OTP.';
+          break;
+        case 429:
+          errorMessage = 'Too many attempts. Please try again later.';
+          break;
+        case 401:
+          errorMessage = 'OTP has expired. Please request a new one.';
+          break;
+        case 422:
+          errorMessage = 'Invalid OTP. Please check and try again.';
+          break;
+        default:
+          if (typeof data === 'string') {
+            errorMessage = data;
+          } else if (data?.message) {
+            errorMessage = data.message;
+          }
+      }
+    } else if (err.request) {
+      errorMessage = 'Network error. Please check your connection and try again.';
+    } else {
+      errorMessage = 'An unexpected error occurred. Please try again.';
+    }
+    
+    toast.error(errorMessage, {
+      position: "top-right",
+      autoClose: 4000,
+      style: { background: "#EF4444", color: "#fff" }
+    });
+    
+    // Clear OTP input on error to allow re-entry
+    setOtp(['', '', '', '', '', '']);
+    
+    // Focus on first OTP input for convenience
+    const firstOtpInput = document.getElementById('otp-0');
+    if (firstOtpInput) {
+      setTimeout(() => firstOtpInput.focus(), 100);
+    }
+  } finally {
+    setLoading(false);
+  }
+};
 
   const handleOtpChange = (index, value) => {
     // Only allow numbers

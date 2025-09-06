@@ -4756,6 +4756,20 @@ const confirmDeleteItem = async (itemId) => {
   const updateWorkOrderStatus = () => {
  
   };
+  const highlightSearchTerm = (text, searchTerm) => {
+  if (!searchTerm || !text) return text;
+  
+  const regex = new RegExp(`(${searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+  const parts = String(text).split(regex);
+  
+  return parts.map((part, index) => 
+    regex.test(part) ? (
+      <span key={index} className="bg-yellow-200 text-gray-900 font-medium">
+        {part}
+      </span>
+    ) : part
+  );
+};
 
 // Update the ItemDropdown component to use the correct field for display
 const SearchableDropdown = ({ 
@@ -5025,56 +5039,57 @@ const SearchableDropdown = ({
           </div>
           
           {/* Options list */}
-          <div className="overflow-y-auto" style={{ maxHeight: `${maxHeight - 80}px` }}>
-            {isLoading ? (
-              <div className="p-4 text-center">
-                <FontAwesomeIcon icon={faSpinner} spin className="text-gray-400 text-lg mb-2" />
-                <p className="text-gray-500 text-sm">Loading options...</p>
-              </div>
-            ) : filteredOptions.length > 0 ? (
-              filteredOptions.map((option, index) => (
-                <div
-                  key={`${option[displayKey]}-${option.id || index}`}
-                  className="p-3 hover:bg-blue-50 cursor-pointer border-b border-gray-50 last:border-b-0 transition-colors"
-                  onClick={() => handleOptionClick(option)}
-                >
-                  <div className="font-medium text-gray-800 text-sm">
-                    {option[displayKey]}
-                  </div>
-                  {displayKey !== 'description' && option.description && (
-                    <div className="text-xs text-gray-500 mt-1 truncate">
-                      {option.description}
-                    </div>
-                  )}
-                  {/* Additional info for better UX */}
-                  {option.category && displayKey !== 'category' && (
-                    <div className="text-xs text-blue-600 mt-1">
-                      Category: {option.category}
-                    </div>
-                  )}
-                </div>
-              ))
-            ) : (
-              <div className="p-6 text-center">
-                <p className="text-gray-500 text-sm">
-                  {safeOptions.length === 0 
-                    ? "No options available"
-                    : searchQuery 
-                      ? `No ${displayKey} found matching "${searchQuery}"`
-                      : "Start typing to search..."
-                  }
-                </p>
-                {safeOptions.length === 0 && (
-                  <button
-                    onClick={() => window.location.reload()}
-                    className="mt-2 text-blue-600 hover:text-blue-800 text-sm underline"
-                  >
-                    Refresh to reload options
-                  </button>
-                )}
-              </div>
-            )}
+         <div className="overflow-y-auto" style={{ maxHeight: `${maxHeight - 80}px` }}>
+  {isLoading ? (
+    <div className="p-4 text-center">
+      <FontAwesomeIcon icon={faSpinner} spin className="text-gray-400 text-lg mb-2" />
+      <p className="text-gray-500 text-sm">Loading options...</p>
+    </div>
+  ) : filteredOptions.length > 0 ? (
+    filteredOptions.map((option, index) => (
+      <div
+        key={`${option[displayKey]}-${option.id || index}`}
+        className="p-3 hover:bg-blue-50 cursor-pointer border-b border-gray-50 last:border-b-0 transition-colors"
+        onClick={() => handleOptionClick(option)}
+      >
+        <div className="font-medium text-gray-800 text-sm">
+          {highlightSearchTerm(option[displayKey], searchQuery)}
+        </div>
+        {displayKey !== 'description' && option.description && (
+          <div className="text-xs text-gray-500 mt-1 truncate">
+            {highlightSearchTerm(option.description, searchQuery)}
           </div>
+        )}
+        {/* Additional info for better UX */}
+        {option.category && displayKey !== 'category' && (
+          <div className="text-xs text-blue-600 mt-1">
+            Category: {highlightSearchTerm(option.category, searchQuery)}
+          </div>
+        )}
+      </div>
+    ))
+  ) : (
+    <div className="p-6 text-center">
+      <p className="text-gray-500 text-sm">
+        {safeOptions.length === 0 
+          ? "No options available"
+          : searchQuery 
+            ? `No ${displayKey} found matching "${searchQuery}"`
+            : "Start typing to search..."
+        }
+      </p>
+      {safeOptions.length === 0 && (
+        <button
+          onClick={() => window.location.reload()}
+          className="mt-2 text-blue-600 hover:text-blue-800 text-sm underline"
+        >
+          Refresh to reload options
+        </button>
+      )}
+    </div>
+  )}
+</div>
+          
         </div>
       )}
     </>
