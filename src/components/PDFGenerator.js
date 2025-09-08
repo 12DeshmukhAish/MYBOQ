@@ -94,11 +94,19 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
 
 ];
 useEffect(() => {
-        const selectedKeys = Object.keys(selectedComponents).filter(key => selectedComponents[key]);
-        if (selectedKeys.length > 0 && !activeComponent) {
-            setActiveComponent(selectedKeys[0]);
-        }
-    }, [selectedComponents, activeComponent]);
+    const defaultComponent = localStorage.getItem("defaultActiveComponent");
+    const selectedKeys = Object.keys(selectedComponents).filter(key => selectedComponents[key]);
+    
+    if (defaultComponent && selectedKeys.includes(defaultComponent)) {
+        setActiveComponent(defaultComponent);
+        localStorage.removeItem("defaultActiveComponent"); // Clean up after use
+    } else if (selectedKeys.length > 0 && !activeComponent) {
+        // Set coverPage as default if available, otherwise use the first available
+        const defaultOrder = ['coverPage', 'abstract', 'componentPage', 'materialPage'];
+        const preferredComponent = defaultOrder.find(comp => selectedKeys.includes(comp));
+        setActiveComponent(preferredComponent || selectedKeys[0]);
+    }
+}, [selectedComponents, activeComponent]);
 
   useEffect(() => {
   const loadWorkInfo = () => {

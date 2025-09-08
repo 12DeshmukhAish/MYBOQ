@@ -1723,7 +1723,99 @@ const checkForCompletedRevisions = async (recordId) => {
             console.error("Error fetching/duplicating lead charges:", error);
             failedLeadCharges++;
           }
+// Step 4: Duplicate transaction item properties (materials)
+toast.dismiss(measurementsToast);
+const propertiesSuccessToast = toast.loading("Duplicating material properties...");
 
+let successfulProperties = 0;
+let failedProperties = 0;
+
+for (const sourceItem of allSourceItems) {
+  try {
+    const newItemId = itemMapping[sourceItem.originalId];
+    if (!newItemId) {
+      console.warn(`No mapping found for item ID ${sourceItem.originalId}`);
+      continue;
+    }
+
+    // Fetch existing properties for the source item
+    const propertiesResponse = await fetch(
+      `${API_BASE_URL}/api/txn-item-properties/serchByTxnItemId/${sourceItem.originalId}`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${currentToken}`,
+          "Content-Type": "application/json",
+        },
+      }
+    );
+
+    if (propertiesResponse.ok) {
+      const sourceProperties = await propertiesResponse.json();
+      
+      if (Array.isArray(sourceProperties) && sourceProperties.length > 0) {
+        // Create duplicate properties for the new item
+        for (const sourceProperty of sourceProperties) {
+          try {
+            const newPropertyPayload = {
+              txnItemId: newItemId,
+              material: sourceProperty.material,
+              materialConstant: parseFloat(sourceProperty.materialConstant) || 0,
+              materialUnit: sourceProperty.materialUnit || "Unit"
+            };
+
+            const createPropertyResponse = await fetch(
+              `${API_BASE_URL}/api/txn-item-properties`,
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${currentToken}`,
+                },
+                body: JSON.stringify(newPropertyPayload),
+              }
+            );
+
+            if (createPropertyResponse.ok) {
+              successfulProperties++;
+              console.log(`✓ Created property: ${sourceProperty.material} for item ${sourceItem.itemNo}`);
+            } else {
+              failedProperties++;
+              console.warn(`Failed to create property for ${sourceProperty.material}:`, createPropertyResponse.status);
+            }
+          } catch (error) {
+            failedProperties++;
+            console.error(`Error creating property ${sourceProperty.material}:`, error);
+          }
+        }
+      }
+    } else if (propertiesResponse.status === 404) {
+      // No properties found for this item - this is normal
+      console.log(`No properties found for item ${sourceItem.itemNo}`);
+    } else if (propertiesResponse.status === 401) {
+      toast.dismiss(propertiesSuccessToast);
+      toast.error("Session expired. Please login again.");
+      localStorage.clear();
+      navigate("/signin");
+      return;
+    }
+  } catch (error) {
+    failedProperties++;
+    console.error(`Error duplicating properties for item ${sourceItem.itemNo}:`, error);
+  }
+}
+
+toast.dismiss(propertiesSuccessToast);
+
+// Log properties duplication summary
+if (successfulProperties > 0) {
+  console.log(`✓ Successfully duplicated ${successfulProperties} material properties`);
+  if (failedProperties > 0) {
+    toast.warning(`Duplicated ${successfulProperties} material properties. ${failedProperties} failed.`);
+  } else {
+    console.log(`✓ All material properties duplicated successfully`);
+  }
+}
           // Store the duplicated data in localStorage for the estimate page
           localStorage.setItem(
             "subworkData",
@@ -1797,6 +1889,8 @@ const checkForCompletedRevisions = async (recordId) => {
             newWorkorderId: newWorkorderId,
             duplicatedSubworks: duplicatedSubworks.length,
             duplicatedItems: duplicatedItems.length,
+             duplicatedProperties: successfulProperties,
+               failedProperties: failedProperties,
             duplicatedMeasurements: duplicatedMeasurements.length,
             duplicatedLeadCharges: successfulLeadCharges,
             failedLeadCharges: failedLeadCharges,
