@@ -1792,7 +1792,7 @@ const generateMeasurementPDFBlobForBankEstimate = async () => {
     
     // Final fallback - set a meaningful default
     if (!ssrName || ssrName.trim() === '') {
-      ssrName = 'SSR 2024';
+      ssrName = 'N/A';
     }
     
     // *** ENSURE ITEMS HAVE PAGE NUMBERS ***

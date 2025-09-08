@@ -413,18 +413,34 @@ export const MeasurementComponentPDF = ({
       backgroundColor: '#f0f0f0',
       fontWeight: 'bold',
     },
-    totalCell: {
-      padding: isLandscapeMode ? 3 : 4,
-      borderRightWidth: 1,
-      borderRightColor: '#000',
-      borderRightStyle: 'solid',
-      textAlign: 'center',
-      fontSize: fontSize,
-      fontWeight: 'bold',
-      alignItems: 'center',
-      justifyContent: 'center',
-      minHeight: isLandscapeMode ? 22 : 28,
-    },
+  totalCell: {
+  padding: isLandscapeMode ? 3 : 4,
+  borderRightWidth: 1,
+  borderRightColor: '#000',
+  borderRightStyle: 'solid',
+  textAlign: 'left',
+  fontSize: fontSize,
+  fontWeight: 'bold',
+  alignItems: 'flex-start',
+  justifyContent: 'flex-start',
+  minHeight: isLandscapeMode ? 22 : 28,
+},
+
+// 2. Add this NEW style after totalCell in your createDynamicStyles function:
+totalMaterialCell: {
+  padding: isLandscapeMode ? 3 : 4,
+  paddingLeft: isLandscapeMode ? 6 : 8,
+  borderRightWidth: 1,
+  borderRightColor: '#000',
+  borderRightStyle: 'solid',
+  textAlign: 'left',
+  fontSize: fontSize,
+  fontWeight: 'bold',
+  alignItems: 'flex-start',
+  justifyContent: 'flex-start',
+  minHeight: isLandscapeMode ? 22 : 28,
+  width: `${columnWidths.material}%`,
+},
     totalLabelCell: {
       width: `${columnWidths.srNo + columnWidths.item + columnWidths.quantity}%`,
     },
@@ -510,12 +526,12 @@ export const MeasurementComponentPDF = ({
             OTHER MATERIAL COMPONENTS
           </Text>
           Show orientation info
-          <Text style={styles.orientationNote}>
+          {/* <Text style={styles.orientationNote}>
             {isLandscape 
               ? ` ${allMaterials.length} materials (${currentMaterials.length} shown) | Page ${pageIndex + 1} of ${totalPages}`
               : ` ${allMaterials.length} materials (${currentMaterials.length} shown) | Page ${pageIndex + 1} of ${totalPages}`
             }
-          </Text>
+          </Text> */}
         </View>
 
         {/* Table */}
@@ -632,23 +648,27 @@ export const MeasurementComponentPDF = ({
               )}
 
               {/* Totals Row - Only on last page */}
-              {isLastPage && currentItems.length > 0 && (
-                <View style={[styles.tableRow, styles.totalRow]}>
-                  <View style={[styles.totalCell, styles.totalLabelCell]}>
-                    <Text>TOTAL:</Text>
-                  </View>
-                  {currentMaterials.map((material, materialIndex) => {
-                    const totalValue = (materialTotals[material] || 0).toFixed(2);
-                    return (
-                      <View key={`total-${material}`} style={[styles.totalCell, styles.materialDataCell]}>
-                        <Text style={{ fontSize: fontSize }}>
-                          {totalValue}
-                        </Text>
-                      </View>
-                    );
-                  })}
-                </View>
-              )}
+           {isLastPage && currentItems.length > 0 && (
+  <View style={[styles.tableRow, styles.totalRow]}>
+    <View style={[styles.totalCell, styles.totalLabelCell]}>
+      <Text>TOTAL:</Text>
+    </View>
+    {currentMaterials.map((material, materialIndex) => {
+      const totalValue = (materialTotals[material] || 0).toFixed(2);
+      return (
+        <View key={`total-${material}`} style={styles.totalMaterialCell}>
+          <Text style={{ 
+            fontSize: fontSize, 
+            fontWeight: 'bold',
+            textAlign: 'left'
+          }}>
+            {totalValue}
+          </Text>
+        </View>
+      );
+    })}
+  </View>
+)}
             </>
           )}
         </View>

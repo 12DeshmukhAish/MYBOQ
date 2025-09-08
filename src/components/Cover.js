@@ -30,40 +30,18 @@ const [ssrOptions, setSSROptions] = useState([]);
 const [grandTotal, setGrandTotal] = useState(0); 
 const [validationErrors, setValidationErrors] = useState({});
 const [lastUpdated, setLastUpdated] = useState(null);
-
-const [currentWorkOrderId, setCurrentWorkOrderId] = useState(null);
 const [isGrandTotalLoading, setIsGrandTotalLoading] = useState(false);
   // Load data from localStorage on component mount
   useEffect(() => {
     loadData();
   }, []);
-const loadData = async () => {
+
+  const loadData = async () => {
   try {
-    const workOrderId = localStorage.getItem('workorderId') || localStorage.getItem('workOrderId');
-    
-    if (!workOrderId) {
-      console.log('No work order ID found');
-      return;
-    }
-
-    // Check if work order has changed
-    const hasWorkOrderChanged = currentWorkOrderId && currentWorkOrderId !== workOrderId;
-    
-    if (hasWorkOrderChanged) {
-      console.log('Work order changed, resetting cover page');
-      // Reset cover page state when work order changes
-      resetCoverPageState();
-    }
-
-    // Update current work order ID
-    setCurrentWorkOrderId(workOrderId);
-
-    // Try to load work order specific cover page data
-    const workOrderSpecificKey = getWorkOrderSpecificKey('coverPageData', workOrderId);
-    const savedCoverPageData = localStorage.getItem(workOrderSpecificKey);
+    // First, try to load saved cover page data
+    const savedCoverPageData = localStorage.getItem('coverPageData');
     
     if (savedCoverPageData) {
-      console.log('Loading work order specific cover page data');
       const parsedCoverData = JSON.parse(savedCoverPageData);
       setFormData(parsedCoverData);
       
@@ -75,15 +53,14 @@ const loadData = async () => {
       // Set original estimate cost
       setOriginalEstimateCost(parsedCoverData.estimateCost || '');
       
-      // Check if page was previously generated for this work order
-      const generatedKey = getWorkOrderSpecificKey('coverPageGenerated', workOrderId);
-      const wasGenerated = localStorage.getItem(generatedKey) === 'true';
+      // Check if page was previously generated
+      const wasGenerated = localStorage.getItem('coverPageGenerated') === 'true';
       setPageGenerated(wasGenerated);
       
-      return; // Exit early if we have saved data for this work order
+      return; // Exit early if we have saved data
     }
 
-    // If no saved cover page data for this work order, load from estimate data and API
+    // If no saved cover page data, load from estimate data and API
     await loadDataFromEstimate();
 
   } catch (error) {
@@ -91,29 +68,6 @@ const loadData = async () => {
     alert("Failed to load saved estimate data");
   }
 };
-const resetCoverPageState = () => {
-  setPageGenerated(false);
-  setHasUnsavedChanges(false);
-  setPreviewLogo(null);
-  setValidationErrors({});
-  
-  // Reset form data to initial state
-  const initialFormData = {
-    companyLogo: null,
-    companyName: '',
-    address: '',
-    contactNo: '',
-    workName: '',
-    clientName: '',
-    propertyNo: '',
-    propertyAddress: '',
-    estimateCost: '',
-    year: '',
-    preparedBy: ''
-  };
-  setFormData(initialFormData);
-};
-
   const getSSRNameById = (ssrId) => {
   if (!ssrId || !ssrOptions.length) return '';
   const ssrOption = ssrOptions.find(option => option.id === parseInt(ssrId));
@@ -194,9 +148,7 @@ const fetchWorkOrderDetails = async () => {
     setIsLoadingWorkOrder(false);
   }
 };
-const getWorkOrderSpecificKey = (baseKey, workOrderId) => {
-  return `${baseKey}_workorder_${workOrderId}`;
-};
+
 
 // Remove the loadSheetJSLibrary function entirely and replace handleDownloadExcel with this:
 
@@ -662,45 +614,29 @@ const handleSave = () => {
     estimateCost: grandTotal ? grandTotal.toString() : formData.estimateCost
   };
 
-  const workOrderId = localStorage.getItem('workorderId') || localStorage.getItem('workOrderId');
+  // Save to localStorage with all necessary keys for PDF generation
+  localStorage.setItem('coverPageData', JSON.stringify(finalFormData));
+  localStorage.setItem('coverPageGenerated', 'true');
   
-  if (!workOrderId) {
-    alert('No work order ID found. Cannot save cover page.');
-    return;
-  }
-
-  // Save to work order specific localStorage keys
-  const coverPageDataKey = getWorkOrderSpecificKey('coverPageData', workOrderId);
-  const coverPageGeneratedKey = getWorkOrderSpecificKey('coverPageGenerated', workOrderId);
+  // Also save individual items for PDF generation compatibility
+  localStorage.setItem('abstractWorkName', finalFormData.workName);
+  localStorage.setItem('abstractWorkOrderId', localStorage.getItem('workOrderId') );
+  localStorage.setItem('abstractArea', localStorage.getItem('area') );
+  localStorage.setItem('abstractSSR', finalFormData.year);
   
-  localStorage.setItem(coverPageDataKey, JSON.stringify(finalFormData));
-  localStorage.setItem(coverPageGeneratedKey, 'true');
-  
-  // Also save individual items for PDF generation compatibility (work order specific)
-  const abstractWorkNameKey = getWorkOrderSpecificKey('abstractWorkName', workOrderId);
-  const abstractWorkOrderIdKey = getWorkOrderSpecificKey('abstractWorkOrderId', workOrderId);
-  const abstractAreaKey = getWorkOrderSpecificKey('abstractArea', workOrderId);
-  const abstractSSRKey = getWorkOrderSpecificKey('abstractSSR', workOrderId);
-  
-  localStorage.setItem(abstractWorkNameKey, finalFormData.workName);
-  localStorage.setItem(abstractWorkOrderIdKey, workOrderId);
-  localStorage.setItem(abstractAreaKey, localStorage.getItem('area') || '');
-  localStorage.setItem(abstractSSRKey, finalFormData.year);
-  
-  // Ensure construction estimate is available for PDF (work order specific)
-  const constructionEstimateKey = getWorkOrderSpecificKey('constructionEstimate', workOrderId);
-  const existingEstimate = localStorage.getItem(constructionEstimateKey);
+  // Ensure construction estimate is available for PDF
+  const existingEstimate = localStorage.getItem('constructionEstimate');
   if (!existingEstimate) {
     const constructionEstimate = {
       grandTotal: parseFloat(finalFormData.estimateCost) || 0,
-      workOrderId: workOrderId,
+      workOrderId: localStorage.getItem('workOrderId'),
       workName: finalFormData.workName,
-      area: localStorage.getItem('area') || '',
+      area: localStorage.getItem('area') ,
       ssr: finalFormData.year,
       items: 0,
-      revisionNumber: localStorage.getItem('revisionNumber') || ''
+      revisionNumber: localStorage.getItem('revisionNumber') 
     };
-    localStorage.setItem(constructionEstimateKey, JSON.stringify(constructionEstimate));
+    localStorage.setItem('constructionEstimate', JSON.stringify(constructionEstimate));
   }
   
   // Update the component state with final data
@@ -710,7 +646,6 @@ const handleSave = () => {
   setHasUnsavedChanges(false);
   alert("Cover page saved successfully!");
 };
-
   const handleCancel = () => {
     if (hasUnsavedChanges) {
       const confirmCancel = window.confirm("You have unsaved changes. Are you sure you want to cancel?");
@@ -725,52 +660,39 @@ const handleSave = () => {
   };
 
   // Handle creating a new cover page
-const handleCreateNew = () => {
-  const confirmCreate = window.confirm("This will clear the current cover page and create a new one. Are you sure?");
-  if (!confirmCreate) return;
-  
-  const workOrderId = localStorage.getItem('workorderId') || localStorage.getItem('workOrderId');
-  
-  if (workOrderId) {
-    // Clear work order specific localStorage data
-    const coverPageDataKey = getWorkOrderSpecificKey('coverPageData', workOrderId);
-    const coverPageGeneratedKey = getWorkOrderSpecificKey('coverPageGenerated', workOrderId);
-    const abstractWorkNameKey = getWorkOrderSpecificKey('abstractWorkName', workOrderId);
-    const abstractWorkOrderIdKey = getWorkOrderSpecificKey('abstractWorkOrderId', workOrderId);
-    const abstractAreaKey = getWorkOrderSpecificKey('abstractArea', workOrderId);
-    const abstractSSRKey = getWorkOrderSpecificKey('abstractSSR', workOrderId);
-    const constructionEstimateKey = getWorkOrderSpecificKey('constructionEstimate', workOrderId);
+  const handleCreateNew = () => {
+    const confirmCreate = window.confirm("This will clear the current cover page and create a new one. Are you sure?");
+    if (!confirmCreate) return;
     
-    localStorage.removeItem(coverPageDataKey);
-    localStorage.removeItem(coverPageGeneratedKey);
-    localStorage.removeItem(abstractWorkNameKey);
-    localStorage.removeItem(abstractWorkOrderIdKey);
-    localStorage.removeItem(abstractAreaKey);
-    localStorage.removeItem(abstractSSRKey);
-    localStorage.removeItem(constructionEstimateKey);
-  }
-  
-  // Reset component state
-  resetCoverPageState();
-  
-  // Load fresh data from estimate
-  loadDataFromEstimate();
-};
-useEffect(() => {
-  const checkWorkOrderChange = () => {
-    const workOrderId = localStorage.getItem('workorderId') || localStorage.getItem('workOrderId');
+    // Clear localStorage cover page data
+    localStorage.removeItem('coverPageData');
+    localStorage.removeItem('coverPageGenerated');
     
-    if (workOrderId && currentWorkOrderId && workOrderId !== currentWorkOrderId) {
-      console.log('Work order change detected, reloading data...');
-      loadData();
-    }
+    // Reset component state
+    setPageGenerated(false);
+    setHasUnsavedChanges(false);
+    setPreviewLogo(null);
+     setValidationErrors({});
+    // Reset form data to initial state
+    const initialFormData = {
+      companyLogo: null,
+      companyName: '',
+      address: '',
+        contactNo: '',
+      workName: '',
+      clientName: '',
+      propertyNo: '',
+      propertyAddress: '',
+      estimateCost: '',
+      year: '',
+       preparedBy: ''
+    };
+    setFormData(initialFormData);
+    
+    // Load fresh data from estimate
+    loadDataFromEstimate();
   };
 
-  // Check for work order changes every 2 seconds
-  const interval = setInterval(checkWorkOrderChange, 2000);
-  
-  return () => clearInterval(interval);
-}, [currentWorkOrderId]);
   // Load data specifically from estimate (not from saved cover page)
   const loadDataFromEstimate = async () => {
   try {
