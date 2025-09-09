@@ -3542,7 +3542,7 @@ const getConsumptionMaterialsCacheStats = () => {
     }
 
     try {
-      // const API_BASE_URL = "https://24.101.103.87:8082/api";
+
 
       // Fetch revision basic data
       const revisionResponse = await fetch(
@@ -3662,7 +3662,7 @@ const getConsumptionMaterialsCacheStats = () => {
       
 const loadingToast = toast.loading(
   <div className="flex items-center">
-    <LuLoaderCircle className="w-4 h-4 text-orange-500 animate-spin mr-2" />
+
     Loading revision data...
   </div>
 );
@@ -3807,9 +3807,6 @@ const loadingToast = toast.loading(
         "Using token for API calls:",
         currentToken ? "Token exists" : "No token found"
       );
-
-      // API Base URL
-      // const API_BASE_URL = "https://24.101.103.87:8082/api";
 
       // Fetch subwork data using the same pattern as your reference function
       const subworkResponse = await fetch(

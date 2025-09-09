@@ -102,7 +102,7 @@ useEffect(() => {
         localStorage.removeItem("defaultActiveComponent"); // Clean up after use
     } else if (selectedKeys.length > 0 && !activeComponent) {
         // Set coverPage as default if available, otherwise use the first available
-        const defaultOrder = ['coverPage', 'abstract', 'componentPage', 'materialPage'];
+        const defaultOrder = ['abstract','coverPage','componentPage', 'materialPage'];
         const preferredComponent = defaultOrder.find(comp => selectedKeys.includes(comp));
         setActiveComponent(preferredComponent || selectedKeys[0]);
     }

@@ -380,7 +380,7 @@ const handleStepNavigation = (stepId) => {
       return null;
     }
   };
-  const downloadLeadPDF = async () => {
+ const downloadLeadPDF = async () => {
   try {
     // Import React PDF components
     const { Document, Page, Text, View, StyleSheet, Font, pdf, Image } = await import('@react-pdf/renderer');
@@ -397,7 +397,7 @@ const handleStepNavigation = (stepId) => {
     const HEADER_FONT_SIZE = 12;
     const TITLE_FONT_SIZE = 16;
 
-    // Get signatures from localStorage - fetch actual names
+    // Get signatures from localStorage
     const getSignatures = () => {
       try {
         const preparedBySignature = localStorage.getItem('preparedBySignature');
@@ -415,7 +415,7 @@ const handleStepNavigation = (stepId) => {
 
     const signatures = getSignatures();
 
-    // PDF Styles with improved column widths and alignment
+    // PDF Styles with enhanced chart styles
     const styles = StyleSheet.create({
       page: {
         fontFamily: 'Helvetica',
@@ -490,7 +490,7 @@ const handleStepNavigation = (stepId) => {
         justifyContent: 'center',
         minHeight: 25,
       },
-      // Improved column widths for better fit
+      // Column widths
       srNoCell: { width: '8%' },
       materialCell: { width: '26%' },
       typeCell: { width: '12%' },
@@ -561,10 +561,11 @@ const handleStepNavigation = (stepId) => {
         color: '#666',
         fontStyle: 'italic',
       },
+      // ENHANCED chart page styles for better visibility
       chartPage: {
         fontFamily: 'Helvetica',
         fontSize: FONT_SIZE,
-        padding: 30,
+        padding: 20,
         backgroundColor: '#FFFFFF',
         lineHeight: 1.2,
         alignItems: 'center',
@@ -572,24 +573,99 @@ const handleStepNavigation = (stepId) => {
       chartContainer: {
         width: '100%',
         alignItems: 'center',
-        marginTop: 20,
+        justifyContent: 'center',
+        marginTop: 10,
+        marginBottom: 10,
+        paddingHorizontal: 5,
+        backgroundColor: '#ffffff',
       },
+      chartDescription: {
+        marginTop: 20,
+        padding: 15,
+        backgroundColor: '#f8fafc',
+        borderRadius: 4,
+        border: '1px solid #e2e8f0',
+        marginHorizontal: 10,
+      },
+      chartDescriptionText: {
+        fontSize: 12,
+        color: '#475569',
+        textAlign: 'center',
+        lineHeight: 1.4,
+      }
     });
 
-    // Filter data to only include rows with required data
+    // Function to create high-quality chart image specifically for PDF
+    const createHighQualityChartForPDF = () => {
+      if (!canvasRef.current) return null;
+      
+      try {
+        // Create a much higher resolution canvas for PDF
+        const originalCanvas = canvasRef.current;
+        const pdfCanvas = document.createElement('canvas');
+        const pdfCtx = pdfCanvas.getContext('2d');
+        
+        // Use very high scaling factor for crisp PDF rendering
+        const scaleFactor = 4;
+        pdfCanvas.width = originalCanvas.width * scaleFactor;
+        pdfCanvas.height = originalCanvas.height * scaleFactor;
+        
+        // Set high-quality rendering options
+        pdfCtx.imageSmoothingEnabled = true;
+        pdfCtx.imageSmoothingQuality = 'high';
+        pdfCtx.textRenderingOptimization = 'optimizeQuality';
+        
+        // Fill with white background
+        pdfCtx.fillStyle = '#ffffff';
+        pdfCtx.fillRect(0, 0, pdfCanvas.width, pdfCanvas.height);
+        
+        // Scale and draw the original canvas
+        pdfCtx.scale(scaleFactor, scaleFactor);
+        pdfCtx.drawImage(originalCanvas, 0, 0);
+        
+        return pdfCanvas.toDataURL('image/png', 1.0);
+        
+      } catch (error) {
+        console.error('Error creating high-quality chart for PDF:', error);
+        
+        // Fallback: try with original canvas
+        try {
+          const originalCanvas = canvasRef.current;
+          const tempCanvas = document.createElement('canvas');
+          const tempCtx = tempCanvas.getContext('2d');
+          
+          // Even the fallback uses 2x scaling
+          tempCanvas.width = originalCanvas.width * 2;
+          tempCanvas.height = originalCanvas.height * 2;
+          
+          tempCtx.fillStyle = '#ffffff';
+          tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+          
+          tempCtx.scale(2, 2);
+          tempCtx.imageSmoothingEnabled = true;
+          tempCtx.imageSmoothingQuality = 'high';
+          tempCtx.drawImage(originalCanvas, 0, 0);
+          
+          return tempCanvas.toDataURL('image/png', 1.0);
+        } catch (fallbackError) {
+          console.error('Fallback chart creation failed:', fallbackError);
+          return null;
+        }
+      }
+    };
+
+    // Filter and prepare data
     const validLeadData = leadData.filter(item => 
       item.materialName && 
       item.source && 
       item.leadInKm > 0
     );
 
-    // Add sequential serial numbers
     const leadDataWithSequentialSrNo = validLeadData.map((item, index) => ({
       ...item,
       sequentialSrNo: index + 1
     }));
 
-    // Split data into pages
     const splitDataIntoPages = (data) => {
       const pages = [];
       for (let i = 0; i < data.length; i += ROWS_PER_PAGE) {
@@ -600,11 +676,12 @@ const handleStepNavigation = (stepId) => {
 
     const leadPages = splitDataIntoPages(leadDataWithSequentialSrNo);
     const totalPages = Math.max(leadPages.length, 1);
-    const totalPagesWithChart = totalPages + 1; // Include chart page
+    const totalPagesWithChart = totalPages + 1;
 
     // Lead Chart PDF Component
     const LeadChartPDF = () => {
-      // Render table pages
+      
+      // Render table pages (keep existing table rendering logic)
       const renderTablePage = (pageIndex) => {
         const currentLeadData = leadPages[pageIndex] || [];
         const isLastPage = pageIndex === totalPages - 1;
@@ -629,60 +706,58 @@ const handleStepNavigation = (stepId) => {
 
             {/* Table */}
             <View style={styles.table}>
-
-<View style={[styles.tableRow, styles.tableHeader]}>
-  <View style={[styles.tableCell, styles.headerCell, styles.srNoCell]}>
-    <Text>SR.</Text>
-    <Text>NO.</Text>
-  </View>
-  <View style={[styles.tableCell, styles.headerCell, styles.materialCell]}>
-    <Text>MATERIAL</Text>
-  </View>
-  <View style={[styles.tableCell, styles.headerCell, styles.typeCell]}>
-    <Text>TYPE OF</Text>
-    <Text>MATERIAL</Text>
-  </View>
-  <View style={[styles.tableCell, styles.headerCell, styles.locationCell]}>
-    <Text>LOCATION OF</Text>
-    <Text>QUARRY</Text>
-  </View>
-  <View style={[styles.tableCell, styles.headerCell, styles.leadKmCell]}>
-    <Text>LEAD</Text>
-    <Text>IN KM.</Text>
-  </View>
-  <View style={[styles.tableCell, styles.headerCell, styles.leadChargesCell, { borderRightWidth: 0 }]}>
-    <Text>LEAD</Text>
-    <Text>CHARGES</Text>
-  </View>
-</View>
+              <View style={[styles.tableRow, styles.tableHeader]}>
+                <View style={[styles.tableCell, styles.headerCell, styles.srNoCell]}>
+                  <Text>SR.</Text>
+                  <Text>NO.</Text>
+                </View>
+                <View style={[styles.tableCell, styles.headerCell, styles.materialCell]}>
+                  <Text>MATERIAL</Text>
+                </View>
+                <View style={[styles.tableCell, styles.headerCell, styles.typeCell]}>
+                  <Text>TYPE OF</Text>
+                  <Text>MATERIAL</Text>
+                </View>
+                <View style={[styles.tableCell, styles.headerCell, styles.locationCell]}>
+                  <Text>LOCATION OF</Text>
+                  <Text>QUARRY</Text>
+                </View>
+                <View style={[styles.tableCell, styles.headerCell, styles.leadKmCell]}>
+                  <Text>LEAD</Text>
+                  <Text>IN KM.</Text>
+                </View>
+                <View style={[styles.tableCell, styles.headerCell, styles.leadChargesCell, { borderRightWidth: 0 }]}>
+                  <Text>LEAD</Text>
+                  <Text>CHARGES</Text>
+                </View>
+              </View>
 
               {/* Table Body */}
-             {/* Table Body */}
-{currentLeadData.length > 0 ? (
-  currentLeadData.map((item) => (
-    <View key={`lead-${item.id}`} style={styles.tableRow}>
-      <View style={[styles.tableCell, styles.srNoCell]}>
-        <Text>{item.sequentialSrNo}</Text>
-      </View>
-      <View style={[styles.tableCellLeft, styles.materialCell]}>
-        <Text style={styles.materialNameText}>
-          {item.materialName ? item.materialName.toUpperCase() : 'UNKNOWN MATERIAL'}
-        </Text>
-      </View>
-      <View style={[styles.tableCell, styles.typeCell]}>
-        <Text>{item.leadType || 'MACHINE'}</Text>
-      </View>
-      <View style={[styles.tableCellLeft, styles.locationCell]}>
-        <Text>{item.source || '-'}</Text>
-      </View>
-      <View style={[styles.tableCell, styles.leadKmCell]}>
-        <Text>{item.leadInKm ? parseFloat(item.leadInKm).toFixed(2) : '0.00'}</Text>
-      </View>
-      <View style={[styles.tableCell, styles.leadChargesCell, { borderRightWidth: 0 }]}>
-        <Text>{item.leadCharges ? parseFloat(item.leadCharges).toFixed(2) : '0.00'}</Text>
-      </View>
-    </View>
-  ))
+              {currentLeadData.length > 0 ? (
+                currentLeadData.map((item) => (
+                  <View key={`lead-${item.id}`} style={styles.tableRow}>
+                    <View style={[styles.tableCell, styles.srNoCell]}>
+                      <Text>{item.sequentialSrNo}</Text>
+                    </View>
+                    <View style={[styles.tableCellLeft, styles.materialCell]}>
+                      <Text style={styles.materialNameText}>
+                        {item.materialName ? item.materialName.toUpperCase() : 'UNKNOWN MATERIAL'}
+                      </Text>
+                    </View>
+                    <View style={[styles.tableCell, styles.typeCell]}>
+                      <Text>{item.leadType || 'MACHINE'}</Text>
+                    </View>
+                    <View style={[styles.tableCellLeft, styles.locationCell]}>
+                      <Text>{item.source || '-'}</Text>
+                    </View>
+                    <View style={[styles.tableCell, styles.leadKmCell]}>
+                      <Text>{item.leadInKm ? parseFloat(item.leadInKm).toFixed(2) : '0.00'}</Text>
+                    </View>
+                    <View style={[styles.tableCell, styles.leadChargesCell, { borderRightWidth: 0 }]}>
+                      <Text>{item.leadCharges ? parseFloat(item.leadCharges).toFixed(2) : '0.00'}</Text>
+                    </View>
+                  </View>
+                ))
               ) : (
                 <View style={styles.tableRow}>
                   <View style={[styles.tableCell, styles.emptyMessage, { borderRightWidth: 0 }]}>
@@ -694,7 +769,7 @@ const handleStepNavigation = (stepId) => {
               )}
             </View>
 
-            {/* Signatures Section - Only on last page - Updated to show actual names */}
+            {/* Signatures Section - Only on last page */}
             {isLastPage && (
               <View style={styles.signaturesSection}>
                 <View style={styles.signature}>
@@ -714,7 +789,7 @@ const handleStepNavigation = (stepId) => {
               </View>
             )}
 
-            {/* Page Number - Right bottom corner */}
+            {/* Page Number */}
             <Text style={styles.pageNumber}>
               Page {pageIndex + 1} of {totalPagesWithChart}
             </Text>
@@ -722,17 +797,10 @@ const handleStepNavigation = (stepId) => {
         );
       };
 
-      // Render query chart page
+      // ENHANCED render query chart page with much better image quality
       const renderQueryChartPage = () => {
-        // Convert canvas to base64 image
-        let chartImageData = null;
-        if (canvasRef.current) {
-          try {
-            chartImageData = canvasRef.current.toDataURL('image/png', 1.0);
-          } catch (error) {
-            console.error('Error converting canvas to image:', error);
-          }
-        }
+        // Get high-quality chart image
+        const chartImageData = createHighQualityChartForPDF();
 
         return (
           <Page key="query-chart" size="A4" orientation="portrait" style={styles.chartPage}>
@@ -746,38 +814,61 @@ const handleStepNavigation = (stepId) => {
               </Text>
             </View>
 
-            {/* Chart Container */}
+            {/* Chart Container with optimized sizing */}
             <View style={styles.chartContainer}>
               {chartImageData ? (
                 <Image
                   src={chartImageData}
                   style={{
                     width: '100%',
-                    maxWidth: 500,
+                    maxWidth: 540, // Optimized for A4
                     height: 'auto',
-                    maxHeight: 400,
+                    minHeight: 400,
+                    maxHeight: 500,
                     objectFit: 'contain',
+                    objectPosition: 'center',
+                    border: '2px solid #e5e7eb',
+                    borderRadius: 4,
+                    backgroundColor: '#ffffff', // Ensure white background
                   }}
                 />
               ) : (
                 <View style={{
                   width: '100%',
-                  height: 400,
+                  height: 450,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  border: '1px solid #ccc',
-                  backgroundColor: '#f9f9f9'
+                  border: '2px solid #e5e7eb',
+                  backgroundColor: '#f9f9f9',
+                  borderRadius: 4,
                 }}>
-                  <Text style={{ fontSize: 12, color: '#666', textAlign: 'center' }}>
+                  <Text style={{ 
+                    fontSize: 14, 
+                    color: '#6b7280', 
+                    textAlign: 'center',
+                    lineHeight: 1.5,
+                    maxWidth: 300,
+                  }}>
                     Query Chart not available
-                    {'\n'}
-                    Please ensure the chart is generated before downloading PDF
+                    {'\n\n'}
+                    Please ensure the chart is generated before downloading PDF.
+                    {'\n\n'}
+                    The chart shows material sources and transport routes with distances clearly marked.
                   </Text>
                 </View>
               )}
             </View>
 
-            {/* Page Number - Right bottom corner */}
+            {/* Chart Description */}
+            <View style={styles.chartDescription}>
+              <Text style={styles.chartDescriptionText}>
+                This chart illustrates the spatial relationship between the project site and material sources,
+                showing transport routes and distances for lead charge calculations. Each arrow represents
+                a transport route with distance marked in kilometers, and materials are listed at each source location.
+              </Text>
+            </View>
+
+            {/* Page Number */}
             <Text style={styles.pageNumber}>
               Page {totalPagesWithChart} of {totalPagesWithChart}
             </Text>
@@ -1375,8 +1466,7 @@ const addNewRow = async () => {
   });
   addNotification('Row deleted successfully', 'success');
 };
-  // Auto-generate query chart// Auto-generate query chart with star pattern
-// Auto-generate query chart with star pattern - Updated to remove background borders
+// Auto-generate query chart with improved text visibility
 const generateQueryChart = () => {
   const canvas = canvasRef.current;
   if (!canvas) return;
@@ -1384,35 +1474,37 @@ const generateQueryChart = () => {
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  canvas.width = 1200; // Increased canvas width
-  canvas.height = 800; // Increased canvas height
+  // Increased canvas dimensions for better space
+  canvas.width = 1400; 
+  canvas.height = 900; 
 
   const centerX = canvas.width / 2;
   const centerY = canvas.height / 2;
-  const rectWidth = 140;
-  const rectHeight = 40;
+  const rectWidth = 160; // Increased size
+  const rectHeight = 50;  // Increased size
 
-  // Draw center rectangle with different color (blue instead of red)
-  ctx.fillStyle = '#2563eb'; // Blue color
+  // Draw center rectangle with better visibility
+  ctx.fillStyle = '#2563eb';
   ctx.fillRect(centerX - rectWidth/2, centerY - rectHeight/2, rectWidth, rectHeight);
   ctx.strokeStyle = '#1d4ed8';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 3; // Thicker border
   ctx.strokeRect(centerX - rectWidth/2, centerY - rectHeight/2, rectWidth, rectHeight);
 
+  // Center text with larger, bolder font
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 14px Arial';
+  ctx.font = 'bold 18px Arial'; // Increased font size
   ctx.textAlign = 'center';
-  ctx.fillText('PROJECT SITE', centerX, centerY - 8);
-  ctx.font = '12px Arial';
-  ctx.fillText(workName || 'Main Site', centerX, centerY + 8);
+  ctx.fillText('PROJECT SITE', centerX, centerY - 6);
+  ctx.font = '14px Arial'; // Increased font size
+  ctx.fillText(workName || 'Main Site', centerX, centerY + 12);
 
   // Enhanced city normalization function
   const normalizeLocation = (location) => {
     return location
       .trim()
       .toLowerCase()
-      .replace(/[^a-z0-9\s]/g, '') // Remove special characters
-      .replace(/\s+/g, ' ') // Normalize spaces
+      .replace(/[^a-z0-9\s]/g, '')
+      .replace(/\s+/g, ' ')
       .trim();
   };
 
@@ -1427,7 +1519,7 @@ const generateQueryChart = () => {
     
     if (!locationGroups.has(key)) {
       locationGroups.set(key, {
-        location: material.source, // Keep original casing for display
+        location: material.source,
         normalizedLocation,
         distance,
         materials: []
@@ -1439,21 +1531,20 @@ const generateQueryChart = () => {
   const groupedData = Array.from(locationGroups.values());
   
   groupedData.forEach((group, index) => {
-    // Start from north (90 degrees) and go clockwise
-    const baseAngle = Math.PI / 2; // 90 degrees (north)
-    const angle = baseAngle - (index * (2 * Math.PI)) / groupedData.length; // Clockwise rotation
+    const baseAngle = Math.PI / 2;
+    const angle = baseAngle - (index * (2 * Math.PI)) / groupedData.length;
     
     const distance = group.distance;
     const maxDistance = Math.max(...leadData.map(item => parseFloat(item.leadInKm) || 0));
     
-    const baseRadius = 150; // Increased base radius
-    const maxRadius = 350; // Increased max radius
+    const baseRadius = 180; // Increased base radius
+    const maxRadius = 380;  // Increased max radius
     const radius = baseRadius + (distance / Math.max(maxDistance, 1)) * (maxRadius - baseRadius);
     
     const materialX = centerX + Math.cos(angle) * radius;
     const materialY = centerY - Math.sin(angle) * radius;
 
-    // Calculate arrow start point
+    // Calculate arrow start point with updated rect size
     let startX, startY;
     const rectHalfWidth = rectWidth / 2;
     const rectHalfHeight = rectHeight / 2;
@@ -1479,18 +1570,18 @@ const generateQueryChart = () => {
       }
     }
 
-    // Draw arrow with thicker line for better visibility
+    // Draw arrow with better visibility
     ctx.strokeStyle = '#3b82f6';
-    ctx.lineWidth = 3; // Increased line width
+    ctx.lineWidth = 4; // Increased line width
     ctx.beginPath();
     ctx.moveTo(startX, startY);
     ctx.lineTo(materialX, materialY);
     ctx.stroke();
 
     // Draw arrowhead with larger size
-    const arrowLength = 15; // Increased arrow length
+    const arrowLength = 18; // Increased arrow length
     const arrowAngle = Math.PI / 6;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(materialX, materialY);
     ctx.lineTo(
@@ -1507,140 +1598,150 @@ const generateQueryChart = () => {
     // Draw location point with larger size
     ctx.fillStyle = '#10b981';
     ctx.beginPath();
-    ctx.arc(materialX, materialY, 8, 0, 2 * Math.PI); // Increased radius
+    ctx.arc(materialX, materialY, 10, 0, 2 * Math.PI); // Increased radius
     ctx.fill();
+    ctx.strokeStyle = '#059669';
+    ctx.lineWidth = 2;
+    ctx.stroke();
 
-    // Distance label WITHOUT background - just text
-    ctx.fillStyle = '#1f2937';
-    ctx.font = 'bold 13px Arial'; // Slightly larger font
-    ctx.textAlign = 'center';
-    
-    const distanceLabelRadius = 0.6;
-    const distanceLabelX = startX + (materialX - startX) * distanceLabelRadius;
-    const distanceLabelY = startY + (materialY - startY) * distanceLabelRadius;
-    
-    const perpAngle = angle + Math.PI / 2;
-    const offsetDistance = 20; // Increased offset
-    const finalDistanceLabelX = distanceLabelX + Math.cos(perpAngle) * offsetDistance;
-    const finalDistanceLabelY = distanceLabelY - Math.sin(perpAngle) * offsetDistance;
-    
-    // Just draw the distance text without background
-    const distanceText = `${distance.toFixed(1)} KM`;
-    ctx.fillText(distanceText, finalDistanceLabelX, finalDistanceLabelY);
 
-    // Location name and materials display WITHOUT backgrounds
-    ctx.font = 'bold 16px Arial';
-    ctx.fillStyle = '#059669';
-    
-    const labelOffset = 35; // Increased offset for better spacing
-    let labelX = materialX;
-    let labelY = materialY;
-    
-    // Determine text alignment based on position
-    if (Math.cos(angle) > 0) {
-      labelX += labelOffset;
-      ctx.textAlign = 'left';
-    } else {
-      labelX -= labelOffset;
-      ctx.textAlign = 'right';
-    }
-    
-    if (Math.sin(angle) > 0) {
-      labelY -= labelOffset;
-    } else {
-      labelY += labelOffset;
-    }
-    
-    // Location name WITHOUT background - just text
-    const locationText = group.location;
-    ctx.fillText(locationText, labelX, labelY);
-    
-    // Materials display WITHOUT backgrounds - show all materials without truncation
-    const maxLineWidth = 180; // Maximum width for each line in pixels
-    const lineHeight = 14;
-    
-    ctx.font = '10px Arial';
-    ctx.fillStyle = '#6b7280';
-    
-    // Smart line breaking based on text width instead of fixed count
-    const materialLines = [];
-    let currentLine = '';
-    
-    group.materials.forEach((material, index) => {
-      const materialName = material.materialName;
-      const testLine = currentLine ? `${currentLine}, ${materialName}` : materialName;
-      const testWidth = ctx.measureText(testLine).width;
-      
-      if (testWidth > maxLineWidth && currentLine !== '') {
-        // Current line is full, start new line
-        materialLines.push(currentLine);
-        currentLine = materialName;
-      } else {
-        currentLine = testLine;
-      }
-      
-      // If it's the last material, add the current line
-      if (index === group.materials.length - 1) {
-        materialLines.push(currentLine);
-      }
-    });
-    
-    // Draw each line of materials WITHOUT backgrounds - just text
-    materialLines.forEach((line, lineIndex) => {
-      const materialLineY = labelY + 20 + (lineIndex * lineHeight);
-      ctx.fillText(line, labelX, materialLineY);
-    });
+    // Distance label with better font and positioning - NO BACKGROUND
+ctx.fillStyle = '#1f2937';
+ctx.font = 'bold 16px Arial';
+ctx.textAlign = 'center';
+
+const distanceLabelRadius = 0.6;
+const distanceLabelX = startX + (materialX - startX) * distanceLabelRadius;
+const distanceLabelY = startY + (materialY - startY) * distanceLabelRadius;
+
+const perpAngle = angle + Math.PI / 2;
+const offsetDistance = 25;
+const finalDistanceLabelX = distanceLabelX + Math.cos(perpAngle) * offsetDistance;
+const finalDistanceLabelY = distanceLabelY - Math.sin(perpAngle) * offsetDistance;
+
+const distanceText = `${distance.toFixed(1)} KM`;
+ctx.fillText(distanceText, finalDistanceLabelX, finalDistanceLabelY + 2);
+// Location name - NO BACKGROUND
+ctx.font = 'bold 20px Arial';
+ctx.fillStyle = '#059669';
+
+const labelOffset = 45;
+let labelX = materialX;
+let labelY = materialY;
+
+// Determine text alignment based on position
+if (Math.cos(angle) > 0) {
+  labelX += labelOffset;
+  ctx.textAlign = 'left';
+} else {
+  labelX -= labelOffset;
+  ctx.textAlign = 'right';
+}
+
+if (Math.sin(angle) > 0) {
+  labelY -= labelOffset;
+} else {
+  labelY += labelOffset;
+}
+
+const locationText = group.location;
+ctx.fillText(locationText, labelX, labelY + 3);
+    // Materials display with improved formatting
+ // Materials display - NO BACKGROUND
+const maxLineWidth = 220;
+const lineHeight = 18;
+
+ctx.font = '12px Arial';
+ctx.fillStyle = '#6b7280';
+
+// Smart line breaking
+const materialLines = [];
+let currentLine = '';
+
+group.materials.forEach((material, index) => {
+  const materialName = material.materialName;
+  const testLine = currentLine ? `${currentLine}, ${materialName}` : materialName;
+  const testWidth = ctx.measureText(testLine).width;
+  
+  if (testWidth > maxLineWidth && currentLine !== '') {
+    materialLines.push(currentLine);
+    currentLine = materialName;
+  } else {
+    currentLine = testLine;
+  }
+  
+  if (index === group.materials.length - 1) {
+    materialLines.push(currentLine);
+  }
+});
+
+// Draw material lines without backgrounds
+materialLines.forEach((line, lineIndex) => {
+  const materialLineY = labelY + 25 + (lineIndex * lineHeight);
+  ctx.fillText(line, labelX, materialLineY + 2);
+});
   });
 
-  // Enhanced Legend with better positioning
-  const legendX = 25;
-  const legendY = 35;
+  // Enhanced Legend with much better visibility
+  const legendX = 30;
+  const legendY = 40;
+  const legendWidth = 280; // Increased width
+  const legendHeight = 140; // Increased height
   
-  // Legend background
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-  ctx.fillRect(legendX - 10, legendY - 25, 220, 120);
-  ctx.strokeStyle = '#e5e7eb';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(legendX - 10, legendY - 25, 220, 120);
+  // Legend background with better styling
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.98)';
+  ctx.fillRect(legendX - 15, legendY - 30, legendWidth, legendHeight);
+  ctx.strokeStyle = '#d1d5db';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(legendX - 15, legendY - 30, legendWidth, legendHeight);
+  
+  // Legend shadow effect
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+  ctx.fillRect(legendX - 13, legendY - 28, legendWidth, legendHeight);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.98)';
+  ctx.fillRect(legendX - 15, legendY - 30, legendWidth, legendHeight);
+  ctx.strokeRect(legendX - 15, legendY - 30, legendWidth, legendHeight);
   
   ctx.fillStyle = '#1f2937';
-  ctx.font = 'bold 14px Arial';
+  ctx.font = 'bold 18px Arial'; // Larger legend title
   ctx.textAlign = 'left';
   ctx.fillText('Legend:', legendX, legendY - 5);
   
-  ctx.font = '12px Arial';
+  ctx.font = '14px Arial'; // Larger legend text
   
   // Project site rectangle
   ctx.fillStyle = '#2563eb';
-  ctx.fillRect(legendX, legendY + 15, 14, 10);
+  ctx.fillRect(legendX, legendY + 20, 18, 12); // Larger legend items
   ctx.strokeStyle = '#1d4ed8';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(legendX, legendY + 15, 14, 10);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(legendX, legendY + 20, 18, 12);
   ctx.fillStyle = '#374151';
-  ctx.fillText('Project Site', legendX + 22, legendY + 23);
+  ctx.fillText('Project Site', legendX + 28, legendY + 30);
 
   // Material source point
   ctx.fillStyle = '#10b981';
   ctx.beginPath();
-  ctx.arc(legendX + 7, legendY + 40, 5, 0, 2 * Math.PI);
+  ctx.arc(legendX + 9, legendY + 50, 7, 0, 2 * Math.PI); // Larger dot
   ctx.fill();
+  ctx.strokeStyle = '#059669';
+  ctx.lineWidth = 2;
+  ctx.stroke();
   ctx.fillStyle = '#374151';
-  ctx.fillText('Material Source', legendX + 22, legendY + 45);
+  ctx.fillText('Material Source', legendX + 28, legendY + 55);
 
   // Arrow line
   ctx.strokeStyle = '#3b82f6';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(legendX, legendY + 60);
-  ctx.lineTo(legendX + 14, legendY + 60);
+  ctx.moveTo(legendX, legendY + 75);
+  ctx.lineTo(legendX + 18, legendY + 75);
   ctx.stroke();
   ctx.fillStyle = '#374151';
-  ctx.fillText('Transport Route', legendX + 22, legendY + 65);
+  ctx.fillText('Transport Route', legendX + 28, legendY + 80);
 
   ctx.fillStyle = '#374151';
-  ctx.fillText('Distance & Materials Listed', legendX + 22, legendY + 85);
+  ctx.fillText('Distance & Materials Listed', legendX + 28, legendY + 100);
 };
-
 const handleKeyDown = (e) => {
   if (e.key === 'Escape') {
     const lastRow = leadData[leadData.length - 1];
