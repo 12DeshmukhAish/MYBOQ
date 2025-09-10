@@ -11,11 +11,13 @@ import { Link } from 'react-router-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import SSLCertificateInstallation from './SSL_Certificate';
 import { API_BASE_URL } from '../config';
+  const LAST_LOGIN_KEY = 'lastLoginInfo';
+const LOGIN_PREFERENCES_KEY = 'loginPreferences';
 const LoginPage = () => {
   const navigate = useNavigate();
   const location = useLocation()
    const currentYear = new Date().getFullYear();
-  
+
   // State management
   const [loginStep, setLoginStep] = useState('initial'); // initial, email, email-password, mobile, mobile-password
   const [mobileNumber, setMobileNumber] = useState('');
@@ -24,6 +26,8 @@ const LoginPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [lastLoginInfo, setLastLoginInfo] = useState(null);
+const [showClearLastLogin, setShowClearLastLogin] = useState(false);
   const [loginMethod, setLoginMethod] = useState(''); // 'email' or 'mobile'
 const [otp, setOtp] = useState('');
 const [otpLoading, setOtpLoading] = useState(false);
@@ -63,27 +67,11 @@ const formatTime = (seconds) => {
   return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
 };
 useEffect(() => {
-  // Check if we have prefill data from signup redirect
-  const location = navigate.location || window.location;
-  if (location.state?.prefillData) {
-    const { userName, contactMethod } = location.state.prefillData;
-    
-    if (contactMethod === 'email') {
-      setEmail(userName);
-      setLoginMethod('email');
-      setLoginStep('email-password');
-    } else if (contactMethod === 'mobile') {
-      setMobileNumber(userName);
-      setLoginMethod('mobile');
-      setLoginStep('mobile-password');
-    }
-    
-    // Clear the state to prevent it from persisting on page refresh
-    window.history.replaceState({}, document.title);
-  }
-}, []);
-useEffect(() => {
+  // Handle both navigation state and saved login info
   const { state } = location || {};
+  const savedLoginInfo = localStorage.getItem(LAST_LOGIN_KEY);
+  
+  // Priority 1: Check for prefill data from signup redirect
   if (state?.prefillData) {
     const { userName, contactMethod } = state.prefillData;
     
@@ -97,6 +85,75 @@ useEffect(() => {
       setLoginStep('mobile-password');
     }
     
+    // Clear the state to prevent persistence on page refresh
+    navigate(location.pathname, { replace: true });
+    return; // Exit early, don't load saved login info when prefill exists
+  }
+  
+  // Priority 2: Load saved login information only if no prefill data
+  if (savedLoginInfo) {
+    try {
+      const loginData = JSON.parse(savedLoginInfo);
+      setLastLoginInfo(loginData);
+      
+      // Auto-redirect to password screen for returning users
+      if (loginData.method === 'email') {
+        setEmail(loginData.username);
+        setLoginMethod('email');
+        setLoginStep('email-password');
+        setShowClearLastLogin(true);
+      } else if (loginData.method === 'mobile') {
+        setMobileNumber(loginData.username);
+        setLoginMethod('mobile');
+        setLoginStep('mobile-password');
+        setShowClearLastLogin(true);
+      }
+    } catch (error) {
+      console.error('Error parsing saved login info:', error);
+      localStorage.removeItem(LAST_LOGIN_KEY);
+    }
+  }
+}, [location, navigate]);
+// useEffect(() => {
+//   // Load last login information on component mount
+//   const savedLoginInfo = localStorage.getItem(LAST_LOGIN_KEY);
+//   const loginPrefs = localStorage.getItem(LOGIN_PREFERENCES_KEY);
+  
+//   if (savedLoginInfo) {
+//     try {
+//       const loginData = JSON.parse(savedLoginInfo);
+//       setLastLoginInfo(loginData);
+      
+//       // Auto-redirect to password screen if user was previously logged in
+//       // and no prefill data from signup
+//       const { state } = location || {};
+//       if (!state?.prefillData) {
+//         if (loginData.method === 'email') {
+//           setEmail(loginData.username);
+//           setLoginMethod('email');
+//           setLoginStep('email-password');
+//           setShowClearLastLogin(true);
+//         } else if (loginData.method === 'mobile') {
+//           setMobileNumber(loginData.username);
+//           setLoginMethod('mobile');
+//           setLoginStep('mobile-password');
+//           setShowClearLastLogin(true);
+//         }
+//       }
+//     } catch (error) {
+//       console.error('Error parsing saved login info:', error);
+//       localStorage.removeItem(LAST_LOGIN_KEY);
+//     }
+//   }
+// }, [location]);
+useEffect(() => {
+  // Check for session expiry message from navigation state OR URL parameters
+  const { state } = location || {};
+  const urlParams = new URLSearchParams(location.search);
+  
+  if (state?.sessionExpired || urlParams.get('sessionExpired') === 'true') {
+    toast.warn(state?.message || 'Your session has expired. Please login again.');
+    // Clear the state and URL parameters
     navigate(location.pathname, { replace: true });
   }
 }, [location, navigate]);
@@ -329,11 +386,12 @@ const handleManualSSLInstall = () => {
             setError(badRequestMsg);
             toast.error(badRequestMsg);
             break;
-          case 401:
-            const unauthorizedMsg = responseData?.message || 'Invalid credentials. Please check your username and password.';
-            setError(unauthorizedMsg);
-            toast.error(unauthorizedMsg);
-            break;
+         case 401:
+  const unauthorizedMsg = responseData?.message || 'Invalid credentials. Please check your username and password.';
+  setError(unauthorizedMsg);
+  toast.error(unauthorizedMsg);
+  handleFailedLoginAttempt(); // ADD THIS LINE
+  break;
           case 403:
             const forbiddenMsg = responseData?.message || 'Access forbidden. Please contact support.';
             setError(forbiddenMsg);
@@ -389,6 +447,30 @@ const handleSuccessfulLogin = (responseData) => {
     localStorage.setItem('mobile', responseData.mobile);
   }
   
+  // Fix: Properly increment login count based on existing data
+  const previousLoginCount = lastLoginInfo?.username === (loginMethod === 'email' ? email : mobileNumber) 
+    ? (lastLoginInfo.loginCount || 0) 
+    : 0;
+  
+  const loginInfo = {
+    username: loginMethod === 'email' ? email : mobileNumber,
+    method: loginMethod,
+    timestamp: new Date().toISOString(),
+    loginCount: previousLoginCount + 1,
+    lastSuccessfulLogin: new Date().toISOString()
+  };
+  
+  localStorage.setItem(LAST_LOGIN_KEY, JSON.stringify(loginInfo));
+  
+  // Save login preferences
+  const preferences = {
+    preferredMethod: loginMethod,
+    lastLoginDate: new Date().toISOString(),
+    consecutiveLogins: loginInfo.loginCount
+  };
+  
+  localStorage.setItem(LOGIN_PREFERENCES_KEY, JSON.stringify(preferences));
+   clearFailedAttempts();
   toast.success('Login successful! Redirecting...', {
     position: "top-right",
     autoClose: 2000,
@@ -401,6 +483,43 @@ const handleSuccessfulLogin = (responseData) => {
   setTimeout(() => {
     navigate('/mywork');
   }, 2000);
+};
+
+// Add this new function to clear saved login information
+const handleClearLastLogin = () => {
+  localStorage.removeItem(LAST_LOGIN_KEY);
+  localStorage.removeItem(LOGIN_PREFERENCES_KEY);
+  setLastLoginInfo(null);
+  setShowClearLastLogin(false);
+  
+  // Reset to initial state
+  setEmail('');
+  setMobileNumber('');
+  setPassword('');
+  setLoginMethod('');
+  setLoginStep('initial');
+  setError('');
+  
+  toast.info('Login history cleared');
+};
+const handleSessionExpiredRedirect = (expiredUserData) => {
+  // This function can be called when session expires
+  const loginInfo = {
+    username: expiredUserData.email || expiredUserData.mobile || expiredUserData.userName,
+    method: expiredUserData.email ? 'email' : 'mobile',
+    timestamp: new Date().toISOString(),
+    sessionExpired: true
+  };
+  
+  localStorage.setItem(LAST_LOGIN_KEY, JSON.stringify(loginInfo));
+  
+  // Navigate to login with session expired message
+  navigate('/login', { 
+    state: { 
+      sessionExpired: true,
+      message: 'Your session has expired. Please login again.' 
+    }
+  });
 };
 const handleLoginError = (error) => {
   let errorMessage = 'Login failed. Please try again.';
@@ -479,6 +598,25 @@ const handleSSLRetry = () => {
     const fakeEvent = { preventDefault: () => {} };
     handleOtpVerification(fakeEvent);
   }
+};
+const handleFailedLoginAttempt = () => {
+  const currentUsername = loginMethod === 'email' ? email : mobileNumber;
+  const attemptKey = `loginAttempts_${currentUsername}`;
+  const attempts = parseInt(localStorage.getItem(attemptKey) || '0') + 1;
+  
+  localStorage.setItem(attemptKey, attempts.toString());
+  localStorage.setItem(`${attemptKey}_timestamp`, new Date().toISOString());
+  
+  // Clear attempts after successful login
+  if (attempts >= 3) {
+    toast.warn(`Multiple failed attempts detected for ${currentUsername}`);
+  }
+};
+const clearFailedAttempts = () => {
+  const currentUsername = loginMethod === 'email' ? email : mobileNumber;
+  const attemptKey = `loginAttempts_${currentUsername}`;
+  localStorage.removeItem(attemptKey);
+  localStorage.removeItem(`${attemptKey}_timestamp`);
 };
 const sendOTP = async () => {
   try {
@@ -894,14 +1032,14 @@ const handleResendOtp = async () => {
 
 
   // Render the password step (common for both email and mobile)
-  const renderPasswordStep = () => (
+ const renderPasswordStep = () => (
   <motion.div 
     variants={containerVariants}
     initial="hidden"
     animate="visible"
     className="w-full max-w-md mx-auto space-y-4 sm:space-y-6"
   >
-    <motion.div className="flex items-center mb-4">
+    <motion.div className="flex items-center justify-between mb-4">
       <motion.button
         type="button"
         onClick={() => {
@@ -921,6 +1059,19 @@ const handleResendOtp = async () => {
       >
         ← Back
       </motion.button>
+      
+      {/* Fix: Move Clear History button here and improve styling */}
+      {showClearLastLogin && (
+        <motion.button
+          type="button"
+          onClick={handleClearLastLogin}
+          className="text-red-500 hover:text-red-700 font-medium transition-all text-xs sm:text-sm px-2 py-1 rounded border border-red-200 hover:bg-red-50"
+          whileHover={{ scale: 1.05 }}
+          title="Clear saved login information"
+        >
+          Clear History
+        </motion.button>
+      )}
     </motion.div>
     
     <motion.h2 
@@ -932,10 +1083,33 @@ const handleResendOtp = async () => {
 
     <form onSubmit={handlePasswordSubmit}>
       <motion.div variants={itemVariants} className="mb-4">
-        <div className="bg-blue-50 border border-blue-100 text-blue-600 px-3 sm:px-4 py-2 sm:py-3 rounded-lg text-xs sm:text-sm">
+        <div className={`${lastLoginInfo?.sessionExpired ? 'bg-yellow-50 border-yellow-200 text-yellow-700' : 'bg-blue-50 border-blue-100 text-blue-600'} px-3 sm:px-4 py-2 sm:py-3 rounded-lg text-xs sm:text-sm`}>
+          {lastLoginInfo?.sessionExpired && (
+            <div className="mb-2 font-medium">Your session has expired. Please login again.</div>
+          )}
           {loginMethod === 'email' 
-            ? `Signing in with email: ${email}` 
-            : `Signing in with mobile: +91 ${mobileNumber}`
+            ? (
+              <div>
+                <span>Welcome back! Signing in with email: </span>
+                <span className="font-medium">{email}</span>
+                {lastLoginInfo?.loginCount && (
+                  <span className="ml-2 text-xs opacity-75">
+                    {/* ({lastLoginInfo.loginCount} previous logins) */}
+                  </span>
+                )}
+              </div>
+            )
+            : (
+              <div>
+                <span>Welcome back! Signing in with mobile: </span>
+                <span className="font-medium">+91 {mobileNumber}</span>
+                {lastLoginInfo?.loginCount && (
+                  <span className="ml-2 text-xs opacity-75">
+                    ({lastLoginInfo.loginCount} previous logins)
+                  </span>
+                )}
+              </div>
+            )
           }
         </div>
       </motion.div>
@@ -1252,7 +1426,89 @@ return (
   </div>
 );
 };
-
+export const clearUserSession = () => {
+  // Clear all user session data but keep login history
+  localStorage.removeItem('user');
+  localStorage.removeItem('authToken');
+  localStorage.removeItem('jwt');
+  localStorage.removeItem('Id');
+  localStorage.removeItem('id');
+  localStorage.removeItem('fullName');
+  localStorage.removeItem('mobile');
+  // Keep LAST_LOGIN_KEY and LOGIN_PREFERENCES_KEY for next login
+};
+export const handleSessionExpiry = (expiredUserData = null) => {
+  let loginInfo = null;
+  
+  try {
+    // Try to get current user data
+    const currentUser = expiredUserData || JSON.parse(localStorage.getItem('user') || '{}');
+    
+    if (currentUser && (currentUser.email || currentUser.mobile || currentUser.userName)) {
+      // Get existing login info to preserve count
+      const existingInfo = JSON.parse(localStorage.getItem(LAST_LOGIN_KEY) || '{}');
+      
+      loginInfo = {
+        username: currentUser.email || currentUser.mobile || currentUser.userName,
+        method: currentUser.email ? 'email' : 'mobile',
+        timestamp: new Date().toISOString(),
+        sessionExpired: true,
+        logoutReason: 'Session expired',
+        loginCount: existingInfo.loginCount || 0 // Preserve login count
+      };
+    }
+  } catch (error) {
+    console.error('Error handling session expiry:', error);
+  }
+  
+  // Clear session data but keep login history
+  clearUserSession();
+  
+  // Save login info with session expired flag
+  if (loginInfo) {
+    localStorage.setItem(LAST_LOGIN_KEY, JSON.stringify(loginInfo));
+  }
+  
+  // Navigate to login with session expired state
+  if (typeof window !== 'undefined') {
+    window.location.href = '/login?sessionExpired=true';
+  }
+};
+// Function for forced logout with reason
+export const handleForceLogout = (reason = 'Logged out') => {
+  let loginInfo = null;
+  
+  try {
+    const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+    
+    if (currentUser && (currentUser.email || currentUser.mobile || currentUser.userName)) {
+      // FIX: Get existing login info to preserve count
+      const existingInfo = JSON.parse(localStorage.getItem(LAST_LOGIN_KEY) || '{}');
+      
+      loginInfo = {
+        username: currentUser.email || currentUser.mobile || currentUser.userName,
+        method: currentUser.email ? 'email' : 'mobile',
+        timestamp: new Date().toISOString(),
+        sessionExpired: reason.toLowerCase().includes('session') || reason.toLowerCase().includes('expired'),
+        logoutReason: reason,
+        loginCount: existingInfo.loginCount || 0 // ADD THIS LINE
+      };
+    }
+  } catch (error) {
+    console.error('Error during force logout:', error);
+  }
+  
+  // Clear session data
+  clearUserSession();
+  
+  // Save login info
+  if (loginInfo) {
+    localStorage.setItem(LAST_LOGIN_KEY, JSON.stringify(loginInfo));
+  }
+  
+  // Navigate to login
+  window.location.href = '/login';
+};
 export default LoginPage;
 
 
