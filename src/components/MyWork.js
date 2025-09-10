@@ -5,6 +5,7 @@ import {
   ChevronUp,
   Trash2,
   FileText,
+  faArrowRight,
   Copy,
   Edit,
 } from "lucide-react";

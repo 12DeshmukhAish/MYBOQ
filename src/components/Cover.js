@@ -1,3 +1,613 @@
+// import React, { useState, useRef, useEffect } from 'react';
+// import { X, Download, ArrowLeft, Edit2, Save, Plus, Check, Camera } from 'lucide-react';
+// import ExcelJS from 'exceljs';
+// import { saveAs } from 'file-saver';
+// import { LuLoaderCircle } from "react-icons/lu";
+// import { API_BASE_URL } from '../config';
+
+// const CoverPageGenerator = () => {
+//   const [userEditableData, setUserEditableData] = useState({
+//     companyLogo: null,
+//     companyName: '',
+//     address: '',
+//     contactNo: ''
+//   });
+  
+//   const [autoPopulatedData, setAutoPopulatedData] = useState({
+//     workName: '',
+//     clientName: '',
+//     propertyNo: '',
+//     propertyAddress: '',
+//     estimateCost: '',
+//     year: '',
+//     preparedBy: ''
+//   });
+
+//   const [previewLogo, setPreviewLogo] = useState(null);
+//   const coverPageRef = useRef(null);
+//   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+//   const [isLoadingWorkOrder, setIsLoadingWorkOrder] = useState(false);
+//   const [isSaving, setIsSaving] = useState(false);
+//   const [isEditMode, setIsEditMode] = useState(false);
+//   const [ssrOptions, setSSROptions] = useState([]);
+//   const [grandTotal, setGrandTotal] = useState(0);
+//   const [validationErrors, setValidationErrors] = useState({});
+//   const [lastUpdated, setLastUpdated] = useState(null);
+//   const [isGrandTotalLoading, setIsGrandTotalLoading] = useState(false);
+
+//   // Load data on component mount
+//   useEffect(() => {
+//     loadAllData();
+//   }, []);
+
+//   const loadAllData = async () => {
+//     try {
+//       // Load saved user data
+//       const savedUserData = localStorage.getItem('coverPageUserData');
+//       if (savedUserData) {
+//         const parsedUserData = JSON.parse(savedUserData);
+//         setUserEditableData(parsedUserData);
+//         if (parsedUserData.companyLogo) {
+//           setPreviewLogo(parsedUserData.companyLogo);
+//         }
+//       }
+
+//       // Load auto-populated data
+//       await loadAutoPopulatedData();
+
+//     } catch (error) {
+//       console.error("Error loading data:", error);
+//     }
+//   };
+
+//   const getSSRNameById = (ssrId) => {
+//     if (!ssrId || !ssrOptions.length) return '';
+//     const ssrOption = ssrOptions.find(option => option.id === parseInt(ssrId));
+//     return ssrOption ? ssrOption.name : '';
+//   };
+
+//   // Fetch SSR options
+//   useEffect(() => {
+//     const fetchSSROptions = async () => {
+//       try {
+//         const jwtToken = localStorage.getItem('jwtToken');
+        
+//         const response = await fetch(`${API_BASE_URL}/api/ssr`, {
+//           method: 'GET',
+//           headers: {
+//             'Accept': '*/*',
+//             'Authorization': `Bearer ${jwtToken}`
+//           }
+//         });
+
+//         if (!response.ok) {
+//           throw new Error(`HTTP error! status: ${response.status}`);
+//         }
+
+//         const data = await response.json();
+//         setSSROptions(data);
+//       } catch (err) {
+//         console.error('Error fetching SSR options:', err);
+//       }
+//     };
+
+//     const jwtToken = localStorage.getItem('jwtToken');
+//     if (jwtToken) {
+//       fetchSSROptions();
+//     }
+//   }, []);
+
+//   const fetchWorkOrderDetails = async () => {
+//     const workOrderId = localStorage.getItem('workorderId') || localStorage.getItem('workOrderId');
+//     const jwtToken = localStorage.getItem('jwtToken');
+
+//     if (!workOrderId || !jwtToken) {
+//       console.log('Missing workOrderId or jwtToken');
+//       return null;
+//     }
+
+//     setIsLoadingWorkOrder(true);
+//     try {
+//       const response = await fetch(`${API_BASE_URL}/api/workorders/${workOrderId}`, {
+//         headers: {
+//           "Authorization": `Bearer ${jwtToken}`,
+//           "Accept": "*/*"
+//         }
+//       });
+           
+//       if (!response.ok) {
+//         throw new Error(`HTTP error! Status: ${response.status}`);
+//       }
+           
+//       const data = await response.json();
+//       const ssrName = getSSRNameById(data.ssr);
+      
+//       // Update localStorage with fresh data
+//       localStorage.setItem('nameOfWork', data.nameOfWork || '');
+//       localStorage.setItem('ssr', data.ssr || '');
+//       localStorage.setItem('ssrName', ssrName);
+//       localStorage.setItem('preparedBySignature', data.preparedBySignature || '');
+      
+//       return {
+//         nameOfWork: data.nameOfWork || '',
+//         ssr: data.ssr || '',
+//         ssrName: ssrName,
+//         preparedBySignature: data.preparedBySignature || ''
+//       };
+//     } catch (error) {
+//       console.error("Error fetching work order details:", error);
+//       return null;
+//     } finally {
+//       setIsLoadingWorkOrder(false);
+//     }
+//   };
+
+//   const loadAutoPopulatedData = async () => {
+//     try {
+//       setIsLoadingWorkOrder(true);
+      
+//       // First try to get work order data from localStorage
+//       let workName = localStorage.getItem('abstractWorkName') || localStorage.getItem('nameOfWork') || '';
+//       let ssrYear = localStorage.getItem('ssr') || '';
+//       let ssrName = localStorage.getItem('ssrName') || '';
+//       let preparedBy = localStorage.getItem('preparedBySignature') || localStorage.getItem('preparedBy') || '';
+      
+//       // If essential data is missing, fetch from API
+//       if (!workName || !ssrYear || !ssrName) {
+//         console.log('Missing essential work order data, fetching from API...');
+//         const apiData = await fetchWorkOrderDetails();
+        
+//         if (apiData) {
+//           workName = apiData.nameOfWork || workName;
+//           ssrYear = apiData.ssr || ssrYear;
+//           ssrName = apiData.ssrName || ssrName;
+//           preparedBy = apiData.preparedBySignature || preparedBy;
+//         }
+//       }
+
+//       // Load construction estimate and calculate grand total
+//       const grandTotalAmount = await fetchGrandTotalFromStorage();
+      
+//       // Format SSR year if needed
+//       if (ssrYear && !ssrYear.includes('-')) {
+//         const currentYear = new Date().getFullYear();
+//         ssrYear = `${currentYear}-${(currentYear + 1).toString().substr(2, 2)}`;
+//       }
+      
+//       // Update auto-populated data
+//       setAutoPopulatedData({
+//         workName: workName,
+//         clientName: '', // This will be filled by user
+//         propertyNo: '', // This will be filled by user
+//         propertyAddress: '', // This will be filled by user
+//         estimateCost: grandTotalAmount.toString(),
+//         year: ssrName || ssrYear,
+//         preparedBy: preparedBy
+//       });
+
+//     } catch (error) {
+//       console.error("Error loading auto-populated data:", error);
+//     } finally {
+//       setIsLoadingWorkOrder(false);
+//     }
+//   };
+
+//   const fetchGrandTotalFromStorage = () => {
+//     try {
+//       const storedGrandTotal = localStorage.getItem('grandTotal');
+//       if (storedGrandTotal) {
+//         const grandTotalData = JSON.parse(storedGrandTotal);
+//         const amount = grandTotalData.amount || 0;
+//         setGrandTotal(amount);
+//         setLastUpdated(grandTotalData.timestamp || null);
+//         console.log('Grand total fetched from localStorage:', amount);
+//         return amount;
+//       } else {
+//         setGrandTotal(0);
+//         setLastUpdated(null);
+//         console.log('No grand total found in localStorage');
+//         return 0;
+//       }
+//     } catch (error) {
+//       console.error('Error fetching grand total from localStorage:', error);
+//       setGrandTotal(0);
+//       setLastUpdated(null);
+//       return 0;
+//     }
+//   };
+
+//   // Auto-refresh grand total
+//   useEffect(() => {
+//     fetchGrandTotalFromStorage();
+    
+//     const interval = setInterval(() => {
+//       const storedGrandTotal = localStorage.getItem('grandTotal');
+//       if (storedGrandTotal) {
+//         try {
+//           const grandTotalData = JSON.parse(storedGrandTotal);
+//           const currentTimestamp = grandTotalData.timestamp;
+          
+//           if (currentTimestamp !== lastUpdated) {
+//             setGrandTotal(grandTotalData.amount || 0);
+//             setLastUpdated(currentTimestamp);
+//             setAutoPopulatedData(prev => ({
+//               ...prev,
+//               estimateCost: (grandTotalData.amount || 0).toString()
+//             }));
+//           }
+//         } catch (error) {
+//           console.error('Error checking grand total update:', error);
+//         }
+//       }
+//     }, 2000);
+    
+//     return () => clearInterval(interval);
+//   }, [lastUpdated]);
+
+//   // Handle user editable field changes
+//   const handleUserFieldChange = (field, value) => {
+//     setUserEditableData(prev => ({
+//       ...prev,
+//       [field]: value
+//     }));
+//     setHasUnsavedChanges(true);
+//   };
+
+//   const handleAutoFieldChange = (field, value) => {
+//     setAutoPopulatedData(prev => ({
+//       ...prev,
+//       [field]: value
+//     }));
+//     setHasUnsavedChanges(true);
+//   };
+
+//   const handleLogoChange = (e) => {
+//     const file = e.target.files[0];
+//     if (file) {
+//       const reader = new FileReader();
+//       reader.onload = (e) => {
+//         setPreviewLogo(e.target.result);
+//         handleUserFieldChange('companyLogo', e.target.result);
+//       };
+//       reader.readAsDataURL(file);
+//     }
+//   };
+
+//   const validateContactNumber = (contactNo) => {
+//     const digitsOnly = contactNo.replace(/\D/g, '');
+    
+//     if (!contactNo.trim()) {
+//       return "Contact number is required";
+//     }
+    
+//     if (digitsOnly.length !== 10) {
+//       return "Contact number must be exactly 10 digits";
+//     }
+    
+//     if (!/^[6-9]/.test(digitsOnly)) {
+//       return "Contact number must start with 6, 7, 8, or 9";
+//     }
+    
+//     return null;
+//   };
+
+//   const handleSaveUserData = () => {
+//     // Validate contact number
+//     const contactError = validateContactNumber(userEditableData.contactNo);
+//     if (contactError) {
+//       setValidationErrors(prev => ({ ...prev, contactNo: contactError }));
+//       alert(`Contact Number Error: ${contactError}`);
+//       return;
+//     }
+
+//     // Validate required user fields
+//     const requiredUserFields = ['companyName', 'address', 'contactNo'];
+//     const missingUserFields = requiredUserFields.filter(field => 
+//       !userEditableData[field] || userEditableData[field].toString().trim() === ''
+//     );
+    
+//     if (missingUserFields.length > 0) {
+//       alert(`Please fill in: ${missingUserFields.join(', ')}`);
+//       return;
+//     }
+
+//     setValidationErrors({});
+    
+//     // Save user data to localStorage
+//     localStorage.setItem('coverPageUserData', JSON.stringify(userEditableData));
+    
+//     // Also save combined data for PDF generation
+//     const combinedData = { ...userEditableData, ...autoPopulatedData };
+//     localStorage.setItem('coverPageData', JSON.stringify(combinedData));
+//     localStorage.setItem('coverPageGenerated', 'true');
+    
+//     setHasUnsavedChanges(false);
+//     setIsEditMode(false);
+//     alert("Cover page information saved successfully!");
+//   };
+
+//   const formatGrandTotal = (amount) => {
+//     if (amount === undefined || amount === null || amount === '') return '₹0.00';
+//     const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
+//     if (isNaN(numAmount)) return '₹0.00';
+//     if (numAmount === 0) return '₹0.00';
+    
+//     return `₹${numAmount.toLocaleString('en-IN', { 
+//       minimumFractionDigits: 2, 
+//       maximumFractionDigits: 2 
+//     })}`;
+//   };
+
+//   const EditableField = ({ value, onChange, placeholder, className = "", type = "text", multiline = false }) => {
+//     if (!isEditMode) {
+//       return <span className={className}>{value || placeholder}</span>;
+//     }
+
+//     if (multiline) {
+//       return (
+//         <textarea
+//           value={value}
+//           onChange={(e) => onChange(e.target.value)}
+//           placeholder={placeholder}
+//           className={`${className} border-2 border-blue-300 rounded px-2 py-1 bg-blue-50 min-h-[2rem] resize-none`}
+//           rows="2"
+//         />
+//       );
+//     }
+
+//     return (
+//       <input
+//         type={type}
+//         value={value}
+//         onChange={(e) => onChange(e.target.value)}
+//         placeholder={placeholder}
+//         className={`${className} border-2 border-blue-300 rounded px-2 py-1 bg-blue-50 min-w-[200px]`}
+//       />
+//     );
+//   };
+
+//   return (
+//     <div className="w-full h-full flex flex-col items-center justify-center p-4">
+//       <div className="w-full max-w-4xl">
+//         {/* Header with controls */}
+//         <div className="mb-4 flex justify-between items-center">
+//           <h2 className="text-2xl font-bold">Cover Page Generator</h2>
+//           <div className="flex gap-4">
+//             {!isEditMode ? (
+//               <button 
+//                 onClick={() => setIsEditMode(true)}
+//                 className="bg-blue-600 text-white py-2 px-4 rounded-md flex items-center gap-2 hover:bg-blue-700 transition-colors"
+//               >
+//                 <Edit2 size={18} /> Edit Details
+//               </button>
+//             ) : (
+//               <div className="flex gap-2">
+//                 <button 
+//                   onClick={() => {
+//                     setIsEditMode(false);
+//                     setHasUnsavedChanges(false);
+//                     // Reload user data from localStorage to discard changes
+//                     const savedUserData = localStorage.getItem('coverPageUserData');
+//                     if (savedUserData) {
+//                       const parsedUserData = JSON.parse(savedUserData);
+//                       setUserEditableData(parsedUserData);
+//                       if (parsedUserData.companyLogo) {
+//                         setPreviewLogo(parsedUserData.companyLogo);
+//                       }
+//                     }
+//                   }}
+//                   className="bg-gray-500 text-white py-2 px-4 rounded-md hover:bg-gray-600 transition-colors"
+//                 >
+//                   Cancel
+//                 </button>
+//                 <button 
+//                   onClick={handleSaveUserData}
+//                   disabled={isSaving}
+//                   className="bg-green-600 text-white py-2 px-4 rounded-md hover:bg-green-700 transition-colors flex items-center gap-2 disabled:opacity-50"
+//                 >
+//                   {isSaving ? (
+//                     <LuLoaderCircle className="w-4 h-4 animate-spin" />
+//                   ) : (
+//                     <Save size={18} />
+//                   )}
+//                   Save
+//                 </button>
+//               </div>
+//             )}
+//           </div>
+//         </div>
+
+//         {/* Edit Mode Instructions */}
+//         {isEditMode && (
+//           <div className="mb-4 p-3 bg-blue-100 border border-blue-300 rounded-md">
+//             <p className="text-blue-800 text-sm">
+//               <strong>Edit Mode:</strong> Click on the highlighted fields to edit company information. 
+//               Auto-populated fields (work details, costs) update automatically.
+//             </p>
+//           </div>
+//         )}
+        
+//         {/* Cover Page Preview */}
+//         <div 
+//           ref={coverPageRef} 
+//           className="w-full aspect-[1/1.414] border-2 border-gray-300 bg-white shadow-lg relative" 
+//           style={{ maxWidth: '794px', maxHeight: '1123px' }}
+//         >
+//           <div className="w-full h-full border-8 border-white p-2">
+//             <div className="w-full h-full border-4 border-gray-800 p-1">
+//               <div className="w-full h-full border-4 border-gray-800 flex flex-col items-center p-4 md:p-8">
+                
+//                 {/* Company Logo and Name Section */}
+//                 <div className="flex flex-col items-center mb-8 md:mb-12">
+//                   {/* Logo Upload Area */}
+//                   <div className="h-24 md:h-32 mb-4 flex items-center justify-center">
+//                     {isEditMode && !previewLogo ? (
+//                       <div className="border-2 border-dashed border-blue-300 rounded-lg p-4 text-center cursor-pointer hover:bg-blue-50">
+//                         <input
+//                           type="file"
+//                           accept="image/*"
+//                           onChange={handleLogoChange}
+//                           className="hidden"
+//                           id="logo-upload"
+//                         />
+//                         <label htmlFor="logo-upload" className="cursor-pointer">
+//                           <Camera size={32} className="text-blue-400 mx-auto mb-2" />
+//                           <p className="text-sm text-blue-600">Upload Logo</p>
+//                         </label>
+//                       </div>
+//                     ) : previewLogo ? (
+//                       <div className="relative">
+//                         <img 
+//                           src={previewLogo} 
+//                           alt="Company Logo" 
+//                           className="h-24 md:h-32 object-contain"
+//                         />
+//                         {isEditMode && (
+//                           <button
+//                             onClick={() => document.getElementById('logo-upload').click()}
+//                             className="absolute -top-2 -right-2 bg-blue-600 text-white rounded-full p-1 hover:bg-blue-700"
+//                           >
+//                             <Edit2 size={12} />
+//                           </button>
+//                         )}
+//                         <input
+//                           type="file"
+//                           accept="image/*"
+//                           onChange={handleLogoChange}
+//                           className="hidden"
+//                           id="logo-upload"
+//                         />
+//                       </div>
+//                     ) : (
+//                       <div className="h-24 md:h-32 flex items-center text-gray-400">
+//                         [Company Logo]
+//                       </div>
+//                     )}
+//                   </div>
+                  
+//                   <div className="text-center w-full">
+//                     <h1 className="text-3xl md:text-5xl font-bold uppercase tracking-wide mb-2">
+//                       <EditableField
+//                         value={userEditableData.companyName}
+//                         onChange={(value) => handleUserFieldChange('companyName', value)}
+//                         placeholder="COMPANY NAME"
+//                         className="text-center"
+//                       />
+//                     </h1>
+                    
+//                     <p className="text-lg md:text-xl text-gray-700 mt-2">
+//                       <EditableField
+//                         value={userEditableData.address}
+//                         onChange={(value) => handleUserFieldChange('address', value)}
+//                         placeholder="Company Address"
+//                         className="text-center"
+//                       />
+//                     </p>
+                    
+//                     <p className="text-lg md:text-xl text-gray-700 mt-1">
+//                       Contact: <EditableField
+//                         value={userEditableData.contactNo}
+//                         onChange={(value) => handleUserFieldChange('contactNo', value)}
+//                         placeholder="Contact Number"
+//                         className="text-center"
+//                         type="tel"
+//                       />
+//                       {isEditMode && validationErrors.contactNo && (
+//                         <div className="text-red-500 text-sm mt-1">{validationErrors.contactNo}</div>
+//                       )}
+//                     </p>
+//                   </div>
+//                 </div>
+                
+//                 {/* Estimate Title */}
+//                 <div className="mb-10 md:mb-16">
+//                   <div className="border-2 border-gray-800 px-12 py-5 inline-block">
+//                     <h2 className="text-3xl md:text-5xl font-bold text-blue-600">ESTIMATE</h2>
+//                   </div>
+//                 </div>
+                
+//                 {/* Work Details */}
+//                 <div className="w-full flex-grow flex flex-col justify-center text-center">
+//                   <div className="mb-6 md:mb-10">
+//                     <p className="text-xl md:text-2xl text-red-600 font-bold mb-2">NAME OF WORK</p>
+//                     <p className="text-xl md:text-2xl text-red-600 font-bold uppercase mb-6 md:mb-8">
+//                       "{autoPopulatedData.workName || 'WORK NAME'}" FOR<br/>
+//                       <EditableField
+//                         value={autoPopulatedData.clientName}
+//                         onChange={(value) => handleAutoFieldChange('clientName', value)}
+//                         placeholder="CLIENT NAME"
+//                         className="font-bold text-red-600 text-xl md:text-2xl"
+//                       />
+//                     </p>
+//                   </div>
+                  
+//                   <p className="text-lg md:text-2xl mb-6 md:mb-10">
+//                     PROPERTY NO <EditableField
+//                       value={autoPopulatedData.propertyNo}
+//                       onChange={(value) => handleAutoFieldChange('propertyNo', value)}
+//                       placeholder="Property No"
+//                       className="font-normal"
+//                     />, <EditableField
+//                       value={autoPopulatedData.propertyAddress}
+//                       onChange={(value) => handleAutoFieldChange('propertyAddress', value)}
+//                       placeholder="Property Address"
+//                       className="font-normal"
+//                     />
+//                   </p>
+                  
+//                   <div className="mb-8 md:mb-12 text-center">
+//                     <p className="text-lg md:text-2xl font-bold">
+//                       <span>ESTIMATE COST : Rs. {formatGrandTotal(grandTotal).replace('₹', '')}</span>
+//                       {isLoadingWorkOrder && (
+//                         <LuLoaderCircle className="inline-block ml-2 w-5 h-5 animate-spin" />
+//                       )}
+//                     </p>
+//                   </div>
+                  
+//                   <p className="text-lg md:text-xl text-gray-700">
+//                     ADOPTED SOR OF {autoPopulatedData.year || 'YEAR'}
+//                   </p>
+                  
+//                   <div className="mt-auto pt-8">
+//                     <div className="text-center">
+//                       <p className="text-lg md:text-xl font-bold text-gray-800">
+//                         Prepared By: {autoPopulatedData.preparedBy || 'Not specified'}
+//                       </p>
+//                     </div>
+//                   </div>
+//                 </div>
+//               </div>
+//             </div>
+//           </div>
+//         </div>
+
+//         {/* Status and Actions */}
+//         <div className="mt-4 flex justify-between items-center">
+//           <div className="text-sm text-gray-600">
+//             {hasUnsavedChanges && (
+//               <span className="text-orange-600">• Unsaved changes</span>
+//             )}
+//             {grandTotal > 0 && (
+//               <span className="ml-4">
+//                 Last updated: {new Date(lastUpdated).toLocaleTimeString()}
+//               </span>
+//             )}
+//           </div>
+          
+//           <div className="flex gap-2">
+//             {/* Add download buttons here if needed */}
+//           </div>
+//         </div>
+//       </div>
+//     </div>
+//   );
+// };
+
+// export default CoverPageGenerator;
+
+
+
+
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Download, ArrowLeft, Edit2, Save, Plus } from 'lucide-react';
 import ExcelJS from 'exceljs';

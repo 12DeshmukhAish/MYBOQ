@@ -10,6 +10,7 @@ import {
   faChevronDown, 
   faTrash, 
   faSpinner, 
+  faArrowRight,
   faPlus, 
   faSave, 
   faPencilAlt,
@@ -70,6 +71,7 @@ const [showNewItemForm, setShowNewItemForm] = useState({});
   const [itemId, setItemId] = useState(null); // Fix for itemId not defined
   const [itemsFromParent, setItemsFromParent] = useState([]); // Fix for itemsFromParent not defined
   const [updatedItems, setUpdatedItems] = useState([]); 
+  const [selectedReportType, setSelectedReportType] = useState('');
   const [itemOptionsLoaded, setItemOptionsLoaded] = useState(false);
 const [itemOptionsLoading, setItemOptionsLoading] = useState(false);
 const [ssrOptions, setSSROptions] = useState([]);
@@ -2742,7 +2744,13 @@ const toggleSubwork = async (subworkId) => {
       setSelectedItem(null);
     }
   };
-
+const handleNext = () => {
+  if (selectedReportType === 'bank') {
+    navigateToPdfPreview();
+  } else if (selectedReportType === 'mts') {
+    navigateToLead();
+  }
+};
   // Handle form input changes
   const handleItemFormChange = (e) => {
     const { name, value } = e.target;
@@ -6558,43 +6566,55 @@ const calculateAllSubworksTotal = () => {
       </motion.div>
     <div className="mt-8 mb-6">
   <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-    <h3 className="text-lg font-semibold text-gray-800 mb-4 text-center">Choose Report Type</h3>
-         
-    <div className="flex flex-col md:flex-row gap-4">
-      <div className="flex-1 bg-blue-50 rounded-lg p-4 border border-blue-200">
-        <div className="text-center mb-3">
-          <FontAwesomeIcon icon={faFileAlt} className="text-blue-600 text-2xl mb-2" />
+    <h3 className="text-lg font-semibold text-gray-800 mb-6 text-center">
+      Which type of report do you want to generate?
+    </h3>
+    
+    <div className="flex flex-col md:flex-row gap-4 mb-6">
+      <div 
+        className={`flex-1 rounded-lg p-4 border cursor-pointer transition-all ${
+          selectedReportType === 'bank' 
+            ? 'bg-orange-100 border-orange-400 ring-2 ring-orange-200' 
+            : 'bg-orange-50 border-orange-200 hover:bg-orange-100'
+        }`}
+        onClick={() => setSelectedReportType('bank')}
+      >
+        <div className="text-center">
+          <FontAwesomeIcon icon={faFileAlt} className="text-orange-600 text-2xl mb-2" />
           <h4 className="font-medium text-gray-800">Bank Estimate</h4>
           <p className="text-xs text-gray-600">Complete estimate for bank submission</p>
         </div>
-        <div className="flex justify-center mt-8 space-x-4">
-          <button
-            className="bg-blue-600 text-white py-3 px-6 rounded-lg hover:bg-orange-700 transition-colors flex items-center text-base shadow-md"
-            onClick={navigateToPdfPreview}
-          >
-            <FontAwesomeIcon icon={faFileAlt} className="mr-2" />
-            Save and Review
-          </button>
-        </div>
       </div>
-             
-      <div className="flex-1 bg-orange-50 rounded-lg p-4 border border-orange-200">
-        <div className="text-center mb-3">
+
+      <div 
+        className={`flex-1 rounded-lg p-4 border cursor-pointer transition-all ${
+          selectedReportType === 'mts' 
+            ? 'bg-orange-100 border-orange-400 ring-2 ring-orange-200' 
+            : 'bg-orange-50 border-orange-200 hover:bg-orange-100'
+        }`}
+        onClick={() => setSelectedReportType('mts')}
+      >
+        <div className="text-center">
           <FontAwesomeIcon icon={faFileAlt} className="text-orange-600 text-2xl mb-2" />
           <h4 className="font-medium text-gray-800">MTS Report</h4>
           <p className="text-xs text-gray-600">Continue with lead charges & transportation</p>
         </div>
-        
-        <div className="flex justify-center mt-8 space-x-4">
-          <button
-            className="bg-orange-600 text-white py-3 px-6 rounded-lg hover:bg-orange-700 transition-colors flex items-center text-base shadow-md"
-            onClick={navigateToLead}
-          >
-            <FontAwesomeIcon icon={faFileAlt} className="mr-2" />
-            Go To Lead
-          </button>
-        </div>
       </div>
+    </div>
+
+    <div className="flex justify-center">
+      <button
+        className={`py-3 px-8 rounded-lg transition-colors flex items-center text-base shadow-md ${
+          selectedReportType 
+            ? 'bg-orange-600 text-white hover:bg-orange-700' 
+            : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+        }`}
+        onClick={handleNext}
+        disabled={!selectedReportType}
+      >
+        <FontAwesomeIcon icon={faArrowRight} className="mr-2" />
+        Next
+      </button>
     </div>
   </div>
 </div>
