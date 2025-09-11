@@ -34,7 +34,7 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
       path: '/lead', 
       icon: <BsArrowRightShort className="w-5 h-5 " />, 
       activeIcon: <BsArrowRightShort className="w-5 h-5 " />, 
-      disabled: false // CHANGED: Made LEAD active
+      disabled: false
     },
     { 
       id: 4, 
@@ -42,7 +42,7 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
       path: '/royalty', 
       icon: <BsGraphUp className="w-5 h-5 " />, 
       activeIcon: <BsGraphUp className="w-5 h-5 " />, 
-      disabled: false // CHANGED: Made ROYALTY active
+      disabled: false
     },
     { 
       id: 5, 
@@ -50,7 +50,7 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
       path: '/mat', 
       icon: <FaStar className="w-5 h-5 " />, 
       activeIcon: <BsStars className="w-5 h-5 " />, 
-      disabled: false // CHANGED: Made MAT active
+      disabled: false
     },
     { 
       id: 6, 
@@ -58,7 +58,7 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
       path: '/cmt-qty', 
       icon: <FaStar className="w-5 h-5 " />, 
       activeIcon: <BsStars className="w-5 h-5 " />, 
-      disabled: false // CHANGED: Made CMT/QTY active
+      disabled: false
     },
     { 
       id: 7, 
@@ -75,46 +75,38 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
     const isOnSubestimatePage = window.location.pathname === '/subestimate';
     const isOnLeadPage = window.location.pathname === '/lead';
     const isOnRoyaltyPage = window.location.pathname === '/royalty';
-    const isOnMatPage = window.location.pathname === '/mat'; // ADDED: Check for MAT page
-    const isOnCmtQtyPage = window.location.pathname === '/cmt-qty'; // ADDED: Check for CMT/QTY page
+    const isOnMatPage = window.location.pathname === '/mat';
+    const isOnCmtQtyPage = window.location.pathname === '/cmt-qty';
     const isOnReviewPage = window.location.pathname === '/pdf-preview';
     
     if (isOnEstimatePage) {
-      // When on estimate page, only show estimate step as current (in progress)
       if (stepId === 1) return 'current';
       return 'pending';
     } else if (isOnSubestimatePage) {
-      // When on subestimate page, show estimate as completed and subestimate as current
       if (stepId === 1) return 'completed';
       if (stepId === 2) return 'current';
       return 'pending';
     } else if (isOnLeadPage) {
-      // When on lead page, show estimate and subestimate as completed, lead as current
       if (stepId === 1 || stepId === 2) return 'completed';
       if (stepId === 3) return 'current';
       return 'pending';
     } else if (isOnRoyaltyPage) {
-      // When on royalty page, show previous steps as completed and royalty as current
       if (stepId === 1 || stepId === 2 || stepId === 3) return 'completed';
       if (stepId === 4) return 'current';
       return 'pending';
     } else if (isOnMatPage) {
-      // ADDED: When on MAT page, show previous steps as completed and MAT as current
       if (stepId === 1 || stepId === 2 || stepId === 3 || stepId === 4) return 'completed';
       if (stepId === 5) return 'current';
       return 'pending';
     } else if (isOnCmtQtyPage) {
-      // ADDED: When on CMT/QTY page, show previous steps as completed and CMT/QTY as current
       if (stepId === 1 || stepId === 2 || stepId === 3 || stepId === 4 || stepId === 5) return 'completed';
       if (stepId === 6) return 'current';
       return 'pending';
     } else if (isOnReviewPage) {
-      // UPDATED: When on review page, show all steps except REVIEW as completed
       if (stepId === 1 || stepId === 2 || stepId === 3 || stepId === 4 || stepId === 5 || stepId === 6) return 'completed';
-      if (stepId === 7) return 'current'; // REVIEW step is current
+      if (stepId === 7) return 'current';
       return 'pending';
     } else {
-      // For other pages, use the original logic
       if (stepId < currentStep) return 'completed';
       if (stepId === currentStep) return 'current';
       return 'pending';
@@ -130,71 +122,68 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
     }
   };
 
-  // Fixed function to get the correct arrow color
   const getArrowColor = (status, disabled) => {
-    if (disabled) return '#d1d5db'; // gray-300
+    if (disabled) return '#d1d5db';
     switch (status) {
-      case 'completed': return '#10b981'; // green-500
-      case 'current': return '#fb923c'; // orange-400
-      default: return '#d1d5db'; // gray-300
+      case 'completed': return '#10b981';
+      case 'current': return '#fb923c';
+      default: return '#d1d5db';
     }
   };
 
   const handleStepClick = (step) => {
-    // Wrap the onStepClick call in a try-catch to prevent errors
     if (onStepClick && typeof onStepClick === 'function') {
       try {
         onStepClick(step.id);
       } catch (error) {
         console.warn("Error in onStepClick callback:", error);
-        // Fallback to default navigation behavior if callback fails
         handleDefaultNavigation(step);
       }
       return;
     }
 
-    // For navigation between main pages
     handleDefaultNavigation(step);
   };
 
   const handleDefaultNavigation = (step) => {
     if (!step.disabled) {
-      const isOnEstimatePage = window.location.pathname === '/estimate';
-      const isOnSubestimatePage = window.location.pathname === '/subestimate';
-      const isOnLeadPage = window.location.pathname === '/lead';
-      const isOnRoyaltyPage = window.location.pathname === '/royalty';
-      const isOnMatPage = window.location.pathname === '/mat'; // ADDED
-      const isOnCmtQtyPage = window.location.pathname === '/cmt-qty'; // ADDED
+      const currentPath = window.location.pathname;
+      const isOnReviewPage = currentPath === '/pdf-preview';
       
-      if (step.id === 1 && !isOnEstimatePage) {
-        // Allow going back to estimate from other pages
+      // If we're on the review page, allow navigation to any previous step
+      if (isOnReviewPage && step.id < 7) {
+        navigate(step.path);
+        return;
+      }
+      
+      // For other pages, apply the original logic
+      if (step.id === 1 && currentPath !== '/estimate') {
         navigate(step.path);
       } else if (step.id === 2) {
-        // Check if estimate is completed before allowing subestimate navigation
-        const workOrderId = localStorage.getItem("workOrderId");
-        const reviseId = localStorage.getItem("reviseId");
-        
-        if (workOrderId && reviseId) {
+        // Only check for workOrderId and reviseId if NOT coming from review page
+        if (!isOnReviewPage) {
+          const workOrderId = localStorage.getItem("workOrderId");
+          const reviseId = localStorage.getItem("reviseId");
+          
+          if (workOrderId && reviseId) {
+            navigate(step.path);
+          } else if (currentPath !== '/subestimate') {
+            console.warn("Please complete the estimate first");
+            alert("Please complete the estimate first");
+          }
+        } else {
+          // From review page, allow direct navigation
           navigate(step.path);
-        } else if (!isOnSubestimatePage) {
-          // Show message that estimate needs to be completed first
-          console.warn("Please complete the estimate first");
-          alert("Please complete the estimate first");
         }
-      } else if (step.id === 3 && !isOnLeadPage) {
-        // ADDED: Allow navigation to LEAD page
+      } else if (step.id === 3 && currentPath !== '/lead') {
         navigate(step.path);
-      } else if (step.id === 4 && !isOnRoyaltyPage) {
-        // ADDED: Allow navigation to ROYALTY page
+      } else if (step.id === 4 && currentPath !== '/royalty') {
         navigate(step.path);
-      } else if (step.id === 5 && !isOnMatPage) {
-        // ADDED: Allow navigation to MAT page
+      } else if (step.id === 5 && currentPath !== '/mat') {
         navigate(step.path);
-      } else if (step.id === 6 && !isOnCmtQtyPage) {
-        // ADDED: Allow navigation to CMT/QTY page
+      } else if (step.id === 6 && currentPath !== '/cmt-qty') {
         navigate(step.path);
       } else if (step.id === 7) {
-        // Allow navigation to review/pdf-preview
         navigate(step.path);
       }
     }
@@ -237,7 +226,7 @@ const StepperPage = ({ currentStep = 1, onStepClick }) => {
               )}
             </div>
 
-            {/* Arrow between steps - Fixed styling */}
+            {/* Arrow between steps */}
             {index < steps.length - 1 && (
               <div
                 className="w-0 h-0 border-y-8 border-y-transparent border-l-8 z-10"

@@ -683,9 +683,26 @@ const getExistingSplitPercentage = (materialName) => {
   return match ? parseFloat(match[1]) : null;
 };
 const handleSandPercentageChange = (propertyId, percentage, splitType) => {
-  const numPercentage = parseFloat(percentage) || 0;
+  // Allow empty string for blank input field
+  if (percentage === '') {
+    if (splitType === 'regular_to_crushed') {
+      setCrushedSandPercentages(prev => ({
+        ...prev,
+        [propertyId]: ''
+      }));
+    } else if (splitType === 'crushed_to_regular') {
+      setRegularSandPercentages(prev => ({
+        ...prev,
+        [propertyId]: ''
+      }));
+    }
+    return;
+  }
   
-  if (numPercentage < 0 || numPercentage > 100) {
+  const numPercentage = parseFloat(percentage);
+  
+  // Check for invalid input
+  if (isNaN(numPercentage) || numPercentage < 0 || numPercentage > 100) {
     toast.warning('Sand percentage should be between 0-100%');
     return;
   }
@@ -770,25 +787,41 @@ const saveSandEntries = async (property, percentage, splitType) => {
     ]);
 
     if (primaryResponse.ok && updatedResponse.ok) {
-      toast.success('Sand entries split successfully!');
+      const newProperty = await primaryResponse.json();
       
-      // Refresh only the properties section
-      await refreshItemPropertiesSection(property.txnItemId);
+      // Update only the itemDetails state locally - NO PAGE REFRESH
+      setItemDetails(prev => {
+        const updatedProperties = prev.itemProperties.map(prop => 
+          prop.id === property.id 
+            ? { ...prop, material: secondaryMaterial, materialConstant: secondaryConstant }
+            : prop
+        );
+        
+        // Add the new property to the list
+        updatedProperties.push(newProperty);
+        
+        return {
+          ...prev,
+          itemProperties: updatedProperties
+        };
+      });
 
-      // Hide the input
+      toast.success('Sand entries split successfully!');
+
+      // Hide the input and clear state
       setShowSandSplitInput(prev => ({
         ...prev,
         [property.id]: false
       }));
 
-      // Clear the percentages
       setCrushedSandPercentages(prev => ({
         ...prev,
-        [property.id]: 0
+        [property.id]: ''
       }));
+      
       setRegularSandPercentages(prev => ({
         ...prev,
-        [property.id]: 0
+        [property.id]: ''
       }));
 
     } else {
@@ -917,15 +950,39 @@ const updateExistingSandSplit = async (property, newPercentage, splitType) => {
     const responses = await Promise.all(promises);
     
     if (responses.every(response => response.ok)) {
-      toast.success('Sand split percentage updated successfully!');
-      
-      // Refresh only the properties section
-      await refreshItemPropertiesSection(property.txnItemId);
+      // Update only the itemDetails state locally - NO PAGE REFRESH
+      setItemDetails(prev => {
+        const updatedProperties = prev.itemProperties.map(prop => {
+          if (prop.id === property.id) {
+            return { ...prop, material: newMaterialName, materialConstant: newConstant };
+          } else if (complementaryProperty && prop.id === complementaryProperty.id) {
+            return { ...prop, material: complementaryMaterialName, materialConstant: complementaryConstant };
+          }
+          return prop;
+        });
+        
+        return {
+          ...prev,
+          itemProperties: updatedProperties
+        };
+      });
 
-      // Hide the input
+      toast.success('Sand split percentage updated successfully!');
+
+      // Hide the input and clear state
       setShowSandSplitInput(prev => ({
         ...prev,
         [property.id]: false
+      }));
+
+      setCrushedSandPercentages(prev => ({
+        ...prev,
+        [property.id]: ''
+      }));
+      
+      setRegularSandPercentages(prev => ({
+        ...prev,
+        [property.id]: ''
       }));
 
     } else {
@@ -6622,48 +6679,47 @@ const calculateAllSubworksTotal = () => {
   <div className="p-4">
     {itemDetails.itemProperties && itemDetails.itemProperties.length > 0 ? (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-       {itemDetails.itemProperties.map((property, index) => {
+     {itemDetails.itemProperties.map((property, index) => {
   const isSand = isSandMaterial(property.material);
   const isCrushedSand = isCrushedSandMaterial(property.material);
   const isAlreadySplit = isSandAlreadySplit(property.material);
   const splitType = getSandSplitType(property.material);
   const existingSplitPercentage = getExistingSplitPercentage(property.material);
   
+  // Check if this material has been split (either this one or its complement exists)
+  const hasBeenSplit = itemDetails.itemProperties.some(prop => 
+    prop.id !== property.id && 
+    ((property.material.toLowerCase().includes('sand') && !property.material.toLowerCase().includes('crushed') && 
+      prop.material.toLowerCase().includes('crushed') && prop.material.toLowerCase().includes('(crushed -')) ||
+     (property.material.toLowerCase().includes('crushed sand') && 
+      prop.material.toLowerCase().includes('sand') && prop.material.toLowerCase().includes('(regular -')))
+  );
+  
   const currentPercentage = splitType === 'regular_to_crushed' 
-    ? (crushedSandPercentages[property.id] || existingSplitPercentage || 0)
-    : (regularSandPercentages[property.id] || existingSplitPercentage || 0);
+    ? (crushedSandPercentages[property.id] || existingSplitPercentage || '')
+    : (regularSandPercentages[property.id] || existingSplitPercentage || '');
     
-  const remainingPercentage = calculateRemainingSandPercentage(property.id, splitType);
+  const remainingPercentage = currentPercentage ? (100 - parseFloat(currentPercentage)) : '';
   const showInput = showSandSplitInput[property.id];
   
   return (
     <div key={`property-${property.id || index}`} 
-         className={`border rounded-lg p-4 hover:shadow-md transition-all ${
-           (isSand || isCrushedSand) ? 'bg-yellow-50 border-yellow-200' : 'bg-gray-50 border-gray-200'
-         }`}>
+         className="border rounded-lg p-4 hover:shadow-md transition-all bg-gray-50 border-gray-200">
       
-      {/* Material Header with Sand Indicator */}
+      {/* Material Header */}
       <div className="flex items-start justify-between mb-2">
         <div className="flex items-center space-x-2">
           <h5 className="font-medium text-gray-900 truncate">
             {property.material || "Unknown Material"}
           </h5>
-          {(isSand || isCrushedSand) && (
-            <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-              isCrushedSand ? 'bg-orange-100 text-orange-800' : 'bg-yellow-100 text-yellow-800'
-            }`}>
-              <svg className="w-3 h-3 mr-1" fill="currentColor" viewBox="0 0 20 20">
-                <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              {isCrushedSand ? 'Crushed Sand' : 'Sand'}
+          {(isSand || isCrushedSand) && !isAlreadySplit && !hasBeenSplit && (
+            <span className="inline-flex items-center px-2 py-1 rounded text-xs bg-blue-100 text-blue-700">
+              Sand Material
             </span>
           )}
-          {isAlreadySplit && (
-            <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
-              <svg className="w-3 h-3 mr-1" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-              </svg>
-              Split
+          {(isAlreadySplit || hasBeenSplit) && (
+            <span className="inline-flex items-center px-2 py-1 rounded text-xs bg-green-100 text-green-700">
+              Split Material
             </span>
           )}
         </div>
@@ -6683,171 +6739,175 @@ const calculateAllSubworksTotal = () => {
               : "0.0000"}
           </span>
         </div>
-        {existingSplitPercentage && (
-          <div className="flex justify-between">
-            <span>Current Split:</span>
-            <span className="font-medium text-green-600">{existingSplitPercentage}%</span>
-          </div>
-        )}
       </div>
 
       {/* Sand-specific Controls */}
-     {(isSand || isCrushedSand) && splitType && (
-  <div className="border-t border-yellow-200 pt-4">
-    {!showInput && !isSandAlreadySplit(property.material) ? (
-      // Show split button only if not already split
-      <button
-        onClick={() => setShowSandSplitInput(prev => ({
-          ...prev,
-          [property.id]: true
-        }))}
-        className={`w-full ${
-          isCrushedSand 
-            ? 'bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700' 
-            : 'bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-600 hover:to-yellow-700'
-        } text-white font-medium py-3 px-4 rounded-lg transition-all duration-200 transform hover:scale-[1.02] flex items-center justify-center space-x-2 shadow-md`}
-      >
-        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} 
-                d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-        </svg>
-        <span>
-          {splitType === 'regular_to_crushed' ? 'Split to Crushed Sand' : 'Split to Regular Sand'}
-        </span>
-      </button>
-    ) : isSandAlreadySplit(property.material) && !showInput ? (
-      // Show edit button and current split info if already split
-      <div className="space-y-3">
-        <div className="bg-white p-3 rounded-lg border-2 border-green-200 shadow-inner">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-sm font-semibold text-green-700">Split Applied</span>
-            <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
-              <svg className="w-3 h-3 mr-1" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+      {(isSand || isCrushedSand) && splitType && (
+        <div className="border-t border-gray-200 pt-3">
+          {!showInput && !isAlreadySplit && !hasBeenSplit ? (
+            // Show split button only if not already split and no complement exists
+            <button
+              onClick={() => setShowSandSplitInput(prev => ({
+                ...prev,
+                [property.id]: true
+              }))}
+              className="w-full bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-4 rounded transition-colors flex items-center justify-center space-x-2"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} 
+                      d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
               </svg>
-              {getExistingSplitPercentage(property.material)}%
-            </span>
-          </div>
-          <p className="text-xs text-gray-600">
-            Current split: {getExistingSplitPercentage(property.material)}% of original material
-          </p>
-        </div>
-        
-        <button
-          onClick={() => {
-            setShowSandSplitInput(prev => ({
-              ...prev,
-              [property.id]: true
-            }));
-            // Pre-fill with existing percentage
-            const existingPercentage = getExistingSplitPercentage(property.material);
-            if (splitType === 'regular_to_crushed') {
-              setCrushedSandPercentages(prev => ({
-                ...prev,
-                [property.id]: existingPercentage
-              }));
-            } else {
-              setRegularSandPercentages(prev => ({
-                ...prev,
-                [property.id]: existingPercentage
-              }));
-            }
-          }}
-          className="w-full bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white font-medium py-3 px-4 rounded-lg transition-all duration-200 transform hover:scale-[1.02] flex items-center justify-center space-x-2 shadow-md"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} 
-                  d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-          </svg>
-          <span>Edit Split Percentage</span>
-        </button>
-      </div>
-    ) : (
-      // Show input form for both new split and edit
-      <div className="space-y-4">
-        <div>
-          <label className="block text-sm font-semibold text-gray-700 mb-2">
-            {splitType === 'regular_to_crushed' ? 'Crushed Sand Percentage' : 'Regular Sand Percentage'}
-          </label>
-          <input
-            type="number"
-            min="0"
-            max="100"
-            step="0.1"
-            value={currentPercentage}
-            onChange={(e) => handleSandPercentageChange(property.id, e.target.value, splitType)}
-            className="w-full p-3 border-2 border-yellow-300 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 transition-all text-center font-medium"
-            placeholder="Enter percentage (0-100)"
-          />
-        </div>
-        
-        {currentPercentage > 0 && (
-          <div className="bg-white p-4 rounded-lg border-2 border-yellow-200 shadow-inner">
-            <h6 className="text-sm font-semibold text-gray-700 mb-2">Split Preview:</h6>
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between items-center p-2 bg-yellow-50 rounded">
-                <span className="font-medium">
-                  {splitType === 'regular_to_crushed' ? `Crushed Sand (${currentPercentage}%):` : `Regular Sand (${currentPercentage}%):`}
-                </span>
-                <span className="font-mono font-bold text-green-600">
-                  {((parseFloat(property.materialConstant) || 0) * currentPercentage / 100).toFixed(4)}
-                </span>
+              <span>
+                {splitType === 'regular_to_crushed' ? 'Split to Crushed Sand' : 'Split to Regular Sand'}
+              </span>
+            </button>
+          ) : (isAlreadySplit || hasBeenSplit) && !showInput ? (
+            // Show material info and edit button if already split
+            <div className="space-y-2">
+              {isAlreadySplit && (
+                <div className="text-sm">
+                  <div className="flex justify-between items-center">
+                    <span className="text-gray-600">Split Percentage:</span>
+                    <span className="font-medium text-green-600">{existingSplitPercentage}%</span>
+                  </div>
+                </div>
+              )}
+              
+              <button
+                onClick={() => {
+                  setShowSandSplitInput(prev => ({
+                    ...prev,
+                    [property.id]: true
+                  }));
+                  // Pre-fill with existing percentage
+                  if (isAlreadySplit) {
+                    if (splitType === 'regular_to_crushed') {
+                      setCrushedSandPercentages(prev => ({
+                        ...prev,
+                        [property.id]: existingSplitPercentage
+                      }));
+                    } else {
+                      setRegularSandPercentages(prev => ({
+                        ...prev,
+                        [property.id]: existingSplitPercentage
+                      }));
+                    }
+                  }
+                }}
+                className="w-full bg-gray-500 hover:bg-gray-600 text-white font-medium py-2 px-4 rounded transition-colors flex items-center justify-center space-x-2"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} 
+                        d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                </svg>
+                <span>Edit Split</span>
+              </button>
+            </div>
+          ) : (
+            // Show input form for both new split and edit
+            <div className="space-y-3">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  {isAlreadySplit 
+                    ? (property.material.toLowerCase().includes('crushed') ? 'Crushed Sand %' : 'Regular Sand %')
+                    : (splitType === 'regular_to_crushed' ? 'Crushed Sand %' : 'Regular Sand %')
+                  }
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  value={currentPercentage}
+                  onChange={(e) => {
+                    const currentSplitType = isAlreadySplit 
+                      ? (property.material.toLowerCase().includes('crushed') ? 'crushed_to_regular' : 'regular_to_crushed')
+                      : splitType;
+                    handleSandPercentageChange(property.id, e.target.value, currentSplitType);
+                  }}
+                  className="w-full p-2 border border-gray-300 rounded focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                  placeholder="Enter percentage (0-100)"
+                />
               </div>
-              <div className="flex justify-between items-center p-2 bg-gray-50 rounded">
-                <span className="font-medium">
-                  {splitType === 'regular_to_crushed' ? `Regular Sand (${remainingPercentage}%):` : `Crushed Sand (${remainingPercentage}%):`}
-                </span>
-                <span className="font-mono font-bold text-blue-600">
-                  {((parseFloat(property.materialConstant) || 0) * remainingPercentage / 100).toFixed(4)}
-                </span>
+              
+              {currentPercentage && parseFloat(currentPercentage) > 0 && (
+                <div className="bg-gray-50 p-3 rounded border">
+                  <h6 className="text-sm font-medium text-gray-700 mb-2">Preview:</h6>
+                  <div className="space-y-1 text-sm">
+                    <div className="flex justify-between">
+                      <span>
+                        {isAlreadySplit 
+                          ? (property.material.toLowerCase().includes('crushed') ? 'Crushed Sand:' : 'Regular Sand:')
+                          : (splitType === 'regular_to_crushed' ? 'Crushed Sand:' : 'Regular Sand:')
+                        }
+                      </span>
+                      <span className="font-mono">
+                        {((parseFloat(property.materialConstant) || 0) * parseFloat(currentPercentage) / 100).toFixed(4)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>
+                        {isAlreadySplit 
+                          ? (property.material.toLowerCase().includes('crushed') ? 'Regular Sand:' : 'Crushed Sand:')
+                          : (splitType === 'regular_to_crushed' ? 'Regular Sand:' : 'Crushed Sand:')
+                        }
+                      </span>
+                      <span className="font-mono">
+                        {((parseFloat(property.materialConstant) || 0) * remainingPercentage / 100).toFixed(4)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+              
+              <div className="flex space-x-2">
+                <button
+                  onClick={() => {
+                    const currentSplitType = isAlreadySplit 
+                      ? (property.material.toLowerCase().includes('crushed') ? 'crushed_to_regular' : 'regular_to_crushed')
+                      : splitType;
+                    
+                    if (isAlreadySplit || hasBeenSplit) {
+                      updateExistingSandSplit(property, parseFloat(currentPercentage), currentSplitType);
+                    } else {
+                      saveSandEntries(property, parseFloat(currentPercentage), currentSplitType);
+                    }
+                  }}
+                  disabled={!currentPercentage || parseFloat(currentPercentage) <= 0 || parseFloat(currentPercentage) > 100}
+                  className="flex-1 bg-green-500 hover:bg-green-600 disabled:bg-gray-300 text-white font-medium py-2 px-3 rounded transition-colors"
+                >
+                  {isAlreadySplit || hasBeenSplit ? 'Update' : 'Save'}
+                </button>
+                <button
+                  onClick={() => {
+                    setShowSandSplitInput(prev => ({
+                      ...prev,
+                      [property.id]: false
+                    }));
+                    setCrushedSandPercentages(prev => ({
+                      ...prev,
+                      [property.id]: ''
+                    }));
+                    setRegularSandPercentages(prev => ({
+                      ...prev,
+                      [property.id]: ''
+                    }));
+                  }}
+                  className="flex-1 bg-gray-500 hover:bg-gray-600 text-white font-medium py-2 px-3 rounded transition-colors"
+                >
+                  Cancel
+                </button>
               </div>
             </div>
-          </div>
-        )}
-        
-        <div className="flex space-x-3">
-          <button
-            onClick={() => {
-              if (isSandAlreadySplit(property.material)) {
-                updateExistingSandSplit(property, currentPercentage, splitType);
-              } else {
-                saveSandEntries(property, currentPercentage, splitType);
-              }
-            }}
-            disabled={currentPercentage <= 0 || currentPercentage > 100}
-            className="flex-1 bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 disabled:from-gray-300 disabled:to-gray-400 text-white font-medium py-3 px-4 rounded-lg transition-all duration-200 transform hover:scale-[1.02] disabled:scale-100 shadow-md"
-          >
-            {isSandAlreadySplit(property.material) ? 'Update Split' : 'Save Split'}
-          </button>
-          <button
-            onClick={() => {
-              setShowSandSplitInput(prev => ({
-                ...prev,
-                [property.id]: false
-              }));
-              setCrushedSandPercentages(prev => ({
-                ...prev,
-                [property.id]: 0
-              }));
-              setRegularSandPercentages(prev => ({
-                ...prev,
-                [property.id]: 0
-              }));
-            }}
-            className="flex-1 bg-gradient-to-r from-gray-500 to-gray-600 hover:from-gray-600 hover:to-gray-700 text-white font-medium py-3 px-4 rounded-lg transition-all duration-200 transform hover:scale-[1.02] shadow-md"
-          >
-            Cancel
-          </button>
+          )}
         </div>
-      </div>
-    )}
-  </div>
-)}
-
+      )}
       
     </div>
   );
 })}
+      
+    
       </div>
     ) : (
       <div className="text-center py-12">
