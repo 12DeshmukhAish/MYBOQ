@@ -4494,8 +4494,7 @@ useEffect(() => {
 
   prepareData();
 }, [selectedComponents, selectedMTSComponents, items, currentStep]);
-
-  const renderBankEstimateContent = () => {
+const renderBankEstimateContent = () => {
   
     if (loading) {
         return (
@@ -4527,11 +4526,30 @@ useEffect(() => {
 
     // Get selected components for navigation
     const selectedComponentsList = [
-        { key: 'coverPage', label: 'Cover Page', icon: FileCheck, color: 'orange' },
+       
         { key: 'abstract', label: 'Abstract', icon: FileText, color: 'orange' },
+         { key: 'coverPage', label: 'Cover Page', icon: FileCheck, color: 'orange' },
         { key: 'componentPage', label: 'Material Component', icon: FileCheck, color: 'orange' },
         { key: 'materialPage', label: 'Material Summary', icon: FileCheck, color: 'orange' }
     ].filter(comp => selectedComponents[comp.key]);
+
+    // Get current active component index
+    const currentIndex = selectedComponentsList.findIndex(comp => comp.key === activeComponent);
+    const canGoPrevious = currentIndex > 0;
+    const canGoNext = currentIndex < selectedComponentsList.length - 1;
+    
+    // Navigation functions
+    const goToPrevious = () => {
+        if (canGoPrevious) {
+            setActiveComponent(selectedComponentsList[currentIndex - 1].key);
+        }
+    };
+    
+    const goToNext = () => {
+        if (canGoNext) {
+            setActiveComponent(selectedComponentsList[currentIndex + 1].key);
+        }
+    };
 
     const renderActiveComponent = () => {
         switch (activeComponent) {
@@ -4820,16 +4838,21 @@ useEffect(() => {
             {/* Navigation and Preview Section */}
             {selectedComponentsList.length > 0 && (
                 <div className="flex gap-6">
-                    {/* Left Navigation Bookmark */}
-                    <div className="w-64 flex-shrink-0">
+                    {/* Left Navigation Bookmark - Collapsible */}
+                    <div className="w-16 hover:w-64 flex-shrink-0 transition-all duration-300 group">
                         <div className="sticky top-4">
-                            <div className="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
+                            <div className="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden h-fit">
+                                {/* Header - Always Visible */}
                                 <div className="bg-gradient-to-r from-orange-600 to-orange-700 p-4">
-                                    <h3 className="text-white font-semibold text-lg flex items-center">
-                                        <Bookmark className="mr-2" size={20} />
-                                        Components
-                                    </h3>
+                                    <div className="flex items-center">
+                                        <Bookmark className="text-white flex-shrink-0" size={20} />
+                                        <h3 className="text-white font-semibold text-lg ml-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 whitespace-nowrap">
+                                            Components
+                                        </h3>
+                                    </div>
                                 </div>
+                                
+                                {/* Navigation Items - Expandable */}
                                 <div className="divide-y divide-gray-200">
                                     {selectedComponentsList.map((component) => {
                                         const IconComponent = component.icon;
@@ -4843,7 +4866,7 @@ useEffect(() => {
                                                         : 'hover:bg-gray-50 text-gray-700'
                                                 }`}
                                             >
-                                                <div className={`p-2 rounded-lg ${
+                                                <div className={`p-2 rounded-lg flex-shrink-0 ${
                                                     activeComponent === component.key
                                                         ? `bg-${component.color}-100`
                                                         : 'bg-gray-100'
@@ -4857,18 +4880,73 @@ useEffect(() => {
                                                         }
                                                     />
                                                 </div>
-                                                <div className="flex-1">
-                                                    <div className="font-medium">{component.label}</div>
+                                                <div className="flex-1 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                                                    <div className="font-medium whitespace-nowrap">{component.label}</div>
                                                     {activeComponent === component.key && (
                                                         <div className="text-xs text-gray-500 mt-1">Currently viewing</div>
                                                     )}
                                                 </div>
                                                 {activeComponent === component.key && (
-                                                    <ChevronRight size={16} className={`text-${component.color}-500`} />
+                                                    <ChevronRight size={16} className={`text-${component.color}-500 opacity-0 group-hover:opacity-100 transition-opacity duration-300`} />
                                                 )}
                                             </button>
                                         );
                                     })}
+                                </div>
+                                
+                                {/* Navigation Buttons */}
+                                <div className="border-t border-gray-200 p-2 flex justify-center space-x-2">
+                                    {/* Previous Button */}
+                                    {/* <div className="relative group/nav">
+                                        <button
+                                            onClick={goToPrevious}
+                                            disabled={!canGoPrevious}
+                                            className={`p-2 rounded-lg transition-colors ${
+                                                canGoPrevious 
+                                                    ? 'bg-orange-100 text-orange-600 hover:bg-orange-200' 
+                                                    : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                                            }`}
+                                        >
+                                            <ChevronLeft size={16} />
+                                        </button>
+                                        {/* Previous Tooltip */}
+                                        {/* {canGoPrevious && (
+                                            <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 opacity-0 group-hover/nav:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+                                                <div className="bg-gray-800 text-white text-xs rounded-lg px-2 py-1 shadow-xl whitespace-nowrap">
+                                                    Previous: {selectedComponentsList[currentIndex - 1]?.label}
+                                                    <div className="absolute top-full left-1/2 transform -translate-x-1/2">
+                                                        <div className="w-0 h-0 border-l-2 border-r-2 border-t-2 border-transparent border-t-gray-800"></div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div> */}
+                                     
+                                    {/* Next Button */}
+                                    {/* <div className="relative group/nav">
+                                        <button
+                                            onClick={goToNext}
+                                            disabled={!canGoNext}
+                                            className={`p-2 rounded-lg transition-colors ${
+                                                canGoNext 
+                                                    ? 'bg-orange-100 text-orange-600 hover:bg-orange-200' 
+                                                    : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                                            }`}
+                                        >
+                                            <ChevronRight size={16} />
+                                        </button>
+                                        {/* Next Tooltip */}
+                                        {/* {canGoNext && (
+                                            <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 opacity-0 group-hover/nav:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+                                                <div className="bg-gray-800 text-white text-xs rounded-lg px-2 py-1 shadow-xl whitespace-nowrap">
+                                                    Next: {selectedComponentsList[currentIndex + 1]?.label}
+                                                    <div className="absolute top-full left-1/2 transform -translate-x-1/2">
+                                                        <div className="w-0 h-0 border-l-2 border-r-2 border-t-2 border-transparent border-t-gray-800"></div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div> */} 
                                 </div>
                             </div>
                         </div>
@@ -4890,6 +4968,72 @@ useEffect(() => {
                             </div>
                             <div className="p-6">
                                 {renderActiveComponent()}
+                            </div>
+                            
+                            {/* Navigation Buttons at Bottom of Preview */}
+                            <div className="border-t border-gray-200 p-4 bg-gray-50">
+                                <div className="flex justify-between items-center">
+                                    {/* Previous Button - Left Side */}
+                                    <div className="relative group/nav">
+                                        <button
+                                            onClick={goToPrevious}
+                                            disabled={!canGoPrevious}
+                                            className={`px-6 py-3 rounded-lg transition-all duration-300 flex items-center space-x-2 font-medium ${
+                                                canGoPrevious 
+                                                    ? 'bg-orange-600 text-white hover:bg-orange-700 shadow-md hover:shadow-lg transform hover:-translate-y-0.5' 
+                                                    : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                                            }`}
+                                        >
+                                            <ChevronLeft size={18} />
+                                            <span>Previous</span>
+                                        </button>
+                                        {/* Previous Tooltip */}
+                                        {canGoPrevious && (
+                                            <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-3 opacity-0 group-hover/nav:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+                                                <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl whitespace-nowrap">
+                                                    {selectedComponentsList[currentIndex - 1]?.label}
+                                                    <div className="absolute top-full left-1/2 transform -translate-x-1/2">
+                                                        <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                    
+                                    {/* Page Indicator - Center */}
+                                    <div className="flex items-center px-4 py-3 bg-white border border-gray-200 rounded-lg">
+                                        <span className="text-sm text-gray-600">
+                                            {currentIndex + 1} of {selectedComponentsList.length}
+                                        </span>
+                                    </div>
+                                    
+                                    {/* Next Button - Right Side */}
+                                    <div className="relative group/nav">
+                                        <button
+                                            onClick={goToNext}
+                                            disabled={!canGoNext}
+                                            className={`px-6 py-3 rounded-lg transition-all duration-300 flex items-center space-x-2 font-medium ${
+                                                canGoNext 
+                                                    ? 'bg-orange-600 text-white hover:bg-orange-700 shadow-md hover:shadow-lg transform hover:-translate-y-0.5' 
+                                                    : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                                            }`}
+                                        >
+                                            <span>Next</span>
+                                            <ChevronRight size={18} />
+                                        </button>
+                                        {/* Next Tooltip */}
+                                        {canGoNext && (
+                                            <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-3 opacity-0 group-hover/nav:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+                                                <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl whitespace-nowrap">
+                                                    {selectedComponentsList[currentIndex + 1]?.label}
+                                                    <div className="absolute top-full left-1/2 transform -translate-x-1/2">
+                                                        <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>

@@ -7014,8 +7014,9 @@ const calculateAllSubworksTotal = () => {
         }}
         disabled={!selectedReportType}
       >
-        <FontAwesomeIcon icon={faArrowRight} className="mr-2" />
+      
         Next
+          <FontAwesomeIcon icon={faArrowRight} className="mr-2" />
       </button>
     </div>
   </div>
