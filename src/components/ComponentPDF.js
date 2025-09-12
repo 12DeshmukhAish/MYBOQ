@@ -108,29 +108,27 @@ const calculateFontSize = (materialCount, itemCount, isLandscape) => {
   return fontSize;
 };
 
-// Enhanced column width calculation with dynamic quantity column
 const calculateColumnWidths = (materialCount, isLandscape, maxQuantityDigits = 3) => {
   // Calculate quantity column width based on number of digits
-  // Base width + additional width per digit
   const baseQuantityWidth = 6;
   const widthPerDigit = 1.2;
   let quantityWidth = Math.max(6, Math.min(baseQuantityWidth + (maxQuantityDigits * widthPerDigit), 15));
   
   if (isLandscape) {
     // Landscape: Optimized for more materials
-    let srNoWidth = 4; // Reduced from 6
-    let itemWidth = 20; // Reduced from 24
+    let srNoWidth = 4;
+    let itemWidth = 18; // Slightly reduced to give more space to materials
     
     // Adjust item width based on material count
     if (materialCount > 8) {
-      itemWidth = 16; // Further reduce item width
+      itemWidth = 15;
       srNoWidth = 3;
-      quantityWidth = Math.min(quantityWidth, 12); // Cap quantity width in landscape
+      quantityWidth = Math.min(quantityWidth, 10);
     }
     if (materialCount > 10) {
-      itemWidth = 14;
+      itemWidth = 12;
       srNoWidth = 3;
-      quantityWidth = Math.min(quantityWidth, 10); // Further cap for more materials
+      quantityWidth = Math.min(quantityWidth, 8);
     }
     
     const fixedColumnsWidth = srNoWidth + itemWidth + quantityWidth;
@@ -138,7 +136,8 @@ const calculateColumnWidths = (materialCount, isLandscape, maxQuantityDigits = 3
     
     if (materialCount === 0) return { srNo: srNoWidth, item: itemWidth, quantity: quantityWidth, material: 0 };
     
-    const materialColumnWidth = Math.max(4, Math.min(availableWidth / materialCount, 10));
+    // Ensure minimum width for material columns to accommodate wrapped text
+    const materialColumnWidth = Math.max(6, Math.min(availableWidth / materialCount, 12));
     
     return {
       srNo: srNoWidth,
@@ -147,20 +146,20 @@ const calculateColumnWidths = (materialCount, isLandscape, maxQuantityDigits = 3
       material: materialColumnWidth
     };
   } else {
-    // Portrait: Optimized for fewer materials but better space usage
-    let srNoWidth = 5; // Reduced from 8
-    let itemWidth = 28; // Reduced from 32
+    // Portrait: Better space allocation for material names
+    let srNoWidth = 5;
+    let itemWidth = 25; // Reduced to give more space to materials
     
     // Adjust item width based on material count
     if (materialCount > 3) {
-      itemWidth = 24;
+      itemWidth = 22;
       srNoWidth = 4;
-      quantityWidth = Math.min(quantityWidth, 12); // Cap in portrait with many materials
+      quantityWidth = Math.min(quantityWidth, 12);
     }
     if (materialCount > 4) {
-      itemWidth = 20;
+      itemWidth = 18;
       srNoWidth = 4;
-      quantityWidth = Math.min(quantityWidth, 10); // Further cap
+      quantityWidth = Math.min(quantityWidth, 10);
     }
     
     const fixedColumnsWidth = srNoWidth + itemWidth + quantityWidth;
@@ -168,7 +167,8 @@ const calculateColumnWidths = (materialCount, isLandscape, maxQuantityDigits = 3
     
     if (materialCount === 0) return { srNo: srNoWidth, item: itemWidth, quantity: quantityWidth, material: 0 };
     
-    const materialColumnWidth = Math.max(8, Math.min(availableWidth / materialCount, 18));
+    // Ensure good minimum width for material columns
+    const materialColumnWidth = Math.max(10, Math.min(availableWidth / materialCount, 20));
     
     return {
       srNo: srNoWidth,
@@ -327,28 +327,36 @@ export const MeasurementComponentPDF = ({
       width: `${columnWidths.quantity}%`,
       textAlign: 'center',
     },
-    materialHeaderCell: {
-      width: `${columnWidths.material}%`,
-      flexDirection: 'column',
-      padding: isLandscapeMode ? 1 : 2,
-      alignItems: 'center',
-      justifyContent: 'flex-start',
-      minHeight: isLandscapeMode ? 30 : 36,
-      overflow: 'hidden',
-    },
-    materialHeaderText: {
-      fontSize: Math.max(5, fontSize - 1),
-      fontWeight: 'bold',
-      marginBottom: 1,
-      textAlign: 'center',
-      lineHeight: 1.0,
-      overflow: 'hidden',
-    },
-    materialSubHeader: {
-      flexDirection: 'row',
-      width: '100%',
-      marginTop: 1,
-    },
+   materialHeaderCell: {
+  width: `${columnWidths.material}%`,
+  flexDirection: 'column',
+  padding: isLandscapeMode ? 2 : 3,
+  alignItems: 'center',
+  justifyContent: 'flex-start',
+  minHeight: isLandscapeMode ? 45 : 55, // Increased height to accommodate wrapped text
+  overflow: 'visible', // Changed from 'hidden' to 'visible'
+},
+
+   materialHeaderText: {
+  fontSize: Math.max(5, fontSize - (currentMaterialCount > 8 ? 1.5 : 1)),
+  fontWeight: 'bold',
+  marginBottom: 2,
+  textAlign: 'center',
+  lineHeight: 1.1,
+  overflow: 'visible', // Changed from 'hidden' to 'visible'
+  flexWrap: 'wrap', // Allow text to wrap
+  width: '100%',
+  paddingHorizontal: 1,
+},
+   materialSubHeader: {
+  flexDirection: 'row',
+  width: '100%',
+  marginTop: 'auto', // Push to bottom of the header cell
+  position: 'absolute',
+  bottom: 0,
+  left: 0,
+  right: 0,
+},
     materialSubCell: {
       width: '50%',
       padding: isLandscapeMode ? 0.5 : 1,
@@ -561,26 +569,24 @@ totalMaterialCell: {
                 {currentMaterials.map((material, index) => {
                   // Adjust material name length based on orientation and column width
                   const maxLength = isLandscape ? 8 : 12;
-                  const displayName = material.length > maxLength 
-                    ? material.substring(0, maxLength) + '...' 
-                    : material.toUpperCase();
+                const displayName = material.toUpperCase();
                     
                   return (
-                    <View key={`${pageIndex}-${material}`} style={[styles.tableCell, styles.materialHeaderCell]}>
-                      <Text style={styles.materialHeaderText}>
-                        {displayName}
-                      </Text>
-                      <View style={styles.materialSubHeader}>
-                        <View style={[styles.materialSubCell, { borderRightWidth: 0.5 }]}>
-                          <Text>Con.</Text>
-                        </View>
-                        <View style={[styles.materialSubCell, { borderRightWidth: 0 }]}>
-                          <Text>Qty.</Text>
-                        </View>
-                      </View>
-                    </View>
-                  );
-                })}
+    <View key={`${pageIndex}-${material}`} style={[styles.tableCell, styles.materialHeaderCell, { position: 'relative' }]}>
+      <Text style={styles.materialHeaderText}>
+        {displayName}
+      </Text>
+      <View style={styles.materialSubHeader}>
+        <View style={[styles.materialSubCell, { borderRightWidth: 0.5 }]}>
+          <Text>Con.</Text>
+        </View>
+        <View style={[styles.materialSubCell, { borderRightWidth: 0 }]}>
+          <Text>Qty.</Text>
+        </View>
+      </View>
+    </View>
+  );
+})}
               </View>
 
               {/* Table Body */}
