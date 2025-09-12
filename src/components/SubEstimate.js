@@ -973,9 +973,9 @@ const updateExistingSandSplit = async (property, newPercentage, splitType) => {
     toast.error(`Failed to update sand percentage: ${error.message}`);
   }
 };
-const handleSandSplitSave = (property, percentage, splitType) => {
+const handleSandSplitSave = (property, percentage, splitType, e) => {
   // Prevent any form submission or page navigation
-  event?.preventDefault?.();
+  e?.preventDefault?.();
   
   const isAlreadySplit = isSandAlreadySplit(property.material);
   const hasBeenSplit = itemDetails.itemProperties.some(prop => 
@@ -2569,35 +2569,29 @@ const refreshItemPropertiesOnly = async (txnItemId, retryCount = 0) => {
   }
 };
 
-// const refreshItemProperties = async (itemId) => {
-//   try {
-//     const response = await fetch(`${API_BASE_URL}/txn-item-properties/byTxnItem/${itemId}`, {
-//       headers: {
-//         "Authorization": `Bearer ${jwtToken}`,
-//         "Accept": "application/json"
-//       }
-//     });
+const refreshItemProperties = async (itemId) => {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/txn-item-properties/serchByTxnItemId/${itemId}`, {
+      headers: {
+        "Authorization": `Bearer ${jwtToken}`,
+        "Accept": "application/json"
+      }
+    });
     
-//     if (response.ok) {
-//       const properties = await response.json();
-//       console.log("Refreshed item properties:", properties);
-      
-//       // Update the current item details with fresh properties
-//       setItemDetails(prevDetails => ({
-//         ...prevDetails,
-//         itemProperties: Array.isArray(properties) ? properties : []
-//       }));
-      
-//       return properties;
-//     } else {
-//       console.warn("Failed to refresh properties:", response.status, response.statusText);
-//       return [];
-//     }
-//   } catch (error) {
-//     console.warn("Error refreshing item properties:", error);
-//     return [];
-//   }
-// };
+    if (response.ok) {
+      const properties = await response.json();
+      console.log("Refreshed item properties:", properties);
+      return Array.isArray(properties) ? properties : [];
+    } else {
+      console.warn("Failed to refresh item properties:", response.status);
+      return [];
+    }
+  } catch (error) {
+    console.error("Error refreshing item properties:", error);
+    return [];
+  }
+};
+
 const syncConsumptionMaterialsToProperties = async (itemId, consumptionMaterials) => {
   if (!consumptionMaterials || consumptionMaterials.length === 0) {
     toast.info("No consumption materials to sync");
@@ -6857,20 +6851,21 @@ const calculateAllSubworksTotal = () => {
                   <div className="flex space-x-2">
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        
-                        const currentSplitType = isAlreadySplit 
-                          ? (property.material.toLowerCase().includes('crushed') ? 'crushed_to_regular' : 'regular_to_crushed')
-                          : splitType;
-                        
-                        if (isAlreadySplit || hasBeenSplit) {
-                          updateExistingSandSplit(property, parseFloat(currentPercentage), currentSplitType);
-                        } else {
-                          saveSandEntries(property, parseFloat(currentPercentage), currentSplitType);
-                        }
-                      }}
+                     onClick={(e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  
+  const currentSplitType = isAlreadySplit 
+    ? (property.material.toLowerCase().includes('crushed') ? 'crushed_to_regular' : 'regular_to_crushed')
+    : splitType;
+  
+  if (isAlreadySplit || hasBeenSplit) {
+    updateExistingSandSplit(property, parseFloat(currentPercentage), currentSplitType);
+  } else {
+    saveSandEntries(property, parseFloat(currentPercentage), currentSplitType);
+  }
+
+}}
                       disabled={!currentPercentage || parseFloat(currentPercentage) <= 0 || parseFloat(currentPercentage) > 100}
                       className="flex-1 bg-green-500 hover:bg-green-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-medium py-2 px-3 rounded transition-colors"
                     >
