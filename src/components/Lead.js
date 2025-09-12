@@ -207,135 +207,130 @@ const fetchMaterialsForDropdown = async () => {
   };
 
   // Get materials from consumption data
-  const getMaterialsFromConsumption = async () => {
+  
+const getMaterialsFromConsumption = async () => {
   if (!jwtToken) {
     console.warn('No JWT token available');
     return [];
   }
 
   try {
-    console.log('Loading materials from consumptionMaterialsCache...');
+    console.log('Loading materials from transaction item properties (split-aware)...');
     
-    const storedConsumptionMaterials = localStorage.getItem("consumptionMaterialsCache");
-    if (!storedConsumptionMaterials) {
-      console.log('No consumption materials cache found');
+    // Get all transaction items from cache
+    const storedItems = localStorage.getItem("subRecordCache");
+    if (!storedItems) {
+      console.log('No sub record cache found');
       return [];
     }
 
-    const consumptionMaterialsCache = JSON.parse(storedConsumptionMaterials);
-    console.log(`Found consumption materials cache with ${Object.keys(consumptionMaterialsCache).length} items`);
-
+    const itemsObject = JSON.parse(storedItems);
+    const allItems = Object.values(itemsObject).flat();
+    
     const materialsWithDetails = [];
-    const materialsMap = new Map(); // To track unique materials by ID
-    const materialNamesSet = new Set(); // To track unique material names
-    const processedMaterialIds = new Set(); // Additional check for material IDs
-
-    for (const [itemNo, itemData] of Object.entries(consumptionMaterialsCache)) {
+    const processedMaterials = new Map(); // Track by material name to avoid duplicates
+    
+    // For each item, fetch its actual transaction item properties (which include split materials)
+    for (const item of allItems) {
       try {
-        if (itemData.consumptionMaterials && Array.isArray(itemData.consumptionMaterials)) {
-          console.log(`Processing ${itemData.consumptionMaterials.length} consumption materials for item ${itemNo}`);
+        const itemId = item.id;
+        if (!itemId) continue;
+
+        // Fetch current transaction item properties (these will include split materials)
+        const propertiesResponse = await fetch(
+          `${API_BASE_URL}/api/txn-item-properties/serchByTxnItemId/${itemId}`,
+          {
+            headers: {
+              "Authorization": `Bearer ${jwtToken}`,
+              "Accept": "application/json",
+              "Content-Type": "application/json"
+            }
+          }
+        );
+
+        if (propertiesResponse.ok) {
+          const properties = await propertiesResponse.json();
           
-          for (const consumption of itemData.consumptionMaterials) {
-            try {
-              if (consumption.fkMaterialId && consumption.fkMaterialId > 0) {
-                
-                // Enhanced uniqueness check
-                const materialId = consumption.fkMaterialId;
-                const materialName = consumption.materialName?.trim().toLowerCase();
-                
-                // Skip if already processed by ID or name
-                if (processedMaterialIds.has(materialId) || 
-                    materialNamesSet.has(materialName)) {
-                  console.log(`Skipping duplicate material: ${consumption.materialName} (ID: ${materialId})`);
-                  continue;
+          if (Array.isArray(properties) && properties.length > 0) {
+            console.log(`Found ${properties.length} properties for item ${item.itemNo}`);
+            
+            for (const property of properties) {
+              const materialName = property.material?.trim();
+              if (!materialName) continue;
+
+              // Check if we already processed this material name
+              if (processedMaterials.has(materialName.toLowerCase())) {
+                console.log(`Skipping duplicate material: ${materialName}`);
+                continue;
+              }
+
+              // Try to get additional material details from the materials API
+              let materialDetails = null;
+              let ssrRate = 0;
+
+              // Try to find material details by name (since split materials might not have direct material IDs)
+              try {
+                const materialsResponse = await fetch(`${API_BASE_URL}/api/materials`, {
+                  headers: {
+                    "Authorization": `Bearer ${jwtToken}`,
+                    "Accept": "application/json",
+                    "Content-Type": "application/json"
+                  }
+                });
+
+                if (materialsResponse.ok) {
+                  const allMaterials = await materialsResponse.json();
+                  materialDetails = allMaterials.find(mat => 
+                    mat.materialName?.toLowerCase().trim() === materialName.toLowerCase()
+                  );
                 }
-                
-                const materialDetails = await getMaterialById(consumption.fkMaterialId);
-                
-                let ssrRate = 0;
-                if (consumption.fkDetailedItemId) {
-                  ssrRate = await getSSRRateByDetailedItemId(consumption.fkDetailedItemId);
-                }
-                
-                if (materialDetails) {
-                  const materialInfo = {
-                    id: consumption.fkMaterialId,
-                    name: materialDetails.materialName || consumption.materialName,
-                    unit: consumption.materialUnit || materialDetails.unit || 'Unit',
-                    leadFactor: materialDetails.leadFactor || 0,
-                    leadType: materialDetails.leadType || 'MACHINE', // Default to MACHINE if empty
-                    royalty: materialDetails.royalty || '',
-                    constant: consumption.constant || 0,
-                    consumptionMaterialId: consumption.consumptionMaterialId,
-                    fkDetailedItemId: consumption.fkDetailedItemId || null,
-                    ssrRate: ssrRate || 0,
-                    sourceItemNo: itemNo
-                  };
-                  
-                  // Add to tracking sets and map
-                  processedMaterialIds.add(materialId);
-                  materialNamesSet.add(materialName);
-                  materialsMap.set(materialId, materialInfo);
-                  materialsWithDetails.push(materialInfo);
-                  
-                  console.log(`Added unique material: ${materialInfo.name} (ID: ${materialId})`);
-                } else {
-                  const fallbackMaterialInfo = {
-                    id: consumption.fkMaterialId,
-                    name: consumption.materialName || `Material ${consumption.fkMaterialId}`,
-                    unit: consumption.materialUnit || 'Unit',
-                    leadFactor: 0,
-                    leadType: 'MACHINE', // Default to MACHINE
-                    royalty: '',
-                    constant: consumption.constant || 0,
-                    consumptionMaterialId: consumption.consumptionMaterialId,
-                    fkDetailedItemId: consumption.fkDetailedItemId || null,
-                    ssrRate: ssrRate || 0,
-                    sourceItemNo: itemNo
-                  };
-                  
-                  // Add to tracking sets and map
-                  processedMaterialIds.add(materialId);
-                  materialNamesSet.add(materialName);
-                  materialsMap.set(materialId, fallbackMaterialInfo);
-                  materialsWithDetails.push(fallbackMaterialInfo);
-                  
-                  console.log(`Added unique fallback material: ${fallbackMaterialInfo.name} (ID: ${materialId})`);
+              } catch (materialError) {
+                console.warn(`Error fetching material details for ${materialName}:`, materialError);
+              }
+
+              // Get SSR rate if detailed item ID exists
+              if (item.detailedItemId || property.fkDetailedItemId) {
+                const detailedItemId = item.detailedItemId || property.fkDetailedItemId;
+                try {
+                  ssrRate = await getSSRRateByDetailedItemId(detailedItemId);
+                } catch (ssrError) {
+                  console.warn(`Error fetching SSR rate for detailed item ${detailedItemId}:`, ssrError);
                 }
               }
-            } catch (error) {
-              console.warn(`Error processing consumption material ${consumption.consumptionMaterialId} for item ${itemNo}:`, error);
+
+              const materialInfo = {
+                id: materialDetails?.materialId || `property-${property.id}`,
+                name: materialName,
+                unit: property.materialUnit || materialDetails?.unit || 'Unit',
+                leadFactor: materialDetails?.leadFactor || 0,
+                leadType: materialDetails?.leadType || 'MACHINE',
+                royalty: materialDetails?.royalty || '',
+                constant: property.materialConstant || 0,
+                propertyId: property.id,
+                txnItemId: property.txnItemId,
+                ssrRate: ssrRate || 0,
+                sourceItemNo: item.itemNo
+              };
+
+              processedMaterials.set(materialName.toLowerCase(), materialInfo);
+              materialsWithDetails.push(materialInfo);
+              
+              console.log(`Added material from properties: ${materialName} (Property ID: ${property.id})`);
             }
           }
         } else {
-          console.warn(`Item ${itemNo} does not have valid consumptionMaterials array`);
+          console.warn(`Failed to fetch properties for item ${itemId}:`, propertiesResponse.status);
         }
-      } catch (error) {
-        console.warn(`Error processing item ${itemNo}:`, error);
+      } catch (itemError) {
+        console.warn(`Error processing item ${item.itemNo}:`, itemError);
       }
     }
 
-    // Additional deduplication check based on material names (case-insensitive)
-    const finalMaterials = [];
-    const finalNamesSet = new Set();
-    
-    for (const material of materialsWithDetails) {
-      const normalizedName = material.name.trim().toLowerCase();
-      if (!finalNamesSet.has(normalizedName)) {
-        finalNamesSet.add(normalizedName);
-        finalMaterials.push(material);
-      } else {
-        console.log(`Removed duplicate material in final check: ${material.name}`);
-      }
-    }
-
-    console.log(`Successfully processed ${finalMaterials.length} unique materials from consumption cache`);
-    console.log(`Removed ${materialsWithDetails.length - finalMaterials.length} duplicate materials`);
-    
-    return finalMaterials;
+    console.log(`Successfully processed ${materialsWithDetails.length} materials from transaction item properties`);
+    return materialsWithDetails;
 
   } catch (error) {
-    console.error('Error getting materials from consumption cache:', error);
+    console.error('Error getting materials from transaction item properties:', error);
     return [];
   }
 };
@@ -1258,7 +1253,7 @@ const saveIndividualRow = async (id) => {
 };
 
   // Load data
-  const loadData = async () => {
+ const loadData = async () => {
   setLoading(true);
   setError(null);
 
@@ -1299,8 +1294,9 @@ const saveIndividualRow = async (id) => {
       }
     }
     
-    const materialsFromConsumption = await getMaterialsFromConsumption();
-    setMaterials(materialsFromConsumption);
+    // Get materials from transaction item properties (includes split materials)
+    const materialsFromProperties = await getMaterialsFromConsumption();
+    setMaterials(materialsFromProperties);
 
     const savedDataMap = new Map();
     savedLeadData.forEach(savedItem => {
@@ -1312,7 +1308,7 @@ const saveIndividualRow = async (id) => {
 
     // Add saved records first
     savedLeadData.forEach((savedItem, index) => {
-      const matchingMaterial = materialsFromConsumption.find(mat => 
+      const matchingMaterial = materialsFromProperties.find(mat => 
         mat.name === savedItem.materialName
       );
 
@@ -1329,22 +1325,22 @@ const saveIndividualRow = async (id) => {
         leadCost: savedItem.leadCharges && matchingMaterial?.leadFactor 
           ? savedItem.leadCharges / matchingMaterial.leadFactor 
           : 0,
-        ssrRate: savedItem.ssrRate || 0, // From saved data
-        currentRate: savedItem.currentRate || 0, // From saved data
-        diffInRate: savedItem.diffInRate || 0, // From saved data
+        ssrRate: savedItem.ssrRate || 0,
+        currentRate: savedItem.currentRate || 0,
+        diffInRate: savedItem.diffInRate || 0,
         rateUnit: savedItem.unit || (matchingMaterial?.unit || 'Per Cu.M.'),
         remarks: savedItem.remark || '',
         royalty: matchingMaterial?.royalty || '',
         constant: matchingMaterial?.constant || 0,
-        fkDetailedItemId: matchingMaterial?.fkDetailedItemId || null,
+        propertyId: matchingMaterial?.propertyId || null,
         isNewRow: false,
         isSaved: true,
         apiId: savedItem.id
       });
     });
 
-    // Add all materials from consumption cache directly
-    materialsFromConsumption.forEach((material, index) => {
+    // Add materials from transaction item properties (these include split materials)
+    materialsFromProperties.forEach((material, index) => {
       if (!savedDataMap.has(material.name)) {
         leadEntries.push({
           id: nextId++,
@@ -1357,14 +1353,14 @@ const saveIndividualRow = async (id) => {
           leadInKm: 0,
           leadCharges: 0,
           leadCost: 0,
-          ssrRate: 0, // Default to 0
-          currentRate: 0, // Default to 0
-          diffInRate: 0, // Default to 0
+          ssrRate: material.ssrRate || 0,
+          currentRate: 0,
+          diffInRate: 0,
           rateUnit: material.unit || 'Per Cu.M.',
           remarks: '',
           royalty: material.royalty,
           constant: material.constant,
-          fkDetailedItemId: material.fkDetailedItemId,
+          propertyId: material.propertyId,
           isNewRow: false,
           isSaved: false
         });
@@ -1373,7 +1369,7 @@ const saveIndividualRow = async (id) => {
 
     setLeadData(leadEntries);
     createLocationMappings(leadEntries);
-    console.log(`Created ${leadEntries.length} lead entries`);
+    console.log(`Created ${leadEntries.length} lead entries with split materials`);
 
   } catch (error) {
     console.error('Error loading data:', error);

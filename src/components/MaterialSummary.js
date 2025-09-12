@@ -433,7 +433,6 @@ const fetchMaterialDetails = async (materialId) => {
 
   // Get all unique materials with their IDs
  
-// Updated function to get all unique materials with their material IDs from consumption data
 const getAllUniqueMaterials = (itemsWithMaterials) => {
   const materialsMap = new Map();
   
@@ -506,9 +505,13 @@ const getAllUniqueMaterials = (itemsWithMaterials) => {
     }
   });
   
-  const uniqueMaterials = Array.from(materialsMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+  // Convert to array and filter out original sand materials when split versions exist
+  const allMaterials = Array.from(materialsMap.values());
+  const filteredMaterials = filterOutOriginalSandMaterials(allMaterials);
   
-  console.log('\n=== FINAL UNIQUE MATERIALS MAP ===');
+  const uniqueMaterials = filteredMaterials.sort((a, b) => a.name.localeCompare(b.name));
+  
+  console.log('\n=== FINAL UNIQUE MATERIALS MAP (After Filtering) ===');
   uniqueMaterials.forEach((material, index) => {
     console.log(`${index + 1}. ${material.name} - ID: ${material.id} - Source: ${material.source}`);
   });
@@ -524,6 +527,55 @@ const getAllUniqueMaterials = (itemsWithMaterials) => {
   
   return uniqueMaterials;
 };
+
+const filterOutOriginalSandMaterials = (materials) => {
+  const filteredMaterials = [];
+  const splitMaterialsFound = new Set();
+  
+  // First pass: identify all split materials and their base materials
+  materials.forEach(material => {
+    const materialName = material.name.toLowerCase();
+    
+    // Check if this is a split sand material
+    if (materialName.includes('(crushed -') || materialName.includes('(regular -')) {
+      // Extract the base material name
+      let baseMaterialName = '';
+      
+      if (materialName.includes('crushed sand (crushed -')) {
+        baseMaterialName = 'CRUSHED SAND';
+      } else if (materialName.includes('sand (regular -')) {
+        baseMaterialName = 'SAND';
+      }
+      
+      if (baseMaterialName) {
+        splitMaterialsFound.add(baseMaterialName);
+        console.log(`Found split material: ${material.name}, marking base material "${baseMaterialName}" for exclusion`);
+      }
+    }
+  });
+  
+  // Second pass: include materials, but exclude original sand materials if their split versions exist
+  materials.forEach(material => {
+    const materialName = material.name.trim().toUpperCase();
+    
+    // Check if this is an original sand material that has been split
+    const isOriginalSandMaterial = (materialName === 'SAND' || materialName === 'CRUSHED SAND');
+    const hasBeenSplit = splitMaterialsFound.has(materialName);
+    
+    if (isOriginalSandMaterial && hasBeenSplit) {
+      console.log(`Excluding original material "${material.name}" because split versions exist`);
+    } else {
+      filteredMaterials.push(material);
+      console.log(`Including material: ${material.name}`);
+    }
+  });
+  
+  console.log(`\nFiltering result: ${materials.length} → ${filteredMaterials.length} materials`);
+  console.log(`Excluded ${materials.length - filteredMaterials.length} original sand materials with split versions`);
+  
+  return filteredMaterials;
+};
+
 const calculateMaterialSummary = async (itemsWithQuantities, materials) => {
   setLoadingRoyalty(true);
   const summary = [];
@@ -578,11 +630,18 @@ const calculateMaterialSummary = async (itemsWithQuantities, materials) => {
             }
           }
           
-          // Fallback to item materials if not found in consumption materials
+          // Check item materials (transaction properties) - with enhanced filtering
           if (!materialFound && item.materials && Array.isArray(item.materials)) {
             const materialMatch = item.materials.find(mat => {
               const matchName = mat.material && mat.material.trim().toLowerCase();
               const targetName = material.name.trim().toLowerCase();
+              
+              // Exact match for split materials
+              if (targetName.includes('(crushed -') || targetName.includes('(regular -')) {
+                return matchName === targetName;
+              }
+              
+              // For other materials, use standard matching
               return matchName === targetName;
             });
             
@@ -699,8 +758,11 @@ const calculateMaterialSummary = async (itemsWithQuantities, materials) => {
     // Log summary statistics
     const withRoyalty = summary.filter(s => s.royaltyFlag === 'YES').length;
     const withoutIds = summary.filter(s => !s.materialId || s.materialId <= 0).length;
+    const splitMaterials = summary.filter(s => s.materialName.includes('(crushed -') || s.materialName.includes('(regular -')).length;
+    
     console.log(`Materials with royalty: ${withRoyalty}`);
     console.log(`Materials without valid IDs: ${withoutIds}`);
+    console.log(`Split materials: ${splitMaterials}`);
     
     if (withoutIds > 0) {
       console.warn('Materials without IDs:', 
