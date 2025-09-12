@@ -48,6 +48,7 @@ import ErrorReportingSystem from "./components/ErrorReporting";
 import RoyaltyComponent from "./components/Royalty";
 import MaterialTestingPage from "./components/MaterialTesting";
 import MTSCoverPageGenerator from "./components/MTSCover";
+import ScheduleB from "./components/SchduleB";
 
 // Global Error Detection Hook
 const useGlobalErrorDetection = () => {
@@ -909,6 +910,16 @@ function App() {
                     <ProtectedRoute>
                       <Layout>
                         <ConstructionEstimateComponent />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route 
+                  path="/schedule_b" 
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <ScheduleB />
                       </Layout>
                     </ProtectedRoute>
                   }

@@ -29,6 +29,7 @@ import { MeasurementComponentPDF } from './ComponentPDF';
 import MaterialSummaryComponent from './MaterialSummary';
 import MTSCoverPageGenerator from './MTSCover';
 import { MaterialSummaryPDF } from './SummaryPDF';
+import ScheduleB from './SchduleB';
 const BackEstimate = () => {
   const navigate = useNavigate();
   const [items, setItems] = useState([]);
@@ -45,7 +46,7 @@ const [selectedComponents, setSelectedComponents] = useState({
   abstract: true,
   coverPage: true,
   componentPage: true,
-  materialPage :true
+  materialPage :true,
 });
 const [selectedMTSComponents, setSelectedMTSComponents] = useState({
 mtscoverPage:true,
@@ -53,7 +54,9 @@ mtscoverPage:true,
   componentPage: true,
   materialPage :true
 });
-
+const [selectedScheduleBComponents, setSelectedScheduleBComponents] = useState({
+schdeule: true
+});
   const [measurementData, setMeasurementData] = useState({
   items: [],
   allMaterials: [],
@@ -71,6 +74,10 @@ const [selectedState, setSelectedState] = useState('');
 const [selectedDept, setSelectedDept] = useState('');
   const [currentStep, setCurrentStep] = useState(7);
    const [uploadedFiles, setUploadedFiles] = useState([]);
+ const [showScheduleBConfirmDialog, setShowScheduleBConfirmDialog] = useState(false);
+const [scheduleBData, setScheduleBData] = useState([]);
+const [scheduleBLoading, setScheduleBLoading] = useState(false);
+const [scheduleBError, setScheduleBError] = useState(null);
    const [isUploading, setIsUploading] = useState(false); // Upload state
 const [showConfirmDialog, setShowConfirmDialog] = useState(false);
 const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useState(false);
@@ -91,6 +98,11 @@ const [showBankEstimateConfirmDialog, setShowBankEstimateConfirmDialog] = useSta
  const documentOptions = [
   { value: 'bankEstimate', label: 'Bank Estimate', icon: FileCheck },
   { value: 'mts', label: 'Measurement Sheet (MTS)', icon: FileText },
+     {
+    value: 'scheduleB',
+    label: 'Schedule B',
+    icon: FileText
+  }
 
 ];
 useEffect(() => {
@@ -330,6 +342,107 @@ const handleMTSComponentToggle = async (componentName) => {
     
     return newState;
   });
+};
+const prepareScheduleBData = async () => {
+  try {
+    setScheduleBLoading(true);
+    setScheduleBError(null);
+    console.log('Preparing Schedule B data...');
+    
+    const storedItems = localStorage.getItem("subRecordCache");
+    
+    if (!storedItems) {
+      console.log("No cached items found for Schedule B");
+      setScheduleBError("No measurement data found. Please complete measurements first.");
+      return false;
+    }
+    
+    const itemsObject = JSON.parse(storedItems);
+    let itemsArray = Object.values(itemsObject).flat();
+    
+    if (!Array.isArray(itemsArray)) {
+      console.error("Schedule B data is not an array!", itemsArray);
+      itemsArray = [];
+    }
+    
+    if (itemsArray.length === 0) {
+      console.log("No items in cached data for Schedule B");
+      setScheduleBError("No measurement items found.");
+      return false;
+    }
+
+    // Format items for Schedule B
+    const formattedItems = itemsArray.map((item, index) => ({
+      id: item.id || `schedule-${index}`,
+      srNo: index + 1,
+      itemNo: item.itemNo || item.itemNumber || 'N/A',
+      description: item.descriptionOfItem || item.description || 'No description',
+      specification: item.specification || 'As directed by Engineer in Charge',
+      quantity: parseFloat(item.quantity) || 230.000,
+      rateInFigures: parseFloat(item.completedRate || item.rate) || 0,
+      unit: item.smallUnit || item.fullUnit || item.unit || 'One Running Metre',
+      rawItem: item
+    }));
+    
+    // Calculate amounts and add rate in words
+    const updatedItems = formattedItems.map(item => {
+      const amount = item.quantity * item.rateInFigures;
+      return {
+        ...item,
+        amount,
+        rateInWords: convertNumberToWords(item.rateInFigures)
+      };
+    });
+    
+    setScheduleBData(updatedItems);
+    console.log(`Successfully prepared ${updatedItems.length} items for Schedule B`);
+    return true;
+    
+  } catch (error) {
+    console.error("Error preparing Schedule B data:", error);
+    setScheduleBError("Failed to prepare Schedule B data");
+    return false;
+  } finally {
+    setScheduleBLoading(false);
+  }
+};
+const convertNumberToWords = (number) => {
+  if (number === 0) return 'Zero';
+  
+  const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+  const teens = ['Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+  
+  const convertHundreds = (num) => {
+    let result = '';
+    if (num >= 100) {
+      result += ones[Math.floor(num / 100)] + ' Hundred ';
+      num %= 100;
+    }
+    if (num >= 20) {
+      result += tens[Math.floor(num / 10)] + ' ';
+      num %= 10;
+    } else if (num >= 10) {
+      result += teens[num - 10] + ' ';
+      return result.trim();
+    }
+    if (num > 0) {
+      result += ones[num] + ' ';
+    }
+    return result.trim();
+  };
+  
+  if (number < 100) {
+    return convertHundreds(number);
+  } else if (number < 1000) {
+    return convertHundreds(number);
+  } else if (number < 100000) {
+    return convertHundreds(Math.floor(number / 1000)) + ' Thousand ' + convertHundreds(number % 1000);
+  } else if (number < 10000000) {
+    return convertHundreds(Math.floor(number / 100000)) + ' Lakh ' + convertHundreds(number % 100000);
+  } else {
+    return convertHundreds(Math.floor(number / 10000000)) + ' Crore ' + convertHundreds(number % 10000000);
+  }
 };
 const fetchMaterialDetails = async (materialId) => {
   if (!jwtToken || !materialId || materialId <= 0) {
@@ -4453,6 +4566,21 @@ const handlePrevStep = (step) => {
     throw error;
   }
 };
+const handleScheduleBComponentToggle = (component) => {
+  setSelectedScheduleBComponents(prev => ({
+    ...prev,
+    [component]: !prev[component]
+  }));
+};
+const generateScheduleBPDF = async () => {
+  try {
+    console.log('Generating Schedule B PDF...');
+    // Add your PDF generation logic here
+    // This should be similar to your existing PDF generation functions
+  } catch (error) {
+    console.error('Error generating Schedule B PDF:', error);
+  }
+};
 
   // Auto-prepare data when components are selected
 useEffect(() => {
@@ -4486,6 +4614,11 @@ useEffect(() => {
           console.log('Auto-preparing material summary data for MTS...');
           await loadMaterialSummaryData();
         }
+          if (selectedScheduleBComponents.schedule) {
+          console.log('Auto-preparing data for Schedule B...');
+          await prepareScheduleBData();
+        }
+        
       } catch (error) {
         console.error('Error in auto-prepare data:', error);
       }
@@ -4493,7 +4626,7 @@ useEffect(() => {
   };
 
   prepareData();
-}, [selectedComponents, selectedMTSComponents, items, currentStep]);
+}, [selectedComponents, selectedMTSComponents, selectedScheduleBComponents,items, currentStep]);
 const renderBankEstimateContent = () => {
   
     if (loading) {
@@ -4894,60 +5027,8 @@ const renderBankEstimateContent = () => {
                                     })}
                                 </div>
                                 
-                                {/* Navigation Buttons */}
-                                <div className="border-t border-gray-200 p-2 flex justify-center space-x-2">
-                                    {/* Previous Button */}
-                                    {/* <div className="relative group/nav">
-                                        <button
-                                            onClick={goToPrevious}
-                                            disabled={!canGoPrevious}
-                                            className={`p-2 rounded-lg transition-colors ${
-                                                canGoPrevious 
-                                                    ? 'bg-orange-100 text-orange-600 hover:bg-orange-200' 
-                                                    : 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                            }`}
-                                        >
-                                            <ChevronLeft size={16} />
-                                        </button>
-                                        {/* Previous Tooltip */}
-                                        {/* {canGoPrevious && (
-                                            <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 opacity-0 group-hover/nav:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
-                                                <div className="bg-gray-800 text-white text-xs rounded-lg px-2 py-1 shadow-xl whitespace-nowrap">
-                                                    Previous: {selectedComponentsList[currentIndex - 1]?.label}
-                                                    <div className="absolute top-full left-1/2 transform -translate-x-1/2">
-                                                        <div className="w-0 h-0 border-l-2 border-r-2 border-t-2 border-transparent border-t-gray-800"></div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div> */}
-                                     
-                                    {/* Next Button */}
-                                    {/* <div className="relative group/nav">
-                                        <button
-                                            onClick={goToNext}
-                                            disabled={!canGoNext}
-                                            className={`p-2 rounded-lg transition-colors ${
-                                                canGoNext 
-                                                    ? 'bg-orange-100 text-orange-600 hover:bg-orange-200' 
-                                                    : 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                            }`}
-                                        >
-                                            <ChevronRight size={16} />
-                                        </button>
-                                        {/* Next Tooltip */}
-                                        {/* {canGoNext && (
-                                            <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 opacity-0 group-hover/nav:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
-                                                <div className="bg-gray-800 text-white text-xs rounded-lg px-2 py-1 shadow-xl whitespace-nowrap">
-                                                    Next: {selectedComponentsList[currentIndex + 1]?.label}
-                                                    <div className="absolute top-full left-1/2 transform -translate-x-1/2">
-                                                        <div className="w-0 h-0 border-l-2 border-r-2 border-t-2 border-transparent border-t-gray-800"></div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div> */} 
-                                </div>
+                              
+                               
                             </div>
                         </div>
                     </div>
@@ -5418,6 +5499,163 @@ const renderMTSContent = () => {
     </div>
   );
 };
+const renderScheduleBContent = () => {
+  if (loading) {
+    return (
+      <div className="text-center py-12">
+        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-500 mx-auto mb-4"></div>
+        <p className="text-gray-600">Loading Schedule B data...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="text-center py-8">
+        <div className="bg-red-50 border border-red-200 rounded-lg p-6 max-w-md mx-auto">
+          <div className="text-red-600 mb-4">
+            <X className="mx-auto mb-2" size={32} />
+            <p className="font-medium">{error}</p>
+          </div>
+          <button 
+            onClick={fetchItems} 
+            className="bg-red-600 text-white px-6 py-2 rounded-lg hover:bg-red-700 transition-colors"
+          >
+            Try Again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-8">
+      {/* Schedule B Component Selection Card */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div 
+          className={`group relative overflow-visible rounded-lg border-2 transition-all duration-300 cursor-pointer ${
+            selectedScheduleBComponents.schedule 
+              ? 'border-blue-500 bg-blue-50 shadow-lg' 
+              : 'border-gray-200 bg-white hover:border-blue-300 hover:shadow-md'
+          }`}
+          onClick={() => handleScheduleBComponentToggle('schedule')}
+        >
+          <div className="p-4 relative">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <div className={`p-2 rounded-md ${selectedScheduleBComponents.schedule ? 'bg-blue-500' : 'bg-gray-100'}`}>
+                  <FileText className={`${selectedScheduleBComponents.schedule ? 'text-white' : 'text-gray-600'}`} size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900">Schedule B</h3>
+                </div>
+              </div>
+              <div className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
+                selectedScheduleBComponents.schedule ? 'bg-blue-500' : 'bg-gray-300'
+              }`}>
+                {selectedScheduleBComponents.schedule && <Check size={14} className="text-white" />}
+              </div>
+            </div>
+          </div>
+          
+          {/* Tooltip */}
+          <div className="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+            <div className="bg-gray-800 text-white text-sm rounded-lg px-3 py-2 shadow-xl min-w-max">
+              <div className="space-y-1">
+                <div className="flex items-center space-x-2">
+                  <div className="w-1.5 h-1.5 bg-blue-400 rounded-full flex-shrink-0"></div>
+                  <span>Rate analysis schedule</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <div className="w-1.5 h-1.5 bg-blue-400 rounded-full flex-shrink-0"></div>
+                  <span>Item descriptions & rates</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <div className="w-1.5 h-1.5 bg-blue-400 rounded-full flex-shrink-0"></div>
+                  <span>Work portion totals</span>
+                </div>
+              </div>
+              {/* Arrow */}
+              <div className="absolute top-full left-1/2 transform -translate-x-1/2">
+                <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+              </div>
+            </div>
+          </div>
+          
+          {selectedScheduleBComponents.schedule && (
+            <div className="absolute top-1 right-1">
+              <div className="bg-blue-500 text-white text-xs px-2 py-0.5 rounded-full">
+                Selected
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Preview Section */}
+      <div className="space-y-6">
+        {selectedScheduleBComponents.schedule && (
+          <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-200 overflow-hidden">
+            <div className="bg-white border-b border-blue-200 p-4">
+              <div className="flex items-center space-x-2">
+                <Eye className="text-blue-600" size={20} />
+                <h3 className="font-semibold text-gray-800">Schedule B Preview</h3>
+              </div>
+            </div>
+            <div className="p-6">
+              <ScheduleB />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Action Button */}
+      <div className="flex justify-center pt-6">
+        <button
+          onClick={() => setShowScheduleBConfirmDialog(true)}
+          className="group relative bg-gradient-to-r from-blue-600 to-blue-600 text-white py-4 px-8 rounded-xl hover:from-blue-700 hover:to-blue-700 transition-all duration-300 flex items-center justify-center text-base shadow-lg hover:shadow-xl transform hover:-translate-y-1"
+          disabled={loading || !selectedScheduleBComponents.schedule}
+        >
+          <Download className="mr-3 group-hover:animate-bounce" size={20} />
+          <span className="font-semibold">Generate Schedule B PDF</span>
+          <div className="absolute inset-0 rounded-xl bg-white opacity-0 group-hover:opacity-10 transition-opacity"></div>
+        </button>
+      </div>
+
+      {/* Schedule B Confirmation Dialog */}
+      {showScheduleBConfirmDialog && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-2xl">
+            <h3 className="text-lg font-semibold text-gray-800 mb-4">
+              Confirm Download
+            </h3>
+            <p className="text-gray-600 mb-6">
+              Are you sure you want to generate the Schedule B PDF?
+            </p>
+            <div className="flex justify-end space-x-4">
+              <button
+                onClick={() => setShowScheduleBConfirmDialog(false)}
+                className="px-4 py-2 text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={async () => {
+                  setShowScheduleBConfirmDialog(false);
+                  await generateScheduleBPDF();
+                  window.location.href = '/mywork';
+                }}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+              >
+                Yes, Generate
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 return (
   <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
     <div className="container mx-auto px-4 py-8">
@@ -5474,8 +5712,12 @@ return (
 
       {/* Content Area */}
       <div className="bg-white rounded-xl shadow-lg p-8">
-        {selectedDocument === 'bankEstimate' ? renderBankEstimateContent() : renderMTSContent()}
-      </div>
+  {selectedDocument === 'bankEstimate' 
+    ? renderBankEstimateContent() 
+    : selectedDocument === 'scheduleB'
+    ? renderScheduleBContent()
+    : renderMTSContent()
+  }      </div>
     </div>
   </div>
 );
