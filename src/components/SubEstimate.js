@@ -973,7 +973,7 @@ const updateExistingSandSplit = async (property, newPercentage, splitType) => {
     toast.error(`Failed to update sand percentage: ${error.message}`);
   }
 };
-const handleSandSplitSave = (property, percentage, splitType) => {
+const handleSandSplitSave = (e,property, percentage, splitType) => {
   // Prevent any form submission or page navigation
   e.preventDefault?.();
   
